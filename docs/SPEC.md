@@ -1,5 +1,7 @@
 # Peak — Product & Technical Specification
 
+> **Product direction lives in [`VISION.md`](VISION.md) (2026-12-19).** It makes the AI coach core (reversing Decision #15 and the "deferred" P4 framing) and widens scope to exercise + nutrition + sleep. Where this spec conflicts with it, VISION.md wins; scoring math and the data contract below still apply.
+
 ## Abstract
 
 Peak is a physical capability meter, not a workout logger: it answers "how close am I to my full physical potential, and how do I close the gap?" by scoring demonstrated capability as a **build-relative empirical percentile** conditioned only on a user's immutable frame (sex, height, age). This document specifies the product from vision through implementation: the north-star Peak Score and the capability tree that produces it (§1–§2); the immutable-build principle and the FFMI/body-fat-band composition model that exists because bodyweight is deliberately excluded from normalization (§3); the modular benchmark library, two-part onboarding, and per-leaf coverage/confidence model (§4); the private ranking model and the seed→first-party data strategy that solves the height-conditioned strength cold-start (§5); the AI-ready, raw-preserving, provenance-tagged data architecture (§6); and the honest bridge from today's prototype to that target, with a phased roadmap, locked decisions, open questions, and risks (§7). The AI coaching layer is deferred by decision, but every data choice is made AI-ready now so it can ship without a migration.
@@ -1601,7 +1603,7 @@ These are settled and constrain all downstream work:
 12. **Infer muscle-group strength from logged sets** via the `infer/1` engine (per-set Epley est-1RM × enum-keyed `muscleWeights` × quality × recency); never require isolation max tests (§4.3).
 13. **Modular, untimed, partial benchmark**; sparse timestamped percentile sets; coverage raises confidence but never gates the score (§4.1).
 14. **Rich per-set logging from day one** (weight, reps, RPE, target-hit, rest), each a `MeasurementId`-bearing raw event with append-only derived lineage (§6.4).
-15. **AI is a deferred layer**, but ALL data decisions are made AI-ready now (the 10-requirement contract, §6.1); AI-written intent carries `ai-suggested` provenance (§6.9).
+15. ~~**AI is a deferred layer**~~ **REVERSED 2026-12-19 — the AI coach is core; see VISION.md.** ALL data decisions are made AI-ready now (the 10-requirement contract, §6.1); AI-written intent carries `ai-suggested` provenance (§6.9).
 16. **Local-first / on-device**, serializable/exportable; real user data is never wiped; `exportContext()` includes consistency, recalibration events, methodology notes, structured attribution, and `muscleWeights` (§6.9).
 17. **Shippable, mobile-first, freemium** — free logger genuinely good; paid holds scoring depth + AI + projections (§1.6).
 18. **Body Assessment scores & Goals start empty, like activity** (resolves former OQ-10) — no seeded muscle scores are carried in as scores; untested leaves are `null` until real logged data produces them (§4.5, §7.2).
