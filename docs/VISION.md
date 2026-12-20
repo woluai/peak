@@ -67,6 +67,7 @@ The coach asks, conversationally, for the minimum it needs to plan:
 | Goal (free text → typed goal, see below) | What we're working toward |
 | Target date, if any (race day, event) | Fixes the end of the timeline |
 | **Commitment**: training days/week, minutes/session | Sets the volume the plan may prescribe |
+| **Commitment**: long-session allowance, for endurance goals (day + max time, e.g. Saturdays up to 2 h 30) | Long runs or rides outgrow a normal session; this caps them separately and sets how long the longest one can be |
 | **Commitment**: nutrition willingness (none / hit protein / full calorie target) | Sets how strict nutrition targets are |
 | **Commitment**: sleep window the user can actually protect | Sets the sleep target |
 | Current level (a short baseline test or recent logs) | Starting point for the milestone ladder |
@@ -96,6 +97,10 @@ From goal + commitment + baseline, the coach produces:
     - **Single-run distance guard:** a run plan never prescribes a run more than 10% longer than the longest run
       in the last 30 days. That spike is the clearest running-injury signal in the evidence; weekly-mileage
       rules are not (R§7). Run intensity is mostly easy, tuned to experience.
+    - **The long run has its own time budget.** It is capped by the long-session allowance, not by minutes per
+      session, and every long run shows its expected duration next to its distance ("13.2 km, about 1 h 20").
+      The allowance also bounds the peak long run (2 h 30 at easy pace ≈ 25 km); the coach says so when that
+      peak is short of what the goal usually takes, and offers more time or a different goal.
   - Nutrition, per commitment level:
     - **Protein target from bodyweight**, ≈1.6 g/kg/day by default, adjustable. This is the "protein" level and
       the most valuable single nutrition target (R§8).
@@ -193,6 +198,7 @@ app can track.
 ```ts
 type Commitment = {
   daysPerWeek: number; minutesPerSession: number;
+  longSession?: { weekday: number; maxMinutes: number }; // endurance goals: Sat, 150
   nutrition: "none" | "protein" | "full";
   sleepTargetHours: number; bedtimeWindow?: { start: string; end: string }; // "22:30"
   updatedAt: string; provenance: Provenance;
