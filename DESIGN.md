@@ -122,7 +122,7 @@ Reference screens: `src/mocks/screens/direction.tsx` (gallery group "New directi
 
 A gym's honest materials: warm graphite ground, chalk-white ink, and one cool mark for the thing that matters right now. Peak is an operate surface people use between sets and before runs, so the system is restrained everywhere and spends its character on what no other fitness app has: the body map, the ladder toward your own ceiling, and the coach's plain sentence. Everything else steps back so those three read as the brand.
 
-Hierarchy comes from type size and space, not boxes. Each screen has one large lead element (today's session, the set table, the body map) and everything else recedes beneath it in plain type. Density is generous between groups and compact inside data. Motion is near zero: things that happen often happen instantly.
+Hierarchy comes from type size and space, not boxes. Each screen has one large lead element (today's session, the set table, the body map) and everything else recedes beneath it in plain type. Density is generous between groups and compact inside data. Motion is near zero and only ever explains: a thing travels from where it is to where it goes, and a number that changed rolls once. Things that happen often happen instantly.
 
 The old look (near-black #0a0b0d, neon lime with glows, Space Grotesk, JetBrains Mono numbers, one colour per workout type) is an anti-reference. AI tool makers now name that exact combination as a default cluster.
 
@@ -197,6 +197,8 @@ Each screen has one lead element, set large and left-aligned; supporting content
 
 **The Felt Not Seen Rule.** If a divider or box is doing the separating, remove it and use space. Hairlines appear only where an edge must exist (an input cell, the pinned rest bar).
 
+**The Ghost Slot Rule.** Where something will be added, show a ghost of it, and let the ghost be the control. A blank session shows one Iron Ghost outline row ("Add an exercise") exactly where the first exercise will land; an unplanned week shows ghost day columns. A new item fills its ghost, so the user sees where it went.
+
 ## Elevation & Depth
 
 Flat by default. Depth comes from three tonal steps (ground, raised, overlay). Shadows exist only on things that float over content.
@@ -214,7 +216,15 @@ Small, quiet corners, and most content has no container at all, so radius rarely
 
 ## Components
 
-Motion applies to all of them: transitions under 300ms with ease-out `cubic-bezier(0.23, 1, 0.32, 1)`, animate only transform and opacity, everything interruptible. Menus and popovers enter in 150–180ms from scale 0.96 at their trigger and exit in 120ms; context menus are instant; tooltips wait about 400ms the first time, then open instantly; the drawer takes 240–280ms. Logging a set, keyboard actions and shortcut navigation are never animated. Spinners appear only after 200ms and stay at least 400ms. The one authored moment is the session-end and new-record reveal (600–900ms total, staggered, skippable with Esc, a cut under reduced motion).
+### Motion
+
+Motion applies to all of them: transitions under 300ms with ease-out `cubic-bezier(0.23, 1, 0.32, 1)`, animate only transform and opacity, everything interruptible. Menus and popovers enter in 150–180ms from scale 0.96 at their trigger and exit in 120ms; context menus are instant; tooltips wait about 400ms the first time, then open instantly; the drawer takes 240–280ms. Logging a set, keyboard actions and shortcut navigation are never animated. Screens and tabs open complete in their first frame, with no staggered build. Spinners appear only after 200ms and stay at least 400ms. The one authored moment is the session-end and new-record reveal (600–900ms total, skippable with a tap or Esc, a cut under reduced motion). It builds in reading order: the lead number first, then its label, then the context lines.
+
+**The Continuity Rule.** Things move from where they are to where they go. A muscle, session or exercise opens its page or drawer from the tapped row or region, and Back collapses it into the same spot; the reverse path is never a generic fade. An added exercise slides into its ghost slot and the rows below make room. Nothing appears from nowhere in the middle of the screen. Same 240–280ms budget as the drawer; under reduced motion it becomes a 150ms crossfade.
+
+**The Changed Number Rule.** When a figure changes because of something the user just did on the same screen (session volume after an edit, a plan's weekly minutes while a session is dragged, a Score after a retest), its digits roll to the new value in about 250ms on tabular figures, so the eye catches what moved. Never on first render: a number that rolls when a screen opens claims a change that did not happen. The action that caused it, such as the ✓ on a set, stays instant.
+
+**The In-Place Confirmation Rule.** A commit confirms where the finger already is: the button's label swaps for a ✓ for about 600ms, then the button returns or the screen moves on. No toast, no modal, no confetti. When the thing just made has a home (a finished session's bar in the week strip), it settles there under the Continuity Rule.
 
 ### Buttons
 - **Shape:** slightly soft (6px).
@@ -239,6 +249,11 @@ Motion applies to all of them: transitions under 300ms with ease-out `cubic-bezi
 - **Logging:** one tap or Enter on ✓ logs the set, starts rest and checks for a record in one instant, optimistic action with Undo (⌘Z). Tab moves between cells. A record shows a cobalt ★ on the row and one plain line beneath the block ("12 dips, one past your best").
 - **Rest bar:** pinned to the bottom on Raised Graphite: "Rest" with a 36px condensed countdown, "Next" with the next set, then quiet "+30 s" and "Skip".
 
+### Builders (weekly plan, session builder)
+- **Live summary:** the heading writes itself from the choices ("Push · Bench, dips, rows"), with a ghost line before anything is chosen.
+- **Consequences beside the controls:** total time ("about 55 min"), weekly minutes against the commitment, and the long run's allowance update as you change things, under the Changed Number Rule.
+- **Commit:** the button only confirms what is already on screen. Nothing new is revealed after pressing it.
+
 ### Coach line (signature)
 - One sentence in the Coach style under a small "Coach" Label: what changed, because of which signal, what it means this week. No bubble, no avatar, no side bar. The inputs behind it open from "Why" as reviewable notes.
 
@@ -255,7 +270,7 @@ Motion applies to all of them: transitions under 300ms with ease-out `cubic-bezi
 - Large and left-aligned with the selected muscle beside it: name, a 56px condensed score "/ 100", "of your ceiling", what builds it and its rank among tested muscles. Fills use the capability ramp; the silhouette is Overlay Graphite; the selected muscle gets a Chalk outline; untested muscles are Iron Ghost. Under it, the ramp as a 6px bar labelled "Starting" to "Your ceiling" with the "not tested" swatch, then a sorted dot plot of every muscle.
 
 ### Charts
-- Horizontal Iron Ghost gridlines only, three to five ticks, direct labels instead of legends, two text sizes (Label for axes, Body for annotations). Plan in Iron Ghost, your actuals in Chalk, cobalt for now or next. Race day, milestones, deloads and sick days are marked and labelled on the chart. Hover shows a 1px crosshair and updates the chart's header figure in place; arrow keys step by session or week. Lifts: per-session dots with a smoothed line. Weekly load: ghost planned columns behind solid done columns. Readiness: a line inside a ghost "normal for you" band. Rankings: sorted dot plots, never radar charts.
+- Horizontal Iron Ghost gridlines only, three to five ticks, direct labels instead of legends, two text sizes (Label for axes, Body for annotations). Plan in Iron Ghost, your actuals in Chalk, cobalt for now or next. Race day, milestones, deloads and sick days are marked and labelled on the chart. Hover shows a 1px crosshair and updates the chart's header figure in place; arrow keys step by session or week. On touch, press and drag does what hover does, and release clears it. Values live in the header figure, not printed on the marks. Switching range (Week / Month) moves the existing marks to their new positions instead of redrawing, so the eye keeps its place. Lifts: per-session dots with a smoothed line. Weekly load: ghost planned columns behind solid done columns. Readiness: a line inside a ghost "normal for you" band. Rankings: sorted dot plots, never radar charts.
 
 ## Do's and Don'ts
 
@@ -266,6 +281,8 @@ Motion applies to all of them: transitions under 300ms with ease-out `cubic-bezi
 - **Do** use the same computed number for a metric everywhere it appears.
 - **Do** design the empty, sparse, dense and error state of every view; skeletons match the final layout.
 - **Do** show plans as ghosts behind actuals, so the gap is visible without a red word.
+- **Do** move things from where they are to where they go, and send Back along the same path.
+- **Do** show the result while it is being configured; the commit button only confirms it.
 
 ### Don't:
 - **Don't** use neon accents, glows, halos, or gradient fills, including the old lime #c6ff3d.
@@ -279,3 +296,7 @@ Motion applies to all of them: transitions under 300ms with ease-out `cubic-bezi
 - **Don't** add pulsing "live" dots or LIVE / SYNCED badges to static states.
 - **Don't** use streak flames, guilt copy, or hype verbs ("Crush it", "Unlock", "Supercharge").
 - **Don't** ask for confirmation on reversible actions; act and offer Undo.
+- **Don't** roll, count up or animate a number on first render; only real changes move.
+- **Don't** put read-only values in pill or button shapes; a filled shape means it can be pressed.
+- **Don't** stage entrance builds on screens people open every day, or celebrate a routine action with confetti or bursts.
+- **Don't** design a screen that needs studio photography to look right; it must hold up with the user's real numbers and no images.
