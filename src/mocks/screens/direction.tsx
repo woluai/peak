@@ -554,4 +554,6 @@ export const screens: MockScreen[] = [
 
 // Shared with shell.tsx so the app-structure mocks use the same type, colour and pieces.
 export { T, COBALT, font, nums, hero, unit, title, prose, between, label11, css, Btn, Section, WeekStrip, Pillars, Ladder, Body3D, TabBar };
-export type { TabKind };
+// Building blocks the feed and visualization mocks reuse.
+export { Page, Dot, MUSCLES, TESTED, rampColor, BodySvg, MiniMap, mixHex, figColor, FIG, FIG_RAMP, FIG_BODY, FIG_UNTESTED, FIG_LOOK };
+export type { TabKind, Palette, Muscle };
