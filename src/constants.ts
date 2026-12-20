@@ -69,12 +69,13 @@ export const TIER_LABEL: Record<TierId, string> = {
 };
 
 export const TIER_COLOR: Record<TierId, string> = {
-  foundation: "#5a6066",
-  developing: "#5aa9ff",
-  proficient: "#3dffb0",
-  advanced: "#8fd14f",
-  elite: "#ffd23f",
-  peak: "#c6ff3d",
+  // One cobalt ramp, readable as text on graphite (DESIGN.md: colour carries capability).
+  foundation: "#807d77",
+  developing: "#4086bd",
+  proficient: "#5eaceb",
+  advanced: "#82c1f2",
+  elite: "#a5d7ff",
+  peak: "#d4ecff",
 };
 
 // §2.6 — dimWeight (weights/1). body_composition elevated (1.3) because

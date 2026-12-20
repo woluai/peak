@@ -143,7 +143,7 @@ export function Recovery() {
           <div style={{ display: "flex", alignItems: "center", gap: 9, justifyContent: "center", marginTop: 10, flexWrap: "wrap" }}>
             <span style={{ fontSize: 10, color: C.muted, fontFamily: mono, textTransform: "uppercase", letterSpacing: "0.6px" }}>Fresh</span>
             <div style={{ display: "flex", borderRadius: 6, overflow: "hidden" }}>
-              {["#3dffb0", "#8fd14f", "#ffd23f", "#ff8a3d", "#ff4d3d"].map((c) => (
+              {["#6fb880", "#6fb880", "#de8f57", "#de8f57", "#e8594f"].map((c) => (
                 <div key={c} style={{ width: 22, height: 8, background: c }} />
               ))}
             </div>
@@ -244,7 +244,7 @@ function ViewBtn({ label, active, onClick }: { label: string; active: boolean; o
   return (
     <button
       onClick={onClick}
-      style={{ fontFamily: "inherit", fontSize: 12, fontWeight: 700, padding: "6px 14px", borderRadius: 24, border: "none", cursor: "pointer", background: active ? C.accent : "transparent", color: active ? "#0a0b0d" : C.sub }}
+      style={{ fontFamily: "inherit", fontSize: 12, fontWeight: 700, padding: "6px 14px", borderRadius: 24, border: "none", cursor: "pointer", background: active ? C.accent : "transparent", color: active ? "#110f0d" : C.sub }}
     >
       {label}
     </button>

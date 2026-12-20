@@ -3,10 +3,10 @@
 **Peak** is an athletic progress tracker built as a [Tauri 2](https://tauri.app) app that targets
 **desktop (macOS / Windows / Linux) and mobile (iOS / Android)** from one React + TypeScript codebase.
 
-It is a faithful implementation of the `Peak.dc.html` prototype exported from
-[Claude Design](https://claude.ai/design) — a sleek dark "performance-tech" aesthetic with lime/mint thermal
-accents on near-black, Space Grotesk + JetBrains Mono type, and a blocky-anatomical muscle heat map as the
-centerpiece.
+It began as an implementation of the `Peak.dc.html` prototype exported from
+[Claude Design](https://claude.ai/design) — a dark "performance-tech" look with lime/mint accents on
+near-black, Space Grotesk + JetBrains Mono type, and a muscle heat map as the centerpiece. That look is being
+retired: the current visual system is [`DESIGN.md`](DESIGN.md) ("Chalk on Iron"), which the screens will move to.
 
 > Unlike the other entries in this repo (which are `kind: node-service` marketplace bundles), Peak is a
 > standalone, original Tauri application — there is no upstream to vendor.

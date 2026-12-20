@@ -141,7 +141,7 @@ export function ExercisePickerModal({
                     flexShrink: 0, fontSize: 12, fontWeight: 700, padding: "6px 13px", borderRadius: radius.pill, cursor: "pointer",
                     border: `1px solid ${on ? C.accent : C.line2}`,
                     background: on ? C.accent : C.inner,
-                    color: on ? "#0a0b0d" : C.sub,
+                    color: on ? "#110f0d" : C.sub,
                     fontFamily: c === "Best" ? mono : undefined,
                   }}
                 >
@@ -193,7 +193,7 @@ export function ExercisePickerModal({
                 width: "100%", fontSize: 15, fontWeight: 700, padding: 14, borderRadius: 14, border: "none",
                 cursor: selected.length === 0 ? "default" : "pointer",
                 background: selected.length === 0 ? C.lockCard : C.accent,
-                color: selected.length === 0 ? C.muted : "#0a0b0d",
+                color: selected.length === 0 ? C.muted : "#110f0d",
               }}
             >
               {selected.length === 0 ? "Select exercises to add" : `Add ${selected.length} exercise${selected.length > 1 ? "s" : ""}`}
@@ -238,7 +238,7 @@ function ExerciseRow({
             flexShrink: 0, width: 24, height: 24, borderRadius: 12,
             border: `2px solid ${selected ? C.accent : C.muted2}`,
             background: selected ? C.accent : "transparent",
-            color: "#0a0b0d", display: "flex", alignItems: "center", justifyContent: "center",
+            color: "#110f0d", display: "flex", alignItems: "center", justifyContent: "center",
             fontSize: 14, fontWeight: 900, lineHeight: 1,
           }}
         >

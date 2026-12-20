@@ -38,7 +38,7 @@ export function StartSheet() {
 
       <button
         onClick={() => s.startSession()}
-        style={{ width: "100%", fontSize: 15, fontWeight: 700, padding: 15, borderRadius: 15, border: "none", cursor: "pointer", background: C.accent, color: "#0a0b0d", marginBottom: 6 }}
+        style={{ width: "100%", fontSize: 15, fontWeight: 700, padding: 15, borderRadius: 15, border: "none", cursor: "pointer", background: C.accent, color: "#110f0d", marginBottom: 6 }}
       >
         ＋ Start empty workout
       </button>
@@ -127,7 +127,7 @@ function TodayPlan() {
               {r.routineId ? (
                 <button
                   onClick={() => s.startSession({ routineId: r.routineId })}
-                  style={{ fontSize: 12, fontWeight: 700, color: "#0a0b0d", background: C.accent, border: "none", borderRadius: 9, padding: "8px 13px", cursor: "pointer" }}
+                  style={{ fontSize: 12, fontWeight: 700, color: "#110f0d", background: C.accent, border: "none", borderRadius: 9, padding: "8px 13px", cursor: "pointer" }}
                 >
                   Start
                 </button>

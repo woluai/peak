@@ -1,81 +1,49 @@
 import { usePeak, type Tab } from "../store";
 import { C } from "../theme";
 
+// Four tabs, icon and word (DESIGN.md → Navigation). Logging is not a tab: Start
+// lives on Today and a live session takes the whole screen.
+// One single-weight line set, 1.5 stroke on a 24 grid; same paths as the mocks.
 const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: "score", label: "Score", icon: "◎" },
-  { id: "body", label: "Body", icon: "❡" },
-  { id: "log", label: "Log", icon: "≡" },
-  { id: "improve", label: "Improve", icon: "↗" },
+  { id: "today", label: "Today", icon: "M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z" },
+  { id: "plan", label: "Plan", icon: "M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2ZM4 10h16M9 3v4M15 3v4" },
+  { id: "body", label: "Body", icon: "M12 3.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM6.5 10.5h11M12 9v6M8.5 20.5 12 15l3.5 5.5" },
+  { id: "coach", label: "Coach", icon: "M5 7h14M5 12h10M5 17h7" },
 ];
-
-const navBtn: React.CSSProperties = {
-  background: "none",
-  border: "none",
-  cursor: "pointer",
-  display: "flex",
-  flexDirection: "column",
-  alignItems: "center",
-  gap: 3,
-  flex: 1,
-  padding: "6px 0",
-};
 
 export function BottomNav() {
   const s = usePeak();
   if (!s.data.onboarded) return null;
   return (
-    <div
+    <nav
       style={{
         position: "absolute",
         left: 0,
         right: 0,
         bottom: 0,
-        background: "rgba(12,13,16,0.92)",
-        backdropFilter: "blur(18px)",
-        borderTop: `1px solid ${C.line2}`,
+        background: C.ground,
         display: "flex",
-        alignItems: "center",
-        padding: "8px 14px max(14px, env(safe-area-inset-bottom))",
+        padding: "10px 12px max(14px, env(safe-area-inset-bottom))",
         zIndex: 50,
       }}
     >
-      {TABS.slice(0, 2).map((t) => (
-        <NavBtn key={t.id} t={t} active={s.tab === t.id} onClick={() => s.go(t.id)} />
-      ))}
-      <button
-        onClick={() => (s.activeSession ? s.set({ activeOpen: true }) : s.set({ startOpen: true }))}
-        aria-label={s.activeSession ? "Resume workout" : "Start a workout"}
-        style={{
-          width: 52,
-          height: 52,
-          borderRadius: 18,
-          border: "none",
-          cursor: "pointer",
-          background: C.accent,
-          color: "#0a0b0d",
-          fontSize: 28,
-          fontWeight: 300,
-          lineHeight: 1,
-          margin: "0 6px",
-          boxShadow: `0 6px 20px -6px ${C.accent}88`,
-          flexShrink: 0,
-        }}
-      >
-        +
-      </button>
-      {TABS.slice(2).map((t) => (
-        <NavBtn key={t.id} t={t} active={s.tab === t.id} onClick={() => s.go(t.id)} />
-      ))}
-    </div>
-  );
-}
-
-function NavBtn({ t, active, onClick }: { t: { id: Tab; label: string; icon: string }; active: boolean; onClick: () => void }) {
-  const col = active ? C.accent : C.muted2;
-  return (
-    <button onClick={onClick} style={navBtn} aria-label={t.label} aria-current={active}>
-      <span style={{ fontSize: 19, color: col, lineHeight: 1 }}>{t.icon}</span>
-      <span style={{ fontSize: 10, fontWeight: 600, color: col, letterSpacing: "0.3px" }}>{t.label}</span>
-    </button>
+      {TABS.map((t) => {
+        const on = s.tab === t.id;
+        const col = on ? C.ink : C.inkWorn; // Worn Chalk: the 4.7:1 floor
+        return (
+          <button
+            key={t.id}
+            onClick={() => s.go(t.id)}
+            aria-current={on ? "page" : undefined}
+            style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, padding: "4px 0", background: "none", border: "none", cursor: "pointer" }}
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden>
+              <path d={t.icon} fill="none" stroke={col} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span style={{ fontSize: 11, fontWeight: on ? 600 : 500, color: col }}>{t.label}</span>
+          </button>
+        );
+      })}
+    </nav>
   );
 }

@@ -15,5 +15,5 @@ export const SCREEN_STYLE: CSSProperties = {
   animation: `scrIn ${ANIMATIONS.screenIn}`,
 };
 
-/** Horizontal content gutter (default 18px; Onboarding uses 22). */
-export const contentPad = (x = 18): CSSProperties => ({ padding: `0 ${x}px` });
+/** Horizontal content gutter: 24px page padding (DESIGN.md → Layout); Onboarding uses 22. */
+export const contentPad = (x = 24): CSSProperties => ({ padding: `0 ${x}px` });

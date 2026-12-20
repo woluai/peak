@@ -59,31 +59,32 @@ function lastPerformance(exerciseId: string, sessions: Session[]): Prev | null {
 // ──────────────────────────────────────────────────────────────────────────────
 export function MiniSessionBar() {
   const s = usePeak();
-  const now = useNow(!!s.activeSession && !s.activeOpen);
-  if (!s.activeSession || s.activeOpen) return null;
+  // Today leads with its own Resume, so the bar only shows on the other tabs.
+  const show = !!s.activeSession && !s.activeOpen && s.tab !== "today";
+  const now = useNow(show);
+  if (!show || !s.activeSession) return null;
   const elapsed = Math.max(0, Math.floor((now - new Date(s.activeSession.startedAt).getTime()) / 1000));
   const doneSets = s.activeSession.exercises.reduce((n, ex) => n + ex.sets.filter((st) => st.done).length, 0);
 
   return (
     <button
+      className="pk-press"
       onClick={() => s.set({ activeOpen: true })}
       style={{
-        position: "absolute", left: 10, right: 10, bottom: "calc(env(safe-area-inset-bottom) + 72px)",
-        zIndex: Z_INDEX.miniBar, display: "flex", alignItems: "center", gap: 11, cursor: "pointer",
-        padding: "11px 14px", borderRadius: radius.xl, border: `1px solid ${C.accent}55`,
-        background: "rgba(20,24,16,0.94)", backdropFilter: "blur(14px)",
-        boxShadow: `0 8px 24px -10px ${C.accent}66`,
+        position: "absolute", left: 12, right: 12, bottom: "calc(env(safe-area-inset-bottom) + 72px)",
+        zIndex: Z_INDEX.miniBar, display: "flex", alignItems: "center", gap: 12, cursor: "pointer",
+        padding: "10px 14px", borderRadius: radius.lg, border: "none",
+        background: C.overlay, boxShadow: "0 12px 32px -12px rgba(0,0,0,0.7)", fontFamily: "inherit",
       }}
     >
-      <span style={{ width: 9, height: 9, borderRadius: 5, background: C.accent, animation: "pulseDot 1.6s ease-in-out infinite", flexShrink: 0 }} />
+      <span style={{ width: 6, height: 6, borderRadius: 3, background: C.accent, flexShrink: 0 }} />
       <div style={{ textAlign: "left", flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13, fontWeight: 700, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {s.activeSession.title || "Workout in progress"}
         </div>
-        <div style={{ fontSize: 10.5, color: C.muted, fontFamily: mono }}>{doneSets} set{doneSets === 1 ? "" : "s"} done</div>
+        <div style={{ fontSize: 11, color: C.inkWorn }}>{fmtClock(elapsed)} · {doneSets} set{doneSets === 1 ? "" : "s"} done</div>
       </div>
-      <span style={{ fontFamily: mono, fontSize: 17, fontWeight: 700, color: C.accent }}>{fmtClock(elapsed)}</span>
-      <span style={{ fontSize: 11, fontWeight: 700, color: C.accent, textTransform: "uppercase", letterSpacing: "0.5px", flexShrink: 0 }}>Resume</span>
+      <span style={{ fontSize: 13, fontWeight: 600, color: C.ink, flexShrink: 0 }}>Resume</span>
     </button>
   );
 }
@@ -257,7 +258,7 @@ export function ActiveSession() {
             <div style={{ fontSize: 15, fontWeight: 700, color: C.ink, marginBottom: 6 }}>Empty workout</div>
             <div style={{ fontSize: 13, lineHeight: 1.55, marginBottom: 18 }}>Add your first exercise to start tracking sets, volume and time.</div>
             <button onClick={() => setPicker({ mode: "add" })}
-              style={{ fontSize: 14, fontWeight: 700, padding: "11px 20px", borderRadius: radius.lg, border: "none", cursor: "pointer", background: C.accent, color: "#0a0b0d" }}>
+              style={{ fontSize: 14, fontWeight: 700, padding: "11px 20px", borderRadius: radius.lg, border: "none", cursor: "pointer", background: C.accent, color: "#110f0d" }}>
               ＋ Add exercise
             </button>
           </div>
@@ -322,7 +323,7 @@ export function ActiveSession() {
             width: "100%", fontSize: 15.5, fontWeight: 700, padding: 15, borderRadius: 15, border: "none",
             cursor: canFinish ? "pointer" : "default",
             background: canFinish ? C.accent : C.lockCard,
-            color: canFinish ? "#0a0b0d" : C.muted,
+            color: canFinish ? "#110f0d" : C.muted,
             transition: "background .15s",
           }}
         >
@@ -339,7 +340,7 @@ export function ActiveSession() {
             <input autoFocus value={routineName} placeholder="Routine name" onChange={(e) => setRoutineName(e.target.value)} style={{ ...inputStyle, marginBottom: 14 }} />
             <div style={{ display: "flex", gap: 10 }}>
               <button onClick={() => setSaveOpen(false)} style={{ flex: 1, fontSize: 14, fontWeight: 700, padding: 12, borderRadius: radius.lg, border: `1px solid ${C.line2}`, background: "transparent", color: C.sub, cursor: "pointer" }}>Cancel</button>
-              <button onClick={doSaveRoutine} style={{ flex: 1, fontSize: 14, fontWeight: 700, padding: 12, borderRadius: radius.lg, border: "none", background: C.accent, color: "#0a0b0d", cursor: "pointer" }}>Save</button>
+              <button onClick={doSaveRoutine} style={{ flex: 1, fontSize: 14, fontWeight: 700, padding: 12, borderRadius: radius.lg, border: "none", background: C.accent, color: "#110f0d", cursor: "pointer" }}>Save</button>
             </div>
           </div>
         </div>
@@ -379,7 +380,7 @@ function MenuItem({ label, onClick, danger, disabled }: { label: string; onClick
 function RestBtn({ label, onClick, fill }: { label: string; onClick: () => void; fill?: string }) {
   return (
     <button onClick={onClick}
-      style={{ fontSize: 12, fontFamily: mono, fontWeight: 700, padding: "5px 10px", borderRadius: 9, cursor: "pointer", border: `1px solid ${fill ?? C.line2}`, background: fill ?? C.inner, color: fill ? "#0a0b0d" : C.sub }}>
+      style={{ fontSize: 12, fontFamily: mono, fontWeight: 700, padding: "5px 10px", borderRadius: 9, cursor: "pointer", border: `1px solid ${fill ?? C.line2}`, background: fill ?? C.inner, color: fill ? "#110f0d" : C.sub }}>
       {label}
     </button>
   );
@@ -652,7 +653,7 @@ function ExerciseCard({
                   width: 36, height: 36, borderRadius: 10, cursor: repsOk || st.done ? "pointer" : "default", flexShrink: 0,
                   border: `1.5px solid ${st.done ? C.mint : repsOk ? C.muted : C.line2}`,
                   background: st.done ? C.mint : "transparent",
-                  color: st.done ? "#0a0b0d" : C.muted2,
+                  color: st.done ? "#110f0d" : C.muted2,
                   fontSize: 16, fontWeight: 900, lineHeight: 1, display: "flex", alignItems: "center", justifyContent: "center",
                   opacity: !repsOk && !st.done ? 0.5 : 1,
                 }}
@@ -769,7 +770,7 @@ function CoachActionBtn({
         cursor: disabled ? "default" : "pointer",
         border: `1px solid ${primary && fill ? fill : C.line2}`,
         background: primary && fill && !disabled ? fill : C.inner,
-        color: primary && fill && !disabled ? "#0a0b0d" : disabled ? C.muted2 : C.sub,
+        color: primary && fill && !disabled ? "#110f0d" : disabled ? C.muted2 : C.sub,
         opacity: disabled ? 0.55 : 1,
       }}
     >

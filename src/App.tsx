@@ -2,10 +2,10 @@ import { PeakProvider, usePeak } from "./store";
 import { StatusBar } from "./components/StatusBar";
 import { BottomNav } from "./components/BottomNav";
 import { Onboarding } from "./screens/Onboarding";
-import { Score } from "./screens/Score";
+import { Today } from "./screens/Today";
+import { Plan } from "./screens/Plan";
 import { Body } from "./screens/Body";
-import { Log } from "./screens/Log";
-import { Improve } from "./screens/Improve";
+import { Coach } from "./screens/Coach";
 import { LogSheet, BenchmarkSheet, GoalSheet } from "./components/Sheets";
 import { StartSheet } from "./components/SessionStart";
 import { RoutineBuilder } from "./components/RoutineBuilder";
@@ -20,14 +20,14 @@ function Screens() {
   const { tab, data } = usePeak();
   if (!data.onboarded) return <Onboarding />;
   switch (tab) {
-    case "score":
-      return <Score />;
+    case "today":
+      return <Today />;
+    case "plan":
+      return <Plan />;
     case "body":
       return <Body />;
-    case "log":
-      return <Log />;
-    case "improve":
-      return <Improve />;
+    case "coach":
+      return <Coach />;
   }
 }
 

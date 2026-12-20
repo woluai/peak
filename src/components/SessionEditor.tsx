@@ -263,7 +263,7 @@ export function SessionEditor() {
             width: "100%", fontSize: 15.5, fontWeight: 700, padding: 15, borderRadius: 15, border: "none",
             cursor: canSave ? "pointer" : "default",
             background: canSave ? C.accent : C.lockCard,
-            color: canSave ? "#0a0b0d" : C.muted,
+            color: canSave ? "#110f0d" : C.muted,
             transition: "background .15s",
           }}
         >

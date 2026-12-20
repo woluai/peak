@@ -48,7 +48,7 @@ import type {
 import type { ExerciseDetailSpec } from "./engine/exerciseDetail";
 
 // ── Ephemeral view state (not persisted) ─────────────────────────────────────
-export type Tab = "score" | "body" | "log" | "improve";
+export type Tab = "today" | "plan" | "body" | "coach";
 export type BodyView = "front" | "back";
 
 export type UIState = {
@@ -73,7 +73,7 @@ export type UIState = {
 };
 
 const INITIAL_UI: UIState = {
-  tab: "score",
+  tab: "today",
   bodyView: "front",
   selDimension: null,
   selLeaf: null,
@@ -351,7 +351,7 @@ export function PeakProvider({ children }: { children: ReactNode }) {
         };
         return { ...d, sessions: [session, ...d.sessions] };
       });
-      set({ logOpen: false, tab: "log" });
+      set({ logOpen: false, tab: "today" });
     };
 
     // Start a live Gym session — empty, or seeded from a routine (built-in or saved).
@@ -439,7 +439,7 @@ export function PeakProvider({ children }: { children: ReactNode }) {
           },
           benchmarkResults: [...d.benchmarkResults, ...benchmarkResults],
         }));
-        set({ tab: "score" });
+        set({ tab: "body" }); // the first score leads the Body tab
       },
 
       addBenchmark: (leafId, raw) => {

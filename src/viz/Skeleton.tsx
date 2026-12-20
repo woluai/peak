@@ -35,13 +35,13 @@ export function Skeleton() {
       {BONES.map((b, i) => {
         const a = JOINTS[b[0]];
         const c = JOINTS[b[1]];
-        return <line key={"b" + i} x1={a[0]} y1={a[1]} x2={c[0]} y2={c[1]} stroke="#c6ff3d" strokeWidth={2.5} strokeLinecap="round" opacity={0.85} />;
+        return <line key={"b" + i} x1={a[0]} y1={a[1]} x2={c[0]} y2={c[1]} stroke="#eeebe5" strokeWidth={2.5} strokeLinecap="round" opacity={0.85} />;
       })}
       {Object.keys(JOINTS).map((k, i) => {
         const j = JOINTS[k];
-        return <circle key={"j" + i} cx={j[0]} cy={j[1]} r={4} fill="#0a0b0d" stroke="#c6ff3d" strokeWidth={2} />;
+        return <circle key={"j" + i} cx={j[0]} cy={j[1]} r={4} fill="#110f0d" stroke="#eeebe5" strokeWidth={2} />;
       })}
-      <circle cx={JOINTS.head[0]} cy={JOINTS.head[1]} r={13} fill="none" stroke="#c6ff3d" strokeWidth={2} opacity={0.85} />
+      <circle cx={JOINTS.head[0]} cy={JOINTS.head[1]} r={13} fill="none" stroke="#eeebe5" strokeWidth={2} opacity={0.85} />
     </svg>
   );
 }

@@ -22,7 +22,7 @@ const CATEGORY_COLOR: Record<ExerciseCategory, string> = {
   Chest: C.red,
   Back: C.blue,
   Shoulders: C.orange,
-  Arms: "#ffd23f",
+  Arms: "#de8f57",
   Legs: C.accent,
   Core: C.mint,
   Cardio: C.mint,
@@ -179,7 +179,7 @@ export function ExerciseDetail() {
                       <div style={{ fontFamily: mono, fontSize: 11, color: C.muted, marginTop: 1 }}>{h.sub}</div>
                     </div>
                     {h.pr && (
-                      <span style={{ fontFamily: mono, fontSize: 9, fontWeight: 700, letterSpacing: "0.8px", color: C.accent, background: hexA("#c6ff3d", 0.12), padding: "4px 7px", borderRadius: 6, flexShrink: 0 }}>PR</span>
+                      <span style={{ fontFamily: mono, fontSize: 9, fontWeight: 700, letterSpacing: "0.8px", color: C.accent, background: hexA("#eeebe5", 0.12), padding: "4px 7px", borderRadius: 6, flexShrink: 0 }}>PR</span>
                     )}
                   </div>
                 ))}
@@ -274,7 +274,7 @@ function TipCard({ tip, accent }: { tip: DetailTip; accent: string }) {
   const col = tip.kind === "load" ? accent : TIP_COLOR[tip.kind];
   return (
     <div style={{ display: "flex", gap: 12, background: C.card, border: `1px solid ${C.line3}`, borderRadius: radius.xl, padding: "14px 15px" }}>
-      <div style={{ width: 34, height: 34, borderRadius: 10, background: hexA(col.startsWith("#") ? col : "#c6ff3d", 0.14), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+      <div style={{ width: 34, height: 34, borderRadius: 10, background: hexA(col.startsWith("#") ? col : "#eeebe5", 0.14), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
         <TipIcon kind={tip.kind} color={col} />
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
