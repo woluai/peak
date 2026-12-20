@@ -11,8 +11,13 @@ import { screens as review } from "./screens/review";
 import { screens as goals } from "./screens/goals";
 import { screens as direction } from "./screens/direction";
 import { screens as shell } from "./screens/shell";
+import { screens as feed } from "./screens/feed";
+import { screens as vizweek } from "./screens/vizweek";
+import { screens as vizbody } from "./screens/vizbody";
 
 const groups: { label: string; screens: MockScreen[] }[] = [
+  { label: "Feed", screens: feed },
+  { label: "Visualization", screens: [...vizweek, ...vizbody] },
   { label: "App structure", screens: shell },
   { label: "New direction", screens: direction },
   { label: "Intake", screens: intake },

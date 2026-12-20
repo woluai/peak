@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "space grotesk",
+        "files": [
+          "mocks.html"
+        ],
+        "createdAt": "2026-12-20T02:36:24.014Z",
+        "reason": "assistant decided: mocks.html still renders the older mock files built on the retired lime theme, kept in the gallery for comparison until the app migrates to DESIGN.md"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "jetbrains mono",
+        "files": [
+          "mocks.html"
+        ],
+        "createdAt": "2026-12-20T02:36:24.035Z",
+        "reason": "assistant decided: mocks.html still renders the older mock files built on the retired lime theme, kept in the gallery for comparison until the app migrates to DESIGN.md"
+      }
+    ]
+  }
+}
