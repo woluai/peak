@@ -17,3 +17,7 @@ export const SCREEN_STYLE: CSSProperties = {
 
 /** Horizontal content gutter: 24px page padding (DESIGN.md → Layout); Onboarding uses 22. */
 export const contentPad = (x = 24): CSSProperties => ({ padding: `0 ${x}px` });
+
+/** `top` for a bar that sticks under the status bar: sticky offsets count from inside the
+ *  shell's 58px top padding, and the status bar is 50px tall. */
+export const STICKY_TOP = -8;

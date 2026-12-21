@@ -57,11 +57,11 @@ function Phone({ view, scale }: { view: View; scale: number }) {
     <article id={view.id} style={{ width: 390 * scale, scrollMarginTop: 24 }}>
       <div style={{ minHeight: scale < 1 ? 148 : 100 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
-          <h3 style={{ margin: 0, fontSize: 15, lineHeight: "20px", fontWeight: 600, color: C.ink }}>{view.title}</h3>
-          {view.old && <span style={{ fontSize: 13, color: C.caution }}>old look</span>}
+          <h3 style={{ margin: 0, fontSize: 16, lineHeight: "22px", fontWeight: 600, color: C.ink }}>{view.title}</h3>
+          {view.old && <span style={{ fontSize: 15, color: C.caution }}>old look</span>}
         </div>
-        <p style={{ margin: "4px 0 0", fontSize: 13, lineHeight: "18px", color: C.inkDust }}>{view.note}</p>
-        {view.from && <p style={{ margin: "2px 0 0", fontSize: 13, lineHeight: "18px", color: C.inkWorn }}>From: {view.from}</p>}
+        <p style={{ margin: "4px 0 0", fontSize: 15, lineHeight: "20px", color: C.inkDust }}>{view.note}</p>
+        {view.from && <p style={{ margin: "2px 0 0", fontSize: 15, lineHeight: "20px", color: C.inkWorn }}>From: {view.from}</p>}
       </div>
       <div ref={box} className="vw-phone" style={{ width: 390, height, zoom: scale }}>{near && <Live key={run} view={view} />}</div>
       <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
@@ -89,14 +89,14 @@ function Doc() {
       <nav className="vw-nav" aria-label="Views" style={{ width: 208, flexShrink: 0, position: "sticky", top: 0, height: "100vh", overflowY: "auto", boxSizing: "border-box", padding: "32px 0 40px 28px" }}>
         {GROUPS.map((g) => (
           <div key={g.name} style={{ marginBottom: 20 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: C.ink, marginBottom: 4 }}>{g.name}</div>
+            <div style={{ fontSize: 15, fontWeight: 600, color: C.ink, marginBottom: 4 }}>{g.name}</div>
             {g.views.map((v) => <a key={v.id} className="vw-link" href={`#${v.id}`} onClick={(e) => { e.preventDefault(); document.getElementById(v.id)?.scrollIntoView(); }}>{v.title}</a>)}
           </div>
         ))}
       </nav>
       <main className="vw-main" style={{ flex: 1, minWidth: 0, padding: "32px 48px 120px" }}>
-        <h1 style={{ margin: 0, fontSize: 28, lineHeight: "34px", fontWeight: 650, letterSpacing: "-0.01em", color: C.ink }}>Every view in Peak</h1>
-        <p style={{ margin: "8px 0 16px", fontSize: 15, lineHeight: "22px", color: C.inkDust, maxWidth: "62ch" }}>
+        <h1 style={{ margin: 0, fontSize: 28, lineHeight: "34px", fontWeight: 600, letterSpacing: "-0.01em", color: C.ink }}>Every view in Peak</h1>
+        <p style={{ margin: "8px 0 16px", fontSize: 16, lineHeight: "24px", color: C.inkDust, maxWidth: "62ch" }}>
           {VIEWS.length} views. Each phone runs the real app on made-up data, so you can tap through it. Reset puts it back, and nothing here touches your own log. {VIEWS.filter((v) => v.old).length} screens marked “old look” haven't been restyled yet.
         </p>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -106,8 +106,8 @@ function Doc() {
         </div>
         {GROUPS.map((g) => (
           <section key={g.name} style={{ marginTop: 56 }}>
-            <h2 style={{ margin: 0, fontSize: 22, lineHeight: "28px", fontWeight: 650, color: C.ink }}>{g.name}</h2>
-            <p style={{ margin: "4px 0 24px", fontSize: 14, lineHeight: "20px", color: C.inkDust, maxWidth: "62ch" }}>{g.note}</p>
+            <h2 style={{ margin: 0, fontSize: 22, lineHeight: "28px", fontWeight: 600, color: C.ink }}>{g.name}</h2>
+            <p style={{ margin: "4px 0 24px", fontSize: 15, lineHeight: "22px", color: C.inkDust, maxWidth: "62ch" }}>{g.note}</p>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: "56px 32px" }}>
               {g.views.map((v) => <Phone key={v.id} view={v} scale={small ? SMALL : 1} />)}
             </div>

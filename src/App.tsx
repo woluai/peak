@@ -2,9 +2,9 @@ import { PeakProvider, usePeak } from "./store";
 import { StatusBar } from "./components/StatusBar";
 import { BottomNav } from "./components/BottomNav";
 import { Onboarding } from "./screens/Onboarding";
-import { Today } from "./screens/Today";
-import { Plan } from "./screens/Plan";
-import { Stats } from "./screens/Stats";
+import { Home } from "./screens/Home";
+import { Train } from "./screens/Train";
+import { You } from "./screens/You";
 import { Coach } from "./screens/Coach";
 import { LogSheet, BenchmarkSheet, GoalSheet } from "./components/Sheets";
 import { StartSheet } from "./components/SessionStart";
@@ -24,14 +24,12 @@ function Screens() {
   const { tab, data } = usePeak();
   if (!data.onboarded) return <Onboarding />;
   switch (tab) {
-    case "today":
-      return <Today />;
-    case "plan":
-      return <Plan />;
-    case "stats":
-      return <Stats />;
-    case "coach":
-      return <Coach />;
+    case "home":
+      return <Home />;
+    case "train":
+      return <Train />;
+    case "you":
+      return <You />;
   }
 }
 
@@ -49,6 +47,7 @@ export function Screen() {
       <WeeklyPlanEditor />
       <MiniSessionBar />
       <BottomNav />
+      <Coach />
       <ActiveSession />
       <SessionDetail />
       <Finish />

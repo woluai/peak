@@ -3,6 +3,7 @@
 import { emptyPeakData } from "../defaults";
 import { recomputeAll, scoreBenchmark, cohortTuple, cohortKeyString, compositionSnapshotFrom, mondayIndex } from "../engine";
 import { withAwards } from "../engine/game";
+import { buildFeed, type Post, type SessionItem } from "../engine/feed";
 import { localDayKey } from "../utils/date";
 import type { ActiveSession } from "../store";
 import type { BuildSnapshot, GoalV3, LeafId, PeakData, RawMeasurement, Session, WeeklyPlan, WeeklyPlanItem } from "../types";
@@ -48,6 +49,7 @@ function history(): Session[] {
     add(0, (at) => session(at, { title: "Pull Day", programId: "routine.pull", durationMin: 48 + (p % 3) }, pull(p)));
     add(1, (at) => run(at, "Easy run", easy, easy * (5.95 - 0.075 * p), 149 - p));
     if (w !== 4) add(3, (at) => session(at, { title: "Leg Day", programId: "routine.legs", durationMin: 52 }, legs(p)));
+    if (w > 2) add(4, (at) => run(new Date(at.getTime() - 11 * 3_600_000), "Intervals", 7 + 0.2 * (p % 3), (7 + 0.2 * (p % 3)) * 5.7, 168)); // missed the last two weeks
     add(4, (at) => session(at, { title: "Push Day", programId: "routine.push", durationMin: 45 + (p % 4) }, push(p)));
     if (w !== 6) add(6, (at) => run(at, "Long run", 7 + 0.6 * p, (7 + 0.6 * p) * 6.3, 151));
   }
@@ -64,9 +66,10 @@ const pushups = (reps: number, at: Date) => test("muscular_endurance.pushups_max
 const it = (type: WeeklyPlanItem["type"], title: string, routineId?: string, detail?: string): WeeklyPlanItem[] => [{ id: id("i"), type, title, routineId, detail }];
 const start = on(WEEKS, 0, 8).toISOString();
 const week = (days: WeeklyPlanItem[][]): WeeklyPlan => ({ days, completions: [], createdAt: start, updatedAt: start });
-const DAYS = [it("Gym", "Pull Day", "routine.pull"), it("Cardio", "Easy run", undefined, "about 30 min"), [], it("Gym", "Leg Day", "routine.legs"), it("Gym", "Push Day", "routine.push"), [], it("Cardio", "Long run", undefined, "13 km, about 1 h 25")];
+const DAYS = [it("Gym", "Pull Day", "routine.pull"), it("Cardio", "Easy run", undefined, "about 30 min"), [], it("Gym", "Leg Day", "routine.legs"), [...it("Cardio", "Intervals", undefined, "5 × 800 m, about 42 min"), ...it("Gym", "Push Day", "routine.push")], [], it("Cardio", "Long run", undefined, "13 km, about 1 h 25")];
 /** The same week with something else on today. */
 export const todayIs = (d: PeakData, items: WeeklyPlanItem[]): PeakData => ({ ...d, weeklyPlan: week(DAYS.map((x, i) => (i === mondayIndex(now) ? items : x))) });
+export const PUSH_DAY = it("Gym", "Push Day", "routine.push");
 export const EASY_RUN = it("Cardio", "Easy run", undefined, "about 30 min");
 
 const goal = (name: string, dimension: GoalV3["dimension"], nodeId: LeafId, targetPercentileRaw: number): GoalV3 => ({
@@ -90,12 +93,12 @@ export const NEW_USER: PeakData = {
 };
 
 export const SAMPLE: PeakData = lived({
-  ...NEW_USER,
+  ...NEW_USER, name: "Alex Rivera",
   biometric: { ...NEW_USER.biometric!, latestComposition: compositionSnapshotFrom(78, 17, build, { asOf: now.toISOString(), method: "bia" }) },
   sessions: history(),
   benchmarkResults: [pushups(27, on(8, 5, 11)), jump(33, on(7, 2)), m400(113, on(6, 2)), pushups(34, on(2, 5, 11))],
   weeklyPlan: week(DAYS),
-  goals: [goal("Run 5 km in 24 minutes", "aerobic", "aerobic.5k", 0.71), goal("Bench press 100 kg", "strength", "strength.bench_1rm", 0.92)],
+  goals: [goal("5 km in 24:00", "aerobic", "aerobic.5k", 0.7135), goal("Bench press 100 kg", "strength", "strength.bench_1rm", 0.92)],
 });
 
 /** Today's session added on top, as if it had just been finished. */
@@ -118,3 +121,15 @@ const live = (done: number, restSec = 0): ActiveSession => ({
 });
 export const LIVE_START = live(0);
 export const LIVE = live(2, 72);
+
+/** People to follow, invented like everything here. Each post is a real feed entry built from made-up sessions. */
+const latest = (sessions: Session[]): SessionItem => buildFeed({ ...NEW_USER, sessions: [...sessions].reverse() }, now).find((x): x is SessionItem => x.kind === "session")!;
+const ago = (days: number, h = 8) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, h, 10);
+export const FOLLOWING: Post[] = [
+  { id: "p1", name: "Maya Chen", caption: "Cold, flat, quiet. Legs were fine until 18.", likes: 14, comments: 3,
+    item: latest([run(ago(21), "Long run", 16, 86, 148), run(ago(14), "Long run", 17.5, 94, 150), run(ago(7), "Long run", 19, 102, 149), run(ago(0), "Long run", 21.1, 112, 151)]) },
+  { id: "p2", name: "Jordan Blake", likes: 9, comments: 1,
+    item: latest([session(ago(8, 17), { title: "Push day", durationMin: 50 }, [["barbell-bench-press", 85, [6, 6, 5]]]), session(ago(1, 17), { title: "Push day", durationMin: 52 }, [["barbell-bench-press", 90, [6, 6, 6]], ["incline-dumbbell-press", 30, [10, 10, 10]], ["triceps-pushdown", 32.5, [12, 12, 12]]])]) },
+  { id: "p3", name: "Sam Okafor", caption: "First ride since the knee.", likes: 22, comments: 6,
+    item: latest([session(ago(30), { type: "Cardio", title: "Ride", activity: "ride", durationMin: 60, cardio: [{ id: id("c"), seq: 0, distance: { value: 24, unit: "km" }, duration: { value: 60, unit: "min" }, avgHr: null, targetHit: null }] }), session(ago(2), { type: "Cardio", title: "Easy ride", activity: "ride", durationMin: 48, cardio: [{ id: id("c"), seq: 0, distance: { value: 18.2, unit: "km" }, duration: { value: 48, unit: "min" }, avgHr: null, targetHit: null }] })]) },
+];

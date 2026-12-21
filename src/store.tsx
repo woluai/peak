@@ -17,7 +17,6 @@ import {
   compositionSnapshotFrom,
   ageYearsFrom,
   project,
-  mondayIndex,
   type DimensionRollup,
 } from "./engine";
 import { awardFor, reAward, withAwards, type StatId } from "./engine/game";
@@ -48,13 +47,18 @@ import type {
   WeeklyPlanItem,
 } from "./types";
 import type { ExerciseDetailSpec } from "./engine/exerciseDetail";
+import { missedLately } from "./engine/weeklyPlan";
+import type { Post } from "./engine/feed";
 
 // ── Ephemeral view state (not persisted) ─────────────────────────────────────
-export type Tab = "today" | "plan" | "stats" | "coach";
+export type Tab = "home" | "train" | "you";
 export type BodyView = "front" | "back";
 
 export type UIState = {
   tab: Tab;
+  youTab: "stats" | "workouts";
+  coachOpen: boolean;                // the coach chat
+  coachSeen: boolean;                // opened since the app started, so no dot
   bodyView: BodyView;
   selDimension: DimensionId | null;
   selLeaf: LeafId | null;
@@ -63,7 +67,7 @@ export type UIState = {
   logPreset: { type: WorkoutType; title: string } | null;  // what the log sheet opens on
   finishedId: string | null;         // the session whose results page is showing
   statOpen: StatId | null;           // the full-page stat (null = closed)
-  testLeaf: LeafId | null;           // the grade-test page: which test (null = closed)
+  testLeaf: LeafId | null;           // the rank-test page: which test (null = closed)
   testResultId: string | null;       // on that page, the result just logged
   benchOpen: boolean;
   benchLeaf: LeafId | null;          // which benchmark the bench sheet is capturing
@@ -81,7 +85,10 @@ export type UIState = {
 };
 
 const INITIAL_UI: UIState = {
-  tab: "today",
+  tab: "home",
+  youTab: "stats",
+  coachOpen: false,
+  coachSeen: false,
   bodyView: "front",
   selDimension: null,
   selLeaf: null,
@@ -183,6 +190,8 @@ export type PeakStore = UIState & {
   data: PeakData;
   hydrated: boolean;
   derived: Derived;
+  coachNews: boolean;                // the coach noticed something you haven't opened yet
+  following: Post[];                 // people you follow; empty until accounts exist
   activeSession: ActiveSession | null;
   set: (patch: Partial<UIState>) => void;
   go: (tab: Tab) => void;
@@ -230,13 +239,14 @@ export type PeakStore = UIState & {
   saveWeeklyPlan: (days: WeeklyPlanItem[][]) => void;
   clearWeeklyPlan: () => void;
   toggleDayDone: (dateKey: string) => void;
-  startTodayPlan: () => void;
+  startItem: (item: WeeklyPlanItem) => void;
+  setName: (name: string) => void;
 };
 
 const Ctx = createContext<PeakStore | null>(null);
 
 /** Fixed sample state for the design doc: nothing is read from or written to storage. */
-export type Demo = { data: PeakData; ui?: Partial<UIState>; activeSession?: ActiveSession };
+export type Demo = { data: PeakData; ui?: Partial<UIState>; activeSession?: ActiveSession; following?: Post[] };
 
 const fromStorage = (d: PeakData | null) => recomputeAll(withAwards(reconcile(d)), nowISO());
 
@@ -379,7 +389,7 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
         };
         return { ...d, sessions: [{ ...session, award: awardFor(session, d.sessions, d) }, ...d.sessions] };
       });
-      set({ logOpen: false, logPreset: null, tab: "today", finishedId: id });
+      set({ logOpen: false, logPreset: null, tab: "train", finishedId: id });
     };
 
     // Start a live Gym session — empty, or seeded from a routine (built-in or saved).
@@ -404,24 +414,13 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
       set({ startOpen: false, activeOpen: true });
     };
 
-    // Start today's planned workout. With exactly one linked routine and nothing
-    // else on the agenda, jump straight in; cardio opens the log on that workout, since
-    // Peak doesn't record runs itself yet; otherwise surface today's plan in the
-    // start chooser so the user picks (the "starting shows today's workouts" ask).
-    // A live session is never silently overwritten — route to the chooser (which
-    // shows the Resume banner) so unsaved sets/reps/timer aren't lost.
-    const startTodayPlan = () => {
-      if (activeRef.current) { set({ startOpen: true }); return; }
-      const plan = dataRef.current.weeklyPlan;
-      const items = plan?.days[mondayIndex(new Date())] ?? [];
-      const routineItems = items.filter((it) => it.type === "Gym" && it.routineId);
-      if (items.length === 1 && routineItems.length === 1) {
-        startSession({ routineId: routineItems[0].routineId });
-      } else if (items.length === 1 && items[0].type === "Cardio") {
-        set({ logOpen: true, logPreset: { type: "Cardio", title: items[0].title } });
-      } else {
-        set({ startOpen: true });
-      }
+    // Start one planned session: a gym day opens the live workout, anything else opens
+    // the log, since Peak doesn't record runs itself yet. A live session is never
+    // overwritten; it is resumed instead.
+    const startItem = (item: WeeklyPlanItem) => {
+      if (activeRef.current) set({ activeOpen: true });
+      else if (item.type === "Gym") startSession({ routineId: item.routineId, title: item.routineId ? undefined : item.title });
+      else set({ logOpen: true, logPreset: { type: item.type, title: item.title } });
     };
 
     return {
@@ -429,6 +428,8 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
       data,
       hydrated,
       derived,
+      coachNews: !ui.coachSeen && !!missedLately(data, new Date()),
+      following: demo?.following ?? [],
       activeSession,
       set,
       go: (tab) => set({ tab }),
@@ -470,7 +471,7 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
           },
           benchmarkResults: [...d.benchmarkResults, ...benchmarkResults],
         }));
-        set({ tab: "stats" }); // the first grades lead the Stats tab
+        set({ tab: "you", youTab: "stats" }); // the first ranks
       },
 
       addBenchmark: (leafId, raw) => {
@@ -480,7 +481,7 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
         update((d) => ({ ...d, benchmarkResults: [...d.benchmarkResults, result] }));
         set({ benchOpen: false, benchLeaf: null, testLeaf: leafId, testResultId: result.id });
       },
-      // Weight and body fat: shown on Stats, never part of a grade.
+      // Weight and body fat: shown on You, never part of a rank.
       setComposition: (bodyweightKg, bodyFatPct) => {
         update((d) => {
           if (!d.biometric) return d;
@@ -555,7 +556,8 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
 
       // ── Live Gym session ───────────────────────────────────────────────────
       startSession,
-      startTodayPlan,
+      startItem,
+      setName: (name) => update((d) => ({ ...d, name: name.trim() || undefined })),
 
       addLiveExercises: (ids) =>
         mutateActive((a) => ({
