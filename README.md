@@ -6,33 +6,20 @@
 It began as an implementation of the `Peak.dc.html` prototype exported from
 [Claude Design](https://claude.ai/design) — a dark "performance-tech" look with lime/mint accents on
 near-black, Space Grotesk + JetBrains Mono type, and a muscle heat map as the centerpiece. That look is being
-retired: the current visual system is [`DESIGN.md`](DESIGN.md) ("Chalk on Iron"), and every screen runs live at `/views.html` (`npm run dev`). `npm run page` builds that page into one offline HTML file (`dist/page/views.html`), which is what the Wolu Page "Peak: every view" holds.
+retired: the current visual system is [`DESIGN.md`](DESIGN.md) (flat dark teal, coral, colour-coded ranks), and every screen runs live at `/views.html` (`npm run dev`). `npm run page` builds that page into one offline HTML file (`dist/page/views.html`), which is what the Wolu Page "Peak: every view" holds.
 
 > Unlike the other entries in this repo (which are `kind: node-service` marketplace bundles), Peak is a
 > standalone, original Tauri application — there is no upstream to vendor.
 
 ## Features
 
-Five surfaces, switched from the bottom nav (+ a center **+** action sheet):
+Three tabs, plus a coach you open from the top right of each:
 
-- **Body** (centerpiece) — a **muscle heat map** where color encodes strength (cold teal → hot red).
-  Front/back toggle, tap any muscle for its score, top lift, bodyweight ratio, percentile and the exercises
-  that train it. Below: a six-axis **athleticism radar** (Strength, Power, Speed, Stamina, Mobility, Balance),
-  Peak Score / symmetry / volume tiles, and a **Gaps & next moves** section that surfaces weak points with
-  add-to-plan workouts.
-- **Feed** — gym / cardio / sport / mobility sessions with filter chips, a **consistency** banner
-  (14-day streak, weekly bar chart, on-plan rate), the primary-goal card, and a body-gap teaser. Gym cards
-  preview up to 4 exercises with PR markers.
-- **Coach** — **AI Chat** (smart canned replies keyed to goals like marathon / human flag / weak points),
-  **Live Coach** with a camera viewport + skeleton tracking and real-time form metrics, and **Drills** by sport.
-- **Goals** — milestone-based missions: a primary-goal hero with a large milestone ladder (completed steps
-  check off, the current one glows, upcoming ones are dim numbered nodes) plus all goals with their own tracks.
-
-The center **+** opens a "Start something" action sheet — and these actually create data: **log a
-gym / cardio / sport session** (a bottom-sheet form appends it to your Feed and nudges the streak &
-weekly volume), or **set a goal** (name, category, icon, milestones). On the Body screen you can edit
-any muscle's score with −/+ (which live-updates the heat map, Peak Score, symmetry & radar); on Goals
-you tap a milestone node to mark progress; Coach chat is remembered.
+- **Home**: your streak of weeks, this week's days, and the people you follow (empty until accounts exist).
+- **Train**: the main goal in real numbers, the week by day, and each session with its own Start. A day can
+  hold several. The live workout, logging, routines and the week editor open from here.
+- **You**: your rank, six stats on a spider graph, recovery and body composition, and everything you've logged.
+- **Coach**: a chat built on rules and your own numbers. No model is called yet ([`docs/LATER.md`](docs/LATER.md)).
 
 ## Data — stored on device
 

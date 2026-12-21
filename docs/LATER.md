@@ -9,7 +9,7 @@ decided and what brings it back. The detail stays in the linked doc.
 |---|---|---|
 | **Social feed** (follow, like, comment, share) | Screens picked. Accounts, tables, privacy rules and build order are in [`SOCIAL.md`](SOCIAL.md) | The app itself feels right and you want friends on it |
 | **Session-end reveal, streak repair, widgets, weekly league** | Rules in [`HABIT.md`](HABIT.md). Mocks picked: Session A, Weekly A, League C, Widget B | The reveal is mostly UI, so it can come early. Widgets need the phone app |
-| **Real AI coach** | Direction in [`VISION.md`](VISION.md). The Coach tab works from rules today; no model is called | The Coach screen is settled |
+| **Real AI coach** | Direction in [`VISION.md`](VISION.md). The coach chat works from rules today and offers only questions it can answer; no model is called | The chat has been used for a while |
 | **Food and sleep tracking** | In the vision, left out of the app for now: screens show logged data only | Exercise is solid |
 | **GPS runs and route maps** | Nothing recorded today. Rule set in `SOCIAL.md`: cut the start and end off on the device | Before runs get a map anywhere |
 | **Phone app** | Peak runs on desktop and in the browser. The iOS and Android projects aren't set up | You want it on your phone |
