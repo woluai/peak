@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { matchItems, missedLately, planGrid, weekStreak } from "./weeklyPlan";
+import { backToBack, matchItems, missedLately, moveItem, planGrid, weekStreak } from "./weeklyPlan";
 import { localDayKey } from "../utils/date";
 import type { Session, WeeklyPlan, WeeklyPlanItem } from "../types";
 
@@ -52,5 +52,30 @@ describe("missedLately", () => {
     const fresh = { ...p, createdAt: new Date(2026, 11, 16).toISOString() };
     expect(missedLately({ weeklyPlan: fresh, sessions: [] }, NOW)).toBeNull();
     expect(planGrid({ weeklyPlan: fresh, sessions: [] }, NOW)!.rows.map((r) => r.cells.at(-1))).toEqual(["none", "todo"]);
+  });
+});
+
+describe("moveItem", () => {
+  const days = plan({ 0: [PUSH], 4: [INTERVALS, LONG] }).days;
+  const on = (d: WeeklyPlanItem[][]) => d.map((x) => x.map((y) => y.title).join("+")).join("|");
+  test("to another day, at a place in it", () => {
+    expect(on(moveItem(days, "Push", 4, 1))).toBe("||||Intervals+Push+Long run||");
+    expect(on(moveItem(days, "Intervals", 5))).toBe("Push||||Long run|Intervals|");
+  });
+  test("within its own day, and an unknown one changes nothing", () => {
+    expect(on(moveItem(days, "Intervals", 4, 1))).toBe("Push||||Long run+Intervals||");
+    expect(moveItem(days, "nope", 1)).toBe(days);
+  });
+});
+
+describe("backToBack", () => {
+  const legs = [{ label: "Quads", share: 0.6 }, { label: "Calves", share: 0.4 }];
+  const push = [{ label: "Chest", share: 1 }];
+  const w = (d: Record<number, (typeof legs)[]>) => Array.from({ length: 7 }, (_, i) => d[i] ?? []);
+  test("finds the same muscles on neighbouring days, Sunday into Monday too", () => {
+    expect(backToBack(w({ 6: [push, legs], 0: [legs], 1: [push] }))).toEqual([null, null, null, null, null, null, "Quads"]);
+  });
+  test("a day between, or different muscles, is fine", () => {
+    expect(backToBack(w({ 0: [legs], 1: [push], 2: [legs] })).some(Boolean)).toBe(false);
   });
 });

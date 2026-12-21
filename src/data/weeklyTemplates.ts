@@ -50,7 +50,7 @@ export const WEEKLY_TEMPLATES: WeeklyTemplate[] = [
   {
     id: "full-x3",
     name: "Full Body ×3",
-    blurb: "Three full-body days — great to start.",
+    blurb: "Three days, good to start with.",
     days: [
       [G("routine.fullbody", "Full Body")],
       REST,

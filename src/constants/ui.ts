@@ -14,6 +14,7 @@ export const Z_INDEX = {
   miniBar: 48,         // minimized "resume workout" bar (ActiveSession)
   coach: 65,           // the coach chat (Coach); under every page it can open
   statDetail: 66,      // one stat's page (StatDetail)
+  planEditor: 68,      // the week editor (WeeklyPlanEditor)
   gradeTest: 69,       // a rank test, before and after (GradeTest); under the sheet that records it
   goalDetail: 67,      // goal page (GoalDetail); under the rank test its "Test" button opens
   sheet: 70,           // bottom Sheet scrim (ui.tsx)

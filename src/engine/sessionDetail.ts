@@ -86,8 +86,8 @@ function aggregateMuscles(rows: SessionExerciseRow[]): SessionMuscleShare[] {
     .sort((a, b) => b.share - a.share);
 }
 
-/** The muscles a routine will load, weighting each exercise by its sets. */
-export const routineMuscles = (r: RoutineDef): SessionMuscleShare[] =>
+/** The muscles a routine (or several, put together) will load, weighting each exercise by its sets. */
+export const routineMuscles = (r: Pick<RoutineDef, "exercises">): SessionMuscleShare[] =>
   aggregateMuscles(r.exercises.map((e) => ({ exerciseId: e.exerciseId, volumeKg: 0, totalReps: e.sets }) as SessionExerciseRow));
 
 export function buildSessionSummary(data: PeakData, sessionId: string): SessionSummary | null {
