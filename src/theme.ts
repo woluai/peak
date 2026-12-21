@@ -65,8 +65,8 @@ export const glow = {
   box: (_c: string, _r = 14) => "none",
 };
 
-// Rank colours, E D C B A S. Any 0–100 score is drawn in the colour of its rank.
-export const RANK_COLORS = ["#A9BACB", "#5CC79E", "#6BAEF5", "#B39AF5", "#F47C9B", "#F2CE5C"] as const;
+// Rank colours, E D C B A S: brighter is stronger, then gold for S. Any 0–100 score is drawn in the colour of its rank.
+export const RANK_COLORS = ["#738A99", "#43A4BA", "#45C2AB", "#80DD8F", "#D6EA83", "#FFC645"] as const;
 export const CAPABILITY_RAMP = RANK_COLORS;
 export function heat(s: number): string {
   const r = CAPABILITY_RAMP;

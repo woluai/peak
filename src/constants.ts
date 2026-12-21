@@ -4,6 +4,7 @@
 // as OQ-13; the values below are the ratified v1 defaults.
 
 import type { DimensionId, TierId } from "./types";
+import { RANK_COLORS } from "./theme";
 
 // Canonical conventions #2 / #4 / Decision #6.
 export const PEAK_CAP = 0.95;
@@ -70,12 +71,12 @@ export const TIER_LABEL: Record<TierId, string> = {
 
 export const TIER_COLOR: Record<TierId, string> = {
   // The rank colours, E to S (theme.ts).
-  foundation: "#A9BACB",
-  developing: "#5CC79E",
-  proficient: "#6BAEF5",
-  advanced: "#B39AF5",
-  elite: "#F47C9B",
-  peak: "#F2CE5C",
+  foundation: RANK_COLORS[0],
+  developing: RANK_COLORS[1],
+  proficient: RANK_COLORS[2],
+  advanced: RANK_COLORS[3],
+  elite: RANK_COLORS[4],
+  peak: RANK_COLORS[5],
 };
 
 // §2.6 — dimWeight (weights/2). body_composition is 0: it isn't an ability, so it is
