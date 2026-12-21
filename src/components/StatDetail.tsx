@@ -1,7 +1,7 @@
 // Peak — one stat's full page: its letter and score, the line rising toward the next
 // rank, then what each rank takes on each of its tests, and what moved it lately.
 // Strength adds the body: figure, snapshots, lift curves and every muscle.
-import { useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { usePeak } from "../store";
 import { C } from "../theme";
 import { Chip, FullScreenOverlay, GhostButton, PrimaryButton, Section, nums, proseStyle } from "./ui";
@@ -30,6 +30,12 @@ function StatPage({ stat }: { stat: StatDef }) {
   const line = useMemo(() => timeline(data, now), [data]);
   const raises = useMemo(() => recentRaises(data, stat.id, now), [data]);
   const score = line[line.length - 1].standing.stats[stat.id];
+  const muscles = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!s.statMuscles) return;
+    muscles.current?.scrollIntoView();
+    s.set({ statMuscles: false });
+  }, []);
 
   return (
     <FullScreenOverlay z={Z_INDEX.statDetail}>
@@ -65,9 +71,11 @@ function StatPage({ stat }: { stat: StatDef }) {
         )}
 
         {stat.id === "strength" && (
-          <Section name="Strength by muscle" aside="against your own ceiling" top={48}>
-            <div style={{ marginTop: -20 }}><BodyStrength /></div>
-          </Section>
+          <div ref={muscles}>
+            <Section name="Strength by muscle" aside="against your own ceiling" top={48}>
+              <div style={{ marginTop: -20 }}><BodyStrength /></div>
+            </Section>
+          </div>
         )}
       </div>
     </FullScreenOverlay>
@@ -160,7 +168,7 @@ function Takes({ stat, now }: { stat: StatDef; now: string }) {
         return (
           <div key={x.g} style={{ position: "relative", display: "flex", alignItems: "center", gap: 12, height: isNext ? 64 : 48 }}>
             {isNext && <span style={{ position: "absolute", left: -12, top: 12, bottom: 12, width: 2, borderRadius: 1, background: C.accent }} />}
-            <Mark g={x.g} size={isNext ? 34 : 24} style={{ width: 30, ...(!done && !isNext && x.g !== "S" ? { color: C.inkWorn } : null) }} />
+            <Mark g={x.g} size={isNext ? 34 : 24} style={{ width: 30 }} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ ...nums, fontSize: isNext ? 22 : 16, fontWeight: isNext ? 600 : 500, color: isNext ? C.ink : done ? C.inkDust : C.inkWorn }}>{value}</div>
               {isNext && at && target != null && (

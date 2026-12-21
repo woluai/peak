@@ -1,12 +1,12 @@
 // Peak — YOU tab: who you are, your rank, then either your six stats or everything you've
-// logged. Composition and recovery sit under the stats, unranked.
+// logged. Under the stats: strong and weak muscles, then recovery and composition, unranked.
 import { useMemo, useState } from "react";
 import { usePeak } from "../store";
 import { SCREEN_STYLE, STICKY_TOP, contentPad } from "./layoutPresets";
 import { C } from "../theme";
 import { GhostButton, Section, h2Style, inputStyle, nums, proseStyle } from "../components/ui";
 import { R, points, rankColor, testName } from "../components/game";
-import { CompositionSection, RecoveryRow } from "../components/BodyStrength";
+import { CompositionSection, MuscleMap, RecoveryRow } from "../components/BodyStrength";
 import { CoachButton, Icon, initials } from "../components/Icon";
 import { FeedList } from "../components/feed/FeedList";
 import { Radar } from "../viz/Radar";
@@ -115,7 +115,8 @@ function YourStats({ now: { overall, stats } }: { now: ReturnType<typeof standin
           );
         })}
       </div>
-      <Section name="Recovery" top={34}><RecoveryRow snap={recovery} onOpen={() => s.set({ recoveryOpen: true })} /></Section>
+      <MuscleMap />
+      <Section name="Recovery"><RecoveryRow snap={recovery} onOpen={() => s.set({ recoveryOpen: true })} /></Section>
       <CompositionSection />
     </>
   );

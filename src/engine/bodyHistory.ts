@@ -68,6 +68,13 @@ export function mostImproved(first: Estimates, last: Estimates): { rows: Mover[]
   return { rows: rows.sort((a, b) => b.delta - a.delta || b.to - a.to), newlyTested };
 }
 
+/** The ends of a list sorted strongest first: strongest from the top, weakest from the
+ *  bottom. Never more than half each, so no muscle is both. */
+export function strongestWeakest<T>(sorted: T[], max = 3): { strongest: T[]; weakest: T[] } {
+  const n = Math.min(max, Math.floor(sorted.length / 2));
+  return { strongest: sorted.slice(0, n), weakest: sorted.slice(sorted.length - n).reverse() };
+}
+
 export type LiftPoint = { date: string; value: number };
 export type LiftCurve = {
   exerciseId: string;

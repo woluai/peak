@@ -67,6 +67,7 @@ export type UIState = {
   logPreset: { type: WorkoutType; title: string } | null;  // what the log sheet opens on
   finishedId: string | null;         // the session whose results page is showing
   statOpen: StatId | null;           // the full-page stat (null = closed)
+  statMuscles: boolean;              // open the Strength page at its muscles (cleared once it has)
   testLeaf: LeafId | null;           // the rank-test page: which test (null = closed)
   testResultId: string | null;       // on that page, the result just logged
   benchOpen: boolean;
@@ -97,6 +98,7 @@ const INITIAL_UI: UIState = {
   logPreset: null,
   finishedId: null,
   statOpen: null,
+  statMuscles: false,
   testLeaf: null,
   testResultId: null,
   benchOpen: false,

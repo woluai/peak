@@ -2,7 +2,7 @@
 // Runs under bun: `bun test`. Excluded from the production tsc build (tsconfig.json).
 
 import { test, expect } from "bun:test";
-import { liftCurves, mostImproved, muscleSnapshots } from "./bodyHistory";
+import { liftCurves, mostImproved, muscleSnapshots, strongestWeakest } from "./bodyHistory";
 import type { BuildSnapshot, ExerciseEntry, PeakData, Session } from "../types";
 
 const build: BuildSnapshot = {
@@ -58,4 +58,10 @@ test("curves: one point per session, loaded in est. 1RM, bodyweight in reps, two
   expect(curves[0].loaded).toBe(true);
   expect(curves[0].points.map((p) => Math.round(p.value))).toEqual([93, 99, 105]);
   expect(curves[1]).toMatchObject({ loaded: false, points: [{ value: 6 }, { value: 7 }] });
+});
+
+test("strongest and weakest: weakest first, never the same muscle on both sides", () => {
+  expect(strongestWeakest([9, 8, 7, 6, 5, 4, 3])).toEqual({ strongest: [9, 8, 7], weakest: [3, 4, 5] });
+  expect(strongestWeakest([9, 8, 7])).toEqual({ strongest: [9], weakest: [7] });
+  expect(strongestWeakest([9])).toEqual({ strongest: [], weakest: [] });
 });
