@@ -276,6 +276,11 @@ Not built yet: Peak has no hold timer and records no GPS. This is the design for
 - Large and left-aligned with the selected muscle beside it: name, a 56px score "/ 100", "of your ceiling", what builds it and its rank among tested muscles. Fills use the rank colours; the silhouette is the disc colour; the selected muscle gets a white outline; untested muscles are ghost. Under it, the ramp as a 6px bar labelled "Starting" to "Your ceiling" with the "not tested" swatch, then a sorted dot plot of every muscle.
 - **On You:** front and back side by side on a panel, in rank colours, with the three strongest and three weakest muscles listed under it. A muscle with no score is an outline with no fill, so it can't pass for a weak one. Tapping a muscle opens the Strength page at that muscle.
 
+### Lift figure
+- The 3D figure doing the exercise on its equipment, rep after rep, for the exercises that have one (`src/viz/fit/lifts.js`). The muscles it works are coral, shaded by the same split the "Muscles worked" list shows; the equipment is pale teal. Each lift is seen from the side its main muscles face.
+- **Exercise page:** leads the page on a full-width panel. **Picker:** a play disc beside the name opens it inside the row, one at a time, without choosing the exercise.
+- It has a Pause button, starts paused under reduced motion, and stops when scrolled away. Drag turns it. An exercise without one shows nothing in its place.
+
 ### Post
 - Title, day, three numbers, one full-width picture. A small round icon beside the title means it beat something; the words are on the session's own page. No comment under the picture.
 - Home shows other people, with initials and never photos. Your own workouts are under You.

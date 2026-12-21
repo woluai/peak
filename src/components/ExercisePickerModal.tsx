@@ -7,9 +7,11 @@
 // Exercises group under body-part CATEGORIES (alphabetical) with live search and
 // category quick-filters — the "sort by categories alphabetical + search" ask.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { C, mono, radius } from "../theme";
 import { inputStyle } from "./ui";
+import { Icon } from "./Icon";
+import { LiftPanel, canShowLift } from "../viz/LiftPanel";
 import { EXERCISE_BY_ID } from "../data/exercises";
 import {
   GYM_EXERCISES, GYM_CATEGORIES, muscleSections, matchesQuery, alternativesFor,
@@ -40,6 +42,16 @@ export function ExercisePickerModal({
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>(mode === "swap" ? "Best" : "All");
   const [selected, setSelected] = useState<string[]>([]);
+  const [shown, setShown] = useState<string | null>(null); // the exercise being demonstrated, one at a time
+  const list = useRef<HTMLDivElement>(null);
+
+  // Bring a demonstration that opened under the footer into view.
+  useEffect(() => {
+    const row = shown && list.current?.querySelector('[data-shown="true"]');
+    if (!row) return;
+    const under = row.getBoundingClientRect().bottom + 8 - list.current!.getBoundingClientRect().bottom;
+    if (under > 0) list.current!.scrollTop += under;
+  }, [shown]);
 
   // Fresh state every time the modal opens.
   useEffect(() => {
@@ -47,6 +59,7 @@ export function ExercisePickerModal({
       setQ("");
       setFilter(mode === "swap" ? "Best" : "All");
       setSelected([]);
+      setShown(null);
     }
   }, [open, mode]);
 
@@ -153,7 +166,7 @@ export function ExercisePickerModal({
         </div>
 
         {/* ── Scrollable result list ── */}
-        <div style={{ flex: 1, overflowY: "auto", padding: "8px 14px 16px" }}>
+        <div ref={list} style={{ flex: 1, overflowY: "auto", padding: "8px 14px 16px" }}>
           {sections.every((s) => s.items.length === 0) ? (
             <div style={{ textAlign: "center", color: C.muted, fontSize: 15, padding: "40px 20px" }}>
               No exercises match “{q.trim()}”.
@@ -175,6 +188,8 @@ export function ExercisePickerModal({
                       selected={selected.includes(ex.id)}
                       inWorkout={existing.has(ex.id)}
                       onClick={() => onRow(ex.id)}
+                      shown={shown === ex.id}
+                      onShow={canShowLift(ex.id) ? () => setShown(shown === ex.id ? null : ex.id) : undefined}
                     />
                   ))}
                 </div>
@@ -206,18 +221,17 @@ export function ExercisePickerModal({
 }
 
 function ExerciseRow({
-  ex, mode, selected, inWorkout, onClick,
+  ex, mode, selected, inWorkout, onClick, shown, onShow,
 }: {
   ex: ExerciseDef; mode: "add" | "swap"; selected: boolean; inWorkout: boolean; onClick: () => void;
+  shown: boolean; onShow?: () => void; // onShow: only for exercises with an animation
 }) {
-  return (
+  const pick = (
     <button
       onClick={onClick}
       style={{
-        display: "flex", alignItems: "center", gap: 12, textAlign: "left", width: "100%",
-        padding: "11px 13px", borderRadius: 13, cursor: "pointer",
-        border: `1px solid ${selected ? C.accent : C.line2}`,
-        background: selected ? `${C.accent}14` : C.inner,
+        display: "flex", alignItems: "center", gap: 12, textAlign: "left", flex: 1, minWidth: 0,
+        padding: onShow ? "11px 13px 11px 0" : "11px 13px", cursor: "pointer", border: "none", background: "none",
       }}
     >
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -248,5 +262,33 @@ function ExerciseRow({
         <span style={{ flexShrink: 0, color: C.muted, fontSize: 19 }}>→</span>
       )}
     </button>
+  );
+  return (
+    <div
+      data-shown={shown}
+      style={{
+        borderRadius: 13, overflow: "hidden",
+        border: `1px solid ${selected ? C.accent : C.line2}`,
+        background: selected ? `${C.accent}14` : C.inner,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center" }}>
+        {onShow && (
+          <button
+            className="pk-press"
+            onClick={onShow}
+            aria-expanded={shown}
+            aria-label={`Show how to do ${ex.name}`}
+            style={{ flexShrink: 0, width: 56, height: 56, border: "none", background: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
+          >
+            <span style={{ width: 34, height: 34, borderRadius: 17, background: C.overlay, color: C.ink, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <Icon name={shown ? "close" : "play"} size={18} fill={!shown} />
+            </span>
+          </button>
+        )}
+        {pick}
+      </div>
+      {shown && <LiftPanel exerciseId={ex.id} height={240} />}
+    </div>
   );
 }

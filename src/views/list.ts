@@ -77,6 +77,7 @@ export const GROUPS: Group[] = [
       { id: "live-start", title: "Workout, first set", note: "The set table with one objective per exercise.", from: "Start, on Train", demo: on({ activeOpen: true }, SAMPLE, LIVE_START) },
       { id: "live", title: "Workout, resting", note: "Two sets in: an objective met and the rest timer pinned to the bottom.", from: "Tick a set", demo: on({ activeOpen: true }, SAMPLE, LIVE) },
       { id: "picker", title: "Add an exercise", old: true, note: "Search, or browse by category and muscle.", from: "Add exercise, in a workout", demo: on({ activeOpen: true }, SAMPLE, LIVE_START), steps: ["Add exercise"] },
+      { id: "picker-show", title: "See how it's done", old: true, note: "Thirteen lifts play on the 3D figure, with the muscles they work lit.", from: "Play, beside an exercise", demo: on({ activeOpen: true }, SAMPLE, LIVE_START), steps: ["Add exercise", ['input[placeholder^="Search"]', "bench press"], "Show how to do Barbell Bench Press"] },
       { id: "finish-up", title: "A stat went up", note: "The change leads, then the objectives.", from: "Finish a workout", demo: on({ finishedId: WENT_UP.lastId }, WENT_UP) },
       { id: "finish-quiet", title: "Nothing moved", note: "The common case, said plainly.", from: "Finish a workout", demo: on({ finishedId: NOTHING_MOVED.lastId }, NOTHING_MOVED) },
       { id: "finish-letter", title: "A new rank from training", note: "A logged run or set can earn a letter too.", from: "Finish a workout", demo: on({ finishedId: NEW_LETTER.lastId }, NEW_LETTER) },
@@ -91,7 +92,7 @@ export const GROUPS: Group[] = [
       { id: "session", title: "A gym session", note: "What it moved, every set, and the muscles it loaded.", from: "Tap a session on You", demo: on({ sessionDetailId: strengthSession }) },
       { id: "session-run", title: "A run", note: "The same page for cardio, against your earlier runs.", from: "Tap a run on You", demo: on({ sessionDetailId: runSession }) },
       { id: "session-edit", title: "Edit a session", old: true, note: "Fix a set, the title or the notes.", from: "Edit session, in a session's menu", demo: on({ sessionDetailId: strengthSession, sessionEditId: strengthSession }) },
-      { id: "exercise", title: "One exercise", old: true, note: "Its history, projection and where you rank for your build.", from: "Tap an exercise in a session", demo: on({ exDetail: { kind: "strength", exerciseId: "barbell-bench-press" } }) },
+      { id: "exercise", title: "One exercise", old: true, note: "The lift itself where there is an animation, then its history, projection and where you rank for your build.", from: "Tap an exercise in a session", demo: on({ exDetail: { kind: "strength", exerciseId: "barbell-bench-press" } }) },
     ],
   },
   {

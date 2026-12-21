@@ -13,6 +13,7 @@ import { pctLabel, score100, CircleButton, SectionHead, StatCard, FullScreenOver
 import { buildExerciseDetail, type DetailTip, type MuscleWorked } from "../engine/exerciseDetail";
 import { ProjectionChart, BellCurve, Sparkline } from "../viz/DetailCharts";
 import { ExerciseBodyMap } from "../viz/ExerciseBodyMap";
+import { LiftPanel } from "../viz/LiftPanel";
 import { Z_INDEX } from "../constants/ui";
 
 export function ExerciseDetail() {
@@ -53,6 +54,11 @@ export function ExerciseDetail() {
       {/* ── body ── */}
       {view ? (
         <div style={{ flex: 1, overflowY: "auto", padding: "6px 18px 30px" }}>
+          {/* THE LIFT · edge to edge, for the exercises that have an animation */}
+          {spec.kind === "strength" && (
+            <div style={{ margin: "0 -18px 18px" }}><LiftPanel exerciseId={spec.exerciseId} height={320} /></div>
+          )}
+
           {/* HERO · projection */}
           <div style={{ background: C.panel, border: `1px solid ${hexA(color, 0.22)}`, borderRadius: 22, padding: "18px 16px 14px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 7, padding: "0 2px" }}>
