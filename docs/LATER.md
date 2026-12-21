@@ -1,0 +1,45 @@
+# Peak — For Later
+
+Parked 2026-12-21. **UI comes first right now**, so none of this is being worked on. Each item says what is already
+decided and what brings it back. The detail stays in the linked doc.
+
+## Designed or planned, not built
+
+| Idea | Where it stands | Pick it up when |
+|---|---|---|
+| **Social feed** (follow, like, comment, share) | Screens picked. Accounts, tables, privacy rules and build order are in [`SOCIAL.md`](SOCIAL.md) | The app itself feels right and you want friends on it |
+| **Session-end reveal, streak repair, widgets, weekly league** | Rules in [`HABIT.md`](HABIT.md). Mocks picked: Session A, Weekly A, League C, Widget B | The reveal is mostly UI, so it can come early. Widgets need the phone app |
+| **Real AI coach** | Direction in [`VISION.md`](VISION.md). The Coach tab works from rules today; no model is called | The Coach screen is settled |
+| **Food and sleep tracking** | In the vision, left out of the app for now: screens show logged data only | Exercise is solid |
+| **GPS runs and route maps** | Nothing recorded today. Rule set in `SOCIAL.md`: cut the start and end off on the device | Before runs get a map anywhere |
+| **Phone app** | Peak runs on desktop and in the browser. The iOS and Android projects aren't set up | You want it on your phone |
+
+## Decisions waiting
+
+Nothing is blocked by these today.
+
+- **Social:** ship run posts before there are maps? Who reads abuse reports, and at what address? Minimum age?
+  Suggested answers are in `SOCIAL.md` §10.
+- **Friends league:** stays off while SPEC Decision #9 (no social leaderboards) stands.
+- **Coach, nutrition depth, wearables:** open questions in `VISION.md`.
+- **Name:** `SPEC.md` §7.5.
+- **Grades E to S, and how hard each one is:** "Self-improvement as a game" in `VISION.md`.
+
+## Before Peak goes online or into a store
+
+- **Close the old Wolu account service.** `unified-base-api` is retired but still online, and its code lacks a sign-in
+  fix that unified-api has. This affects Wolu today, not only Peak, so it's the one item here worth not leaving long.
+  Found by reading the code; not tested live. See `SOCIAL.md` §9.
+- **Account deletion** for Wolu accounts. Apple requires it.
+- **Settle the dev database.** unified-db's README and Makefile name different projects.
+- **Set a content security policy.** The app no longer loads anything from outside, so it can be strict.
+
+## Known gaps in the app
+
+- **Screens still in the old look** are tagged on `/views.html`.
+- **Today's feed draws every session at once,** so it gets long after a few months.
+- **S isn't equally hard on every test.** The curves need calibrating (`VISION.md`).
+- **Streaks still count days in a row.** `HABIT.md` counts plan days. `SPEC.md` §2.7 and `engine/consistency.ts` change together.
+- **Dropped in the redesign:** longest streak, active days and "% on plan" are no longer shown.
+- **The New goal form** asks for a percentile, while Plan shows goals on a 0–100 scale.
+- **`SPEC.md` describes the old screens.** `DESIGN.md` is current.

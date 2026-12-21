@@ -448,7 +448,7 @@ PeakScore = Σ(w_i · cappedPct_i) / Σ(w_i)          // over tested leaves only
 Coverage  = (# tested eligible leaves) / (# eligible leaves)   // reported alongside, never multiplied into the score
 ```
 
-**Weights (`dimWeight`, `subCatWeight`).** These are versioned reference data (`weights/1`), shipped with the app and surfaced in the methodology note (§5.6), not magic numbers in code. The v1 values:
+**Weights (`dimWeight`, `subCatWeight`).** These are versioned reference data (the code is on `weights/2`, which sets `body_composition` to 0 so nobody is graded on their body; see `VISION.md`), shipped with the app and surfaced in the methodology note (§5.6), not magic numbers in code. The v1 values:
 
 The weights are **redistributed across the expanded taxonomy** (9 performed dimensions); the v1 values below are defaults to be tuned against real profiles (OQ-13) — they are not final, and the redistribution preserves the locked invariants (body_composition stays elevated; thin-data/low-confidence dimensions carry low weight early). The exact numbers below are illustrative v1 defaults, not ratified constants:
 

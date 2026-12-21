@@ -41,6 +41,46 @@ Rules:
 - **Up front, too.** At intake, if the commitment can't reach the goal by the date, the coach says so before the
   plan starts.
 
+## Self-improvement as a game
+
+Set by the owner on 2026-12-21: getting fitter should feel like a game, the way Duolingo does it for languages.
+Everything breaks down into **stats with clear goals and objectives**, and progress is always in view. The references
+are Solo Leveling (a status window you raise by training) and Classroom of the Elite (a grade for every attribute),
+but **only for physical ability**.
+
+Built on 2026-12-21 from the owner's go-ahead on the recommended mocks. The rules live in `src/engine/game.ts`, the look in
+`DESIGN.md`, and every screen is on `/views.html`.
+
+- **A grade is what your body can do.** Each stat gets E, D, C, B, A or S from its existing 0–100 score: D from 20,
+  C from 40, B from 55, A from 70, S from 85. For someone of your sex, height and age that is about the top 42%, 18%,
+  7%, 2% and 0.5%. Work alone never raises a grade; ability does.
+- **Grades are the whole game. There are no levels, points or XP** (owner's call, 2026-12-21: first no visible XP, then
+  no levels either). Nothing is counted for work done, shown or hidden, so the game never pays anyone to overtrain.
+- **Stats:** Strength, Power, Endurance (reps), Stamina (distance), Speed, Mobility. Balance and Agility later.
+- **Objectives** are the plan cut into things you can finish today. Each names the stat it trains and ticks itself off
+  from what was logged.
+- **The letter follows the score, whatever the evidence:** a test, logged sets, or a run of 3 km or more. A stat's score
+  is the average of its tests, so passing one may not lift the stat's letter.
+- **A grade test is how you settle it.** It opens within three points of the next grade, never earlier, so nobody attempts
+  a lift they aren't close to. Missing it costs nothing.
+- **A missed day can be made up** within two days and counts the same toward the week.
+- **No punishment.** No penalty workouts, no guilt. An old grade reads "needs a retest" and keeps its
+  letter. Grades stay private and are never ranked against friends (SPEC Decision #9).
+- **Most sessions move nothing, and the app says so.** They still count toward the week.
+
+Settled while building:
+
+- **Body composition left the overall grade.** It isn't an ability, and grading bodies does harm. Weight and body fat still
+  show at the bottom of Stats (`weights/2` in the engine).
+- **Stamina, Speed and Mobility are on** (`DIMENSION_ENABLED`), and cardio can be logged and planned again.
+- **Shoulder mobility is not a graded test:** an S would need a joint angle nobody has.
+
+Still open:
+
+- **S isn't equally hard everywhere.** For a man of 31 at 178 cm and 78 kg it takes a 154 kg bench, which a dedicated
+  lifter can reach, but a 14:16 5 km, which is national class. The curves need calibrating first.
+- These letters replace the tier names in SPEC §2.3 on Today and Stats; Plan and Coach still use the names.
+
 ## Who it serves
 
 Anyone with a concrete physical goal, at any commitment level:
