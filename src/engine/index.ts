@@ -40,11 +40,13 @@ import {
   recencyFactor,
   leafConfidence,
   distributionDepthOf,
+  appendScorePoint,
 } from "./score";
 import { computeHeadline } from "./rollup";
 import type { DimensionRollup } from "./rollup";
 import { inferMuscleStrength } from "./infer";
 import { computeConsistency } from "./consistency";
+import { loggedEvidence } from "./evidence";
 import { compositionSnapshotFrom, compositionLeafPercentiles, applyFloorGuard } from "./composition";
 
 // ── Re-exports: the UI imports engine helpers from one place ────────────────
@@ -269,7 +271,7 @@ function muscleEstimateToLeafScore(
     state: est.source === "inferred-strength" ? "inferred" : "measured",
     coverage: 1,
     eligible: true,
-    history: [...priorHistory, point],
+    history: appendScorePoint(priorHistory, point),
   };
 }
 
@@ -312,7 +314,7 @@ function compositionLeafScore(
     state: "measured",
     coverage: 1,
     eligible: true,
-    history: [...priorHistory, point],
+    history: appendScorePoint(priorHistory, point),
   };
 }
 
@@ -370,6 +372,24 @@ export function recomputeAll(data: PeakData, asOf: string): PeakData {
         score.state = daysSince > leaf.staleAfterDays ? "stale" : "measured";
       }
     }
+    leafScores[leafId] = score;
+  }
+
+  // 1b) Runs and max-rep sets that prove more than the last test did. Barbell lifts are
+  // left to step 2, which already scores the same sets by muscle.
+  for (const [leafId, ev] of Object.entries(loggedEvidence(data.sessions ?? [], asOf))) {
+    const leaf = LEAF_BY_ID[leafId];
+    if (leaf.dimension === "strength") continue;
+    const score = scoreLeafRaw(leafId, ev.value, build, {
+      source: "logged_set",
+      provenanceSource: "inferred-related",
+      state: "inferred",
+      asOf,
+      contributingSetIds: ev.setIds,
+      existing: prevScores[leafId],
+    });
+    if (score.percentileRaw == null || score.percentileRaw <= (leafScores[leafId]?.percentileRaw ?? -1)) continue;
+    if (daysBetween(ev.at, asOf) > leaf.staleAfterDays) score.state = "stale";
     leafScores[leafId] = score;
   }
 

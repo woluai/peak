@@ -9,7 +9,7 @@
 // Runs under `bun test`; excluded from the production tsc build.
 
 import { test, expect } from "bun:test";
-import { peakScoreFromPercentile } from "./score";
+import { peakScoreFromPercentile, appendScorePoint } from "./score";
 import { PEAK_SCORE } from "../constants";
 
 /** Peak Score on the 0–100 display scale for a given percentile. */
@@ -51,4 +51,10 @@ test("clamped tails stay in range (no NaN/Infinity at the extremes)", () => {
   expect(ps100(0.999)).toBe(100);
   expect(peakScoreFromPercentile(0) as number).toBeGreaterThanOrEqual(0);
   expect(peakScoreFromPercentile(1) as number).toBeLessThanOrEqual(1);
+});
+
+test("score history only grows when the score moves", () => {
+  const p = (at: string, v: number) => ({ at, percentileRaw: v, cappedPercentile: v });
+  const h = appendScorePoint([p("2026-12-01", 0.5), p("2026-12-02", 0.5), p("2026-12-03", 0.6)], p("2026-12-04", 0.6));
+  expect(h.map((x) => x.at)).toEqual(["2026-12-01", "2026-12-03"]);
 });

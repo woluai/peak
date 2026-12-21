@@ -3,7 +3,7 @@
 // The score is a TREE, not flat bars: leaf → sub-category → dimension → headline.
 //   • sub-category percentile = effConf-weighted mean of capped leaf percentiles
 //   • dimension percentile     = mean of its sub-category percentiles
-//   • headline Peak Score       = Σ(w_i · dimPct_i)/Σ(w_i) over the 9 PERFORMED
+//   • headline Peak Score       = Σ(w_i · dimPct_i)/Σ(w_i) over the PERFORMED
 //                                 dimensions, w_i = DIM_WEIGHT × dimension-effConf
 //   • coverage is reported alongside, NEVER multiplied into the score
 //   • Peak badges = leaves with percentileRaw ≥ 0.95
@@ -226,7 +226,7 @@ export function computeHeadline(
   const testedDims = new Set<DimensionId>();
 
   for (const leaf of LEAVES) {
-    if (leaf.dimension === "consistency") continue; // never a capability leaf
+    if (!DIM_WEIGHT[leaf.dimension]) continue; // consistency and body composition: tracked, never scored
     const elig = isEligible(leaf.id, eligibility);
     if (elig) eligibleLeaves += 1;
     const s = scores[leaf.id];

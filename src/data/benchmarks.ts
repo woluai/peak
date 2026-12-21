@@ -37,8 +37,8 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     restGuidanceSec: 240,
     instructions:
       "Warm up thoroughly. Find the heaviest barbell bench press you can complete for 1 clean rep " +
-      "with full range of motion (bar to chest, lockout). Log the load and reps; a 1–5 rep top set " +
-      "is fine — Peak estimates 1RM via Epley. Use a spotter.",
+      "with full range of motion (bar to chest, lockout). A set of 1 to 5 reps also works, " +
+      "and Peak estimates your one-rep max from it. Use a spotter.",
     confidenceCeiling: ceil("strength.bench_1rm"),
     category: "Strength · Push",
     starter: true,
@@ -623,8 +623,8 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     rawCaptureSchema: [{ name: "distance", type: "number", unit: "m" }],
     restGuidanceSec: 0,
     instructions:
-      "Sit-and-reach: seated with legs straight and feet against a box (foot line ≈ 0.23m), reach " +
-      "forward as far as possible and hold. Record the reach distance in meters (past the toes is more).",
+      "Sit-and-reach: seated with legs straight and feet against a box, with the feet at the 23 cm mark. Reach " +
+      "forward as far as you can and hold. Record how far your fingers got; past the toes is more.",
     confidenceCeiling: ceil("mobility.spine", 0.72),
     category: "Mobility · Joint ROM",
   },

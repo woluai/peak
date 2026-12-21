@@ -31,7 +31,7 @@ export const PEAK_SCORE = {
   ceilPctl: 0.999, // build-relative percentile that maps to Peak score 100 ("ultimate you")
 } as const;
 export const MODELS = {
-  weights: "weights/1",
+  weights: "weights/2",
   correlation: "xdim/1",
   projection: "proj/1",
   inference: "infer/1",
@@ -78,9 +78,9 @@ export const TIER_COLOR: Record<TierId, string> = {
   peak: "#d4ecff",
 };
 
-// §2.6 — dimWeight (weights/1). body_composition elevated (1.3) because
-// bodyweight is excluded from strength normalization (§3.2). consistency is n/a
-// (own track). balance/agility low because norms are thin/sparse.
+// §2.6 — dimWeight (weights/2). body_composition is 0: it isn't an ability, so it is
+// tracked but never scored (VISION.md → "Self-improvement as a game"; was 1.3).
+// consistency is n/a (own track). balance/agility low because norms are thin/sparse.
 export const DIM_WEIGHT: Record<DimensionId, number> = {
   strength: 1.0,
   power: 0.9,
@@ -90,7 +90,7 @@ export const DIM_WEIGHT: Record<DimensionId, number> = {
   mobility: 0.7,
   balance: 0.5,
   agility: 0.4,
-  body_composition: 1.3,
+  body_composition: 0,
   consistency: 0,
 };
 

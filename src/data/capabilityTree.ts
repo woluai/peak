@@ -12,15 +12,15 @@ import { DIM_WEIGHT, STALE_DAYS } from "../constants";
 const DIM_INK = "#eeebe5";
 
 export const DIMENSIONS: DimensionMeta[] = [
-  { id: "strength", label: "Maximal strength", blurb: "The largest capability surface — per-muscle strength inferred from your lifts plus benchmark 1RMs, conditioned on your frame.", weight: DIM_WEIGHT.strength, color: DIM_INK, performed: true },
-  { id: "power", label: "Power & explosiveness", blurb: "Rate of force — how fast you can express strength. Jumps and throws vs your build.", weight: DIM_WEIGHT.power, color: DIM_INK, performed: true },
-  { id: "muscular_endurance", label: "Muscular endurance", blurb: "Reps and holds to local muscular fatigue — distinct from whole-body aerobic capacity.", weight: DIM_WEIGHT.muscular_endurance, color: DIM_INK, performed: true },
-  { id: "aerobic", label: "Aerobic endurance", blurb: "Sustained aerobic output — age-graded running and VO₂ base.", weight: DIM_WEIGHT.aerobic, color: DIM_INK, performed: true },
-  { id: "anaerobic", label: "Anaerobic capacity", blurb: "Short maximal-effort output — sprints and power-endurance.", weight: DIM_WEIGHT.anaerobic, color: DIM_INK, performed: true },
-  { id: "mobility", label: "Mobility & flexibility", blurb: "Range of motion per joint, conditioned on your build.", weight: DIM_WEIGHT.mobility, color: DIM_INK, performed: true },
+  { id: "strength", label: "Strength", blurb: "The largest capability surface — per-muscle strength inferred from your lifts plus benchmark 1RMs, conditioned on your frame.", weight: DIM_WEIGHT.strength, color: DIM_INK, performed: true },
+  { id: "power", label: "Power", blurb: "Rate of force — how fast you can express strength. Jumps and throws vs your build.", weight: DIM_WEIGHT.power, color: DIM_INK, performed: true },
+  { id: "muscular_endurance", label: "Endurance", blurb: "Reps and holds to local muscular fatigue — distinct from whole-body aerobic capacity.", weight: DIM_WEIGHT.muscular_endurance, color: DIM_INK, performed: true },
+  { id: "aerobic", label: "Stamina", blurb: "Sustained aerobic output — age-graded running and VO₂ base.", weight: DIM_WEIGHT.aerobic, color: DIM_INK, performed: true },
+  { id: "anaerobic", label: "Speed", blurb: "Short maximal-effort output — sprints and power-endurance.", weight: DIM_WEIGHT.anaerobic, color: DIM_INK, performed: true },
+  { id: "mobility", label: "Mobility", blurb: "Range of motion per joint, conditioned on your build.", weight: DIM_WEIGHT.mobility, color: DIM_INK, performed: true },
   { id: "balance", label: "Balance & stability", blurb: "Postural and dynamic stability. Launches low-confidence — population norms are thin.", weight: DIM_WEIGHT.balance, color: DIM_INK, performed: true, lowConfidence: true },
   { id: "agility", label: "Agility & coordination", blurb: "Change of direction and coordination. Lowest-confidence — coming in a later release.", weight: DIM_WEIGHT.agility, color: DIM_INK, performed: true, lowConfidence: true },
-  { id: "body_composition", label: "Body composition", blurb: "Fat-vs-lean (FFMI + body-fat band), never BMI. Elevated weight because bodyweight is excluded from strength.", weight: DIM_WEIGHT.body_composition, color: DIM_INK, performed: true },
+  { id: "body_composition", label: "Body composition", blurb: "Fat-vs-lean (FFMI + body-fat band), never BMI. Tracked, not graded: it isn't an ability.", weight: DIM_WEIGHT.body_composition, color: DIM_INK, performed: true },
   { id: "consistency", label: "Consistency", blurb: "Momentum — did you show up. Scored on its own track, never blended into the Peak Score.", weight: 0, color: DIM_INK, performed: false },
 ];
 
@@ -29,7 +29,8 @@ export const DIM_META: Record<DimensionId, DimensionMeta> = Object.fromEntries(
 ) as Record<DimensionId, DimensionMeta>;
 
 // ── Product cut: active dimensions & workout types ───────────────────────────
-// THE reversible "gym/strength build" dial. Disabled dimensions are STORED AWAY,
+// THE reversible product dial. Stamina, Speed and Mobility came back on 2026-12-21 with
+// stats and grades; balance and agility stay off while their norms are thin. Disabled dimensions are STORED AWAY,
 // not deleted — their leaves, distributions, benchmarks and scoring code all stay
 // intact; they're simply excluded from the headline, the Score tree/radar, the
 // benchmark + goal pickers, onboarding, and the Improve lists. Flip a flag back to
@@ -41,9 +42,9 @@ export const DIMENSION_ENABLED: Record<DimensionId, boolean> = {
   muscular_endurance: true,
   body_composition: true,
   consistency: true,
-  aerobic: false,
-  anaerobic: false,
-  mobility: false,
+  aerobic: true,
+  anaerobic: true,
+  mobility: true,
   balance: false,
   agility: false,
 };
@@ -53,9 +54,8 @@ export function isDimensionEnabled(dim: DimensionId): boolean {
 }
 
 // Workout types offered when logging a session / planning the week. Same dial:
-// the gym/strength build only logs Gym sessions. Add "Cardio"/"Sport"/"Mobility"
-// back here to re-enable those logging + weekly-plan surfaces.
-export const ENABLED_WORKOUT_TYPES: WorkoutType[] = ["Gym"];
+// add "Sport"/"Mobility" to offer them in the log and the weekly plan.
+export const ENABLED_WORKOUT_TYPES: WorkoutType[] = ["Gym", "Cardio"];
 
 // Helper to keep leaf authoring terse.
 function leaf(l: Omit<CapabilityLeaf, "staleAfterDays"> & { staleAfterDays?: number }): CapabilityLeaf {

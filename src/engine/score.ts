@@ -94,6 +94,16 @@ export function peakScoreFromPercentile(percentile: number | null): number | nul
   return clamp((z - PEAK_FLOOR_Z) / PEAK_SCORE_SPAN, 0, 1);
 }
 
+/** The percentile behind a Peak Score: the inverse of peakScoreFromPercentile. */
+export const percentileFromPeakScore = (score: number): number => normalCdf(PEAK_FLOOR_Z + clamp(score, 0, 1) * PEAK_SCORE_SPAN);
+
+/** The raw result sitting at a percentile: the inverse of percentileInGaussian. */
+export function rawAtPercentile(percentile: number, dist: CohortDist): number {
+  const z = invNormCdf(clamp(percentile, 0.001, 0.999));
+  const v = dist.mean + (dist.lowerIsBetter ? -z : z) * dist.sd;
+  return dist.transform === "log1p" ? Math.expm1(v) : v;
+}
+
 // ── Step 2: empirical percentile in the cohort Gaussian (§2.2) ─────────────────
 
 /**
@@ -288,7 +298,7 @@ export function scoreLeafRaw(
       state: opts.state,
       coverage: 0,
       eligible: true,
-      history: [...priorHistory, point],
+      history: appendScorePoint(priorHistory, point),
     };
   }
 
@@ -333,8 +343,23 @@ export function scoreLeafRaw(
     state,
     coverage: 1, // a tested leaf fully covers itself
     eligible: true,
-    history: [...priorHistory, point],
+    history: appendScorePoint(priorHistory, point),
   };
+}
+
+/**
+ * History gains a point only when the score moved. recomputeAll runs on every app
+ * load and every edit, so appending blindly filled history with identical points
+ * that projections then read as evidence. Runs already stored collapse too, and the
+ * point kept is the first, so its date is when that score was reached.
+ */
+export function appendScorePoint(prior: ScorePoint[], point: ScorePoint): ScorePoint[] {
+  const out: ScorePoint[] = [];
+  for (const p of [...prior, point]) {
+    const last = out[out.length - 1];
+    if (!last || last.percentileRaw !== p.percentileRaw || last.cappedPercentile !== p.cappedPercentile) out.push(p);
+  }
+  return out;
 }
 
 /** §2.6 — effective confidence used in aggregation: floored at CONF_FLOOR. */
