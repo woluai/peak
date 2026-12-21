@@ -42,13 +42,13 @@ const label11: CSSProperties = { fontSize: 11, color: T.ink3 };
 const css = `.dx-btn{transition:transform 120ms cubic-bezier(.23,1,.32,1)}.dx-btn:active{transform:scale(.97);transition:none}.dx-btn:focus-visible{outline:2px solid var(--dx-acc);outline-offset:2px}`;
 
 // ── shared bits ──────────────────────────────────────────────────────────────
-function Page({ p, tab, footer, children }: { p: Palette; tab?: string; footer?: ReactNode; children: ReactNode }) {
+function Page({ p, tab, tabs = ["Today", "Plan", "Body", "Coach"], footer, children }: { p: Palette; tab?: string; tabs?: string[]; footer?: ReactNode; children: ReactNode }) {
   return (
     <div style={{ minHeight: 844, display: "flex", flexDirection: "column", background: T.ground, color: T.ink, fontFamily: font, ["--dx-acc" as string]: p.accent } as CSSProperties}>
       <style>{css}</style>
       <div style={{ flex: 1, padding: "54px 24px 40px" }}>{children}</div>
       {footer}
-      {tab && <div style={{ position: "sticky", bottom: 0 }}><TabBar tabs={["Today", "Plan", "Body", "Coach"]} on={tab} /></div>}
+      {tab && <div style={{ position: "sticky", bottom: 0 }}><TabBar tabs={tabs} on={tab} /></div>}
     </div>
   );
 }
@@ -60,6 +60,8 @@ const ICON: Record<string, string> = {
   Plan: "M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2ZM4 10h16M9 3v4M15 3v4",
   Body: "M12 3.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM6.5 10.5h11M12 9v6M8.5 20.5 12 15l3.5 5.5",
   Coach: "M5 7h14M5 12h10M5 17h7",
+  Stats: "M12 3.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM6.5 10.5h11M12 9v6M8.5 20.5 12 15l3.5 5.5", // Body, renamed, in the game mocks
+  Feed: "M9 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM3.5 19c.4-3.2 2.6-5 5.5-5s5.1 1.8 5.5 5M16 5.5a2.7 2.7 0 0 1 0 5.2M17 14.2c2 .5 3.2 2.2 3.5 4.8", // only in the five-tab social option
 };
 type TabKind = "words" | "icons" | "mark";
 
@@ -555,5 +557,5 @@ export const screens: MockScreen[] = [
 // Shared with shell.tsx so the app-structure mocks use the same type, colour and pieces.
 export { T, COBALT, font, nums, hero, unit, title, prose, between, label11, css, Btn, Section, WeekStrip, Pillars, Ladder, Body3D, TabBar };
 // Building blocks the feed and visualization mocks reuse.
-export { Page, Dot, MUSCLES, TESTED, rampColor, BodySvg, MiniMap, mixHex, figColor, FIG, FIG_RAMP, FIG_BODY, FIG_UNTESTED, FIG_LOOK };
+export { Page, Dot, SetRow, FIG_HEAT, FIG_UNTESTED_NAMES, MUSCLES, TESTED, rampColor, BodySvg, MiniMap, mixHex, figColor, FIG, FIG_RAMP, FIG_BODY, FIG_UNTESTED, FIG_LOOK };
 export type { TabKind, Palette, Muscle };

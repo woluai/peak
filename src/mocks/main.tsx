@@ -11,11 +11,16 @@ import { screens as review } from "./screens/review";
 import { screens as goals } from "./screens/goals";
 import { screens as direction } from "./screens/direction";
 import { screens as shell } from "./screens/shell";
+import { screens as game } from "./screens/game";
+import { screens as socialfeed } from "./screens/socialfeed";
+import { screens as socialpeople } from "./screens/socialpeople";
 import { screens as feed } from "./screens/feed";
 import { screens as vizweek } from "./screens/vizweek";
 import { screens as vizbody } from "./screens/vizbody";
 
 const groups: { label: string; screens: MockScreen[] }[] = [
+  { label: "Stats and grades", screens: game },
+  { label: "Social", screens: [...socialfeed, ...socialpeople] },
   { label: "Feed", screens: feed },
   { label: "Visualization", screens: [...vizweek, ...vizbody] },
   { label: "App structure", screens: shell },
