@@ -24,7 +24,7 @@ export const GROUPS: Group[] = [
     views: [
       { id: "home", title: "Home", note: "Weeks kept in a row, this week's days, then the people you follow.", demo: on() },
       { id: "train", title: "Train", note: "The main goal in real numbers, the week, and each of today's sessions with its own Start.", demo: on({ tab: "train" }) },
-      { id: "you", title: "You", note: "Your rank, and six stats on one graph. The dotted line is four weeks ago.", demo: on({ tab: "you" }) },
+      { id: "you", title: "You", note: "Your rank, and six stats on one graph, then strong and weak muscles on the body. The dotted line is four weeks ago.", demo: on({ tab: "you" }) },
       { id: "you-workouts", title: "You, workouts", note: "Everything you've logged. A small mark means it beat something.", from: "Workouts, on You", demo: on({ tab: "you", youTab: "workouts" }) },
     ],
   },
@@ -41,7 +41,7 @@ export const GROUPS: Group[] = [
   {
     name: "The coach", note: "A chat. It opens with the one thing it noticed, and every answer comes from your own numbers.",
     views: [
-      { id: "coach", title: "A session you keep missing", note: "Five weeks of the plan, and a way to move it.", from: "The bubble, top right", demo: on({ tab: "train", coachOpen: true }) },
+      { id: "coach", title: "A session you keep missing", note: "Five weeks of the plan, and a way to move it.", from: "The coach, top right", demo: on({ tab: "train", coachOpen: true }) },
       { id: "coach-move", title: "Moving it", note: "The days with the most room. Undo puts it back.", from: "Try another day", demo: on({ tab: "train", coachOpen: true }), steps: ["Try another day", "Saturday, a rest day"] },
       { id: "coach-limit", title: "What's holding you back", note: "With nothing missed, it leads with your weakest area.", demo: on({ tab: "you", coachOpen: true }, todayIs(SAMPLE, PUSH_DAY)) },
       { id: "coach-ask", title: "Asking a question", note: "Only questions it can answer are offered.", from: "Tap a question", demo: on({ tab: "you", coachOpen: true }, todayIs(SAMPLE, PUSH_DAY)), steps: ["Where can I gain"] },
@@ -99,7 +99,12 @@ export const GROUPS: Group[] = [
     views: [
       { id: "goal", title: "One goal", note: "The current score, the target gate and when you're likely to reach it.", from: "Tap a goal on Train", demo: on({ tab: "train", goalDetailId: SAMPLE.goals[0].id }) },
       { id: "goal-new", title: "New goal", note: "Pick what to get better at and how far.", from: "New goal, on Train", demo: on({ tab: "train", goalOpen: true }) },
-      { id: "week", title: "Edit your week", old: true, note: "What happens on each day, with templates to start from.", from: "Edit your week, on Train", demo: on({ tab: "train", planEditorOpen: true }) },
+      { id: "week", title: "Edit your week", note: "Any number of sessions a day. Drag one to another day, or tap it.", from: "Edit your week, on Train", demo: on({ tab: "train", planEditorOpen: true }) },
+      { id: "week-move", title: "Move without dragging", note: "The same move by tapping, and a run's name and distance.", from: "Tap a session in the week", demo: on({ tab: "train", planEditorOpen: true }), steps: ["Intervals, Friday"] },
+      { id: "week-add", title: "Add to a day", note: "Pick more than one day to add it to each.", from: "Tap a day in the week", demo: on({ tab: "train", planEditorOpen: true }), steps: ["Add to Monday"] },
+      { id: "week-add-run", title: "Add a run", note: "Runs you already do are one tap away.", from: "Run or cardio", demo: on({ tab: "train", planEditorOpen: true }), steps: ["Add to Monday", "Run or cardio"] },
+      { id: "week-clash", title: "Undo and a clash", note: "Working the same muscles two days running is pointed out on the day.", demo: on({ tab: "train", planEditorOpen: true }), steps: ["Add to Wednesday", "Lower Body"] },
+      { id: "week-new", title: "An empty week", note: "Templates come first until there's something in it.", from: "Choose your days, on Train", demo: on({ tab: "train", planEditorOpen: true }, NEW_USER) },
       { id: "routine", title: "Build a routine", old: true, note: "Exercises, sets and rep ranges.", from: "New routine, on Start a workout", demo: on({ tab: "train", routineEditorOpen: true }) },
     ],
   },
