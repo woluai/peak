@@ -15,6 +15,7 @@ const PATHS = {
   right: "M9.5 6l6 6-6 6",
   back: "M14.5 6l-6 6 6 6",
   plus: "M12 5.5v13M5.5 12h13",
+  grip: "M6 9.5h12M6 14.5h12",
   up: "M12 19V5.5M6 11l6-6 6 6",
   timer: "M12 6.5a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM12 10v3.5M9.5 3.5h5",
   route: "M6 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM18 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM8 18h7.5a3 3 0 0 0 0-6h-7a3 3 0 0 1 0-6H16",
@@ -46,7 +47,25 @@ export const initials = (name: string): string => {
   return ((w[0]?.[0] ?? "") + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase();
 };
 
-/** The way to the coach, top right on every tab. The dot means the coach noticed something. */
+const EYES = {
+  ready: "M334 455C352.6 455 360.5 472.1 360.5 512C360.5 551.9 352.6 569 334 569C315.4 569 307.5 551.9 307.5 512C307.5 472.1 315.4 455 334 455ZM484 458C500.1 458 507 474.2 507 512C507 549.8 500.1 566 484 566C467.9 566 461 549.8 461 512C461 474.2 467.9 458 484 458Z",
+  noticed: "M346 443C375.4 443 388 461.3 388 504C388 546.7 375.4 565 346 565C316.6 565 304 546.7 304 504C304 461.3 316.6 443 346 443ZM500 446C525.9 446 537 463.4 537 504C537 544.6 525.9 562 500 562C474.1 562 463 544.6 463 504C463 463.4 474.1 446 500 446Z",
+};
+
+/** The coach, in the cut for small sizes ("Coach head" in the Design app has the large one and more eyes). */
+export function CoachHead({ eyes = "ready", size = 34 }: { eyes?: keyof typeof EYES; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="170 220 460 460" aria-hidden style={{ display: "block", flexShrink: 0 }}>
+      <g transform="rotate(-4 400 460)">
+        <path fill="#F2B384" d="M400 250C522 250 602 332 602 454C602 534 590 584 552 616C520 642 466 650 400 650C334 650 280 642 248 616C210 584 198 534 198 454C198 332 278 250 400 250Z" />
+        <path fill="#1B191B" transform="translate(409 512) scale(1.14 1.06) translate(-409 -512)" d={EYES[eyes]} />
+        <path fill="#3FA28F" stroke="#3FA28F" strokeWidth={18} strokeLinejoin="round" d="M231 326Q400 358 569 326C586 352 595 380 598 398Q400 432 202 398C205 380 214 352 231 326Z" />
+      </g>
+    </svg>
+  );
+}
+
+/** The way to the coach, top right on every tab. Wide eyes and a dot mean the coach noticed something. */
 export function CoachButton() {
   const s = usePeak();
   return (
@@ -54,10 +73,10 @@ export function CoachButton() {
       className="pk-press"
       onClick={() => s.set({ coachOpen: true, coachSeen: true })}
       aria-label={s.coachNews ? "Coach, one new message" : "Coach"}
-      style={{ position: "relative", width: 44, height: 44, margin: "0 -11px 0 0", padding: 0, flexShrink: 0, display: "grid", placeItems: "center", border: "none", background: "none", color: C.ink, cursor: "pointer" }}
+      style={{ position: "relative", width: 44, height: 44, margin: "0 -7px 0 0", padding: 0, flexShrink: 0, display: "grid", placeItems: "center", border: "none", background: "none", color: C.ink, cursor: "pointer" }}
     >
-      <Icon name="coach" size={23} />
-      {s.coachNews && <span style={{ position: "absolute", top: 8, right: 8, width: 11, height: 11, boxSizing: "border-box", border: `2px solid ${C.ground}`, borderRadius: 6, background: C.action }} />}
+      <CoachHead eyes={s.coachNews ? "noticed" : "ready"} />
+      {s.coachNews && <span style={{ position: "absolute", top: 3, right: 2, width: 12, height: 12, boxSizing: "border-box", border: `2px solid ${C.ground}`, borderRadius: 6, background: C.action }} />}
     </button>
   );
 }
