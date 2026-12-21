@@ -120,11 +120,13 @@ function heated(shader, u, count, opts = {}) {
       totalEmissiveRadiance += hot * h * ${(opts.glow ?? .18).toFixed(2)} + ${(opts.rim ?? RIM).toFixed(2)} * pow(1. - saturate(dot(normalize(vViewPosition), normal)), 3.);`)
 }
 
+// The bytes of a file inlined as a data: URL.
+export const unpack = url => Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), c => c.charCodeAt(0)).buffer
+
 // One figure: { figure, joints, heat, pose, aim, reach, body, ribs }.
 export async function loadFit(opts = {}) {
   // A new export of fit.glb must have Draco compression off: there is no decoder here.
-  const bytes = Uint8Array.from(atob(glb.slice(glb.indexOf(',') + 1)), c => c.charCodeAt(0))
-  const figure = (await new GLTFLoader().parseAsync(bytes.buffer, '')).scene
+  const figure = (await new GLTFLoader().parseAsync(unpack(glb), '')).scene
   let mesh
   figure.traverse(o => { if (o.isSkinnedMesh) mesh = o })
   figure.updateMatrixWorld(true)
