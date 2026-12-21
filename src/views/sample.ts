@@ -1,0 +1,120 @@
+// Invented sample data for the design doc (views.html) only: ten weeks of a man of 31
+// training for a marathon and a stronger upper body. The app itself never loads this.
+import { emptyPeakData } from "../defaults";
+import { recomputeAll, scoreBenchmark, cohortTuple, cohortKeyString, compositionSnapshotFrom, mondayIndex } from "../engine";
+import { withAwards } from "../engine/game";
+import { localDayKey } from "../utils/date";
+import type { ActiveSession } from "../store";
+import type { BuildSnapshot, GoalV3, LeafId, PeakData, RawMeasurement, Session, WeeklyPlan, WeeklyPlanItem } from "../types";
+
+const now = new Date();
+const WEEKS = 9;
+const build: BuildSnapshot = { sex: "male", heightCm: 178, birthDate: "1995-06-01", ageYears: 31, bodyweightKg: 78, bodyFatPct: 17, ffmi: null, capturedAt: now.toISOString(), source: "user-stated" };
+
+/** Monday-based day of a week, `w` weeks before this one. */
+const on = (w: number, dow: number, h = 18) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - mondayIndex(now) - 7 * w + dow, h, 5);
+
+let n = 0;
+const id = (p: string) => `${p}${++n}`;
+type Lift = [exerciseId: string, kg: number | null, reps: number[], rpe?: number];
+const session = (at: Date, o: Partial<Session>, lifts: Lift[] = []): Session => ({
+  id: id("s"), seq: n, createdAt: at.toISOString(), localDay: localDayKey(at), type: "Gym", title: "", build, composition: null, ...o,
+  entries: lifts.map(([exerciseId, kg, reps, rpe]) => ({
+    id: id("e"), exerciseId,
+    sets: reps.map((r, seq) => ({ id: id("x"), seq, weight: kg == null ? null : { value: kg, unit: "kg" }, reps: r, rpe: rpe ?? 8, restSec: null, targetHit: null })),
+  })),
+});
+const run = (at: Date, title: string, km: number, min: number, hr: number) =>
+  session(at, { type: "Cardio", title, activity: "run", durationMin: Math.round(min), cardio: [{ id: id("c"), seq: 0, distance: { value: km, unit: "km" }, duration: { value: min, unit: "min" }, avgHr: { value: hr, unit: "bpm" }, targetHit: null }] });
+
+const push = (p: number): Lift[] => [
+  ["barbell-bench-press", 62.5 + 2.5 * Math.floor(p * 0.7), [7, 6, 6, 5]], ["incline-dumbbell-press", 20 + 2 * Math.floor(p / 4), [10, 9, 8]],
+  ["dumbbell-shoulder-press", 16 + 2 * Math.floor(p / 5), [10, 9, 9]], ["triceps-pushdown", 25, [12, 12, 11]],
+];
+const pull = (p: number): Lift[] => {
+  const top = 5 + Math.floor(p / 4);
+  return [["pullup", null, [top, top - 1, top - 1, top - 2]], ["barbell-row", 50 + 2.5 * Math.floor(p / 2), [9, 8, 8]], ["lat-pulldown", 50 + 2.5 * Math.floor(p / 3), [10, 9, 9]], ["barbell-curl", 25, [10, 10, 9]]];
+};
+const legs = (p: number): Lift[] => [
+  ["barbell-back-squat", 70 + 2.5 * p, [7, 6, 6, 5]], ["romanian-deadlift", 60 + 2.5 * Math.floor(p / 2), [10, 9, 9]], ["leg-press", 110 + 5 * Math.floor(p / 2), [12, 12, 10]], ["seated-calf-raise", 30, [15, 14, 14]],
+];
+
+function history(): Session[] {
+  const out: Session[] = [];
+  for (let w = WEEKS; w >= 0; w--) {
+    const p = WEEKS - w;
+    const easy = 5 + 0.1 * (p % 4);
+    const add = (dow: number, make: (at: Date) => Session) => { const at = on(w, dow, dow === 6 ? 9 : 18); if (at < now && localDayKey(at) !== localDayKey(now)) out.push(make(at)); };
+    add(0, (at) => session(at, { title: "Pull Day", programId: "routine.pull", durationMin: 48 + (p % 3) }, pull(p)));
+    add(1, (at) => run(at, "Easy run", easy, easy * (5.95 - 0.075 * p), 149 - p));
+    if (w !== 4) add(3, (at) => session(at, { title: "Leg Day", programId: "routine.legs", durationMin: 52 }, legs(p)));
+    add(4, (at) => session(at, { title: "Push Day", programId: "routine.push", durationMin: 45 + (p % 4) }, push(p)));
+    if (w !== 6) add(6, (at) => run(at, "Long run", 7 + 0.6 * p, (7 + 0.6 * p) * 6.3, 151));
+  }
+  return out.reverse(); // newest first, like the app
+}
+
+const test = (leafId: LeafId, raw: RawMeasurement, at: Date) => scoreBenchmark(leafId, raw, build, at.toISOString());
+export const km5 = (sec: number, at = now) => test("aerobic.5k", { kind: "time_for_distance", distance: { value: 5, unit: "km" }, duration: { value: sec, unit: "sec" } }, at);
+export const reach = (cm: number, at = now) => test("mobility.spine", { kind: "reach_distance", distance: { value: cm / 100, unit: "m" } }, at);
+const jump = (cm: number, at: Date) => test("power.vertical_jump", { kind: "jump_height", height: { value: cm / 100, unit: "m" } }, at);
+const m400 = (sec: number, at: Date) => test("anaerobic.400m", { kind: "sprint_time", distance: { value: 400, unit: "m" }, duration: { value: sec, unit: "sec" } }, at);
+const pushups = (reps: number, at: Date) => test("muscular_endurance.pushups_max", { kind: "rep_max", reps }, at);
+
+const it = (type: WeeklyPlanItem["type"], title: string, routineId?: string, detail?: string): WeeklyPlanItem[] => [{ id: id("i"), type, title, routineId, detail }];
+const start = on(WEEKS, 0, 8).toISOString();
+const week = (days: WeeklyPlanItem[][]): WeeklyPlan => ({ days, completions: [], createdAt: start, updatedAt: start });
+const DAYS = [it("Gym", "Pull Day", "routine.pull"), it("Cardio", "Easy run", undefined, "about 30 min"), [], it("Gym", "Leg Day", "routine.legs"), it("Gym", "Push Day", "routine.push"), [], it("Cardio", "Long run", undefined, "13 km, about 1 h 25")];
+/** The same week with something else on today. */
+export const todayIs = (d: PeakData, items: WeeklyPlanItem[]): PeakData => ({ ...d, weeklyPlan: week(DAYS.map((x, i) => (i === mondayIndex(now) ? items : x))) });
+export const EASY_RUN = it("Cardio", "Easy run", undefined, "about 30 min");
+
+const goal = (name: string, dimension: GoalV3["dimension"], nodeId: LeafId, targetPercentileRaw: number): GoalV3 => ({
+  id: id("g"), name, dimension, createdAt: start, target: { nodeId, targetPercentileRaw }, provenance: { source: "user-stated", confidence: null, asOf: start, authoredBy: "user" }, projectionModel: "proj/1", state: "active",
+});
+
+const settle = (d: PeakData) => recomputeAll(withAwards(d), now.toISOString());
+/** Recomputed week by week, the way a real history builds up its trends. */
+const lived = (d: PeakData): PeakData => {
+  let scores = d.leafScores;
+  for (let w = WEEKS; w > 0; w--) {
+    const at = on(w - 1, 0, 0).toISOString();
+    scores = recomputeAll({ ...d, leafScores: scores, sessions: d.sessions.filter((x) => x.createdAt < at), benchmarkResults: d.benchmarkResults.filter((x) => x.performedAt < at) }, at).leafScores;
+  }
+  return settle({ ...d, leafScores: scores });
+};
+
+export const NEW_USER: PeakData = {
+  ...emptyPeakData(), onboarded: true,
+  biometric: { build, latestComposition: null, healthSources: { healthKit: false, googleFit: false }, cohort: cohortTuple(build), cohortKey: cohortKeyString(build) },
+};
+
+export const SAMPLE: PeakData = lived({
+  ...NEW_USER,
+  biometric: { ...NEW_USER.biometric!, latestComposition: compositionSnapshotFrom(78, 17, build, { asOf: now.toISOString(), method: "bia" }) },
+  sessions: history(),
+  benchmarkResults: [pushups(27, on(8, 5, 11)), jump(33, on(7, 2)), m400(113, on(6, 2)), pushups(34, on(2, 5, 11))],
+  weeklyPlan: week(DAYS),
+  goals: [goal("Run 5 km in 24 minutes", "aerobic", "aerobic.5k", 0.71), goal("Bench press 100 kg", "strength", "strength.bench_1rm", 0.92)],
+});
+
+/** Today's session added on top, as if it had just been finished. */
+const finished = (d: PeakData, last: Session): PeakData & { lastId: string } => ({ ...settle({ ...d, sessions: [last, ...d.sessions] }), lastId: last.id });
+const pushToday = (lifts: Lift[], o: Partial<Session> = {}) => session(now, { title: "Push Day", programId: "routine.push", durationMin: 47, ...o }, lifts);
+const HARD: Lift[] = [["barbell-bench-press", 75, [8, 7, 7, 6]], ["incline-dumbbell-press", 24, [11, 10, 8]], ["dumbbell-shoulder-press", 18, [10, 9, 9]], ["triceps-pushdown", 25, [12, 12, 12]]];
+const LIGHT: Lift[] = [["barbell-bench-press", 60, [8, 8, 8]], ["incline-dumbbell-press", 20, [10, 9, 8]], ["dumbbell-shoulder-press", 18, [9, 9, 8]]];
+export const WENT_UP = finished(SAMPLE, pushToday(HARD));
+export const NOTHING_MOVED = finished(SAMPLE, pushToday(LIGHT, { durationMin: 34 }));
+export const NEW_LETTER = finished(todayIs(SAMPLE, EASY_RUN), run(now, "Easy run", 5, 25.4, 158));
+export const UNPLANNED = finished(todayIs(SAMPLE, []), pushToday(LIGHT, { title: "Quick push", programId: undefined, durationMin: 25 }));
+export const withTests = (d: PeakData, ...results: ReturnType<typeof km5>[]): PeakData => settle({ ...d, benchmarkResults: [...d.benchmarkResults, ...results] });
+/** A live Push Day: just started, and two sets in with the rest running. */
+const live = (done: number, restSec = 0): ActiveSession => ({
+  startedAt: new Date(now.getTime() - (done ? 8.5 : 0.2) * 60_000).toISOString(), title: "Push Day", routineId: "routine.push", restEndsAt: restSec ? now.getTime() + restSec * 1000 : null,
+  exercises: ([["barbell-bench-press", 4, 5, 8], ["incline-dumbbell-press", 3, 8, 12], ["dumbbell-shoulder-press", 3, 8, 12], ["triceps-pushdown", 3, 10, 15]] as const).map(([exerciseId, sets, low, high], i) => ({
+    id: id("l"), exerciseId, restSec: 90,
+    sets: Array.from({ length: sets }, (_, k) => ({ id: id("ls"), weight: i === 0 && k < done ? "75" : "", reps: i === 0 && k < done ? ["8", "7"][k] : "", rpe: i === 0 && k < done ? ["8", "8.5"][k] : "", done: i === 0 && k < done, targetRepLow: low, targetReps: high })),
+  })),
+});
+export const LIVE_START = live(0);
+export const LIVE = live(2, 72);
