@@ -12,9 +12,13 @@
  */
 export const Z_INDEX = {
   miniBar: 48,         // minimized "resume workout" bar (ActiveSession)
+  statDetail: 66,      // one stat's page (StatDetail)
+  gradeTest: 69,       // a grade test, before and after (GradeTest); under the sheet that records it
+  goalDetail: 67,      // goal page (GoalDetail); under the grade test its "Test" button opens
   sheet: 70,           // bottom Sheet scrim (ui.tsx)
   recovery: 75,        // full-page muscle recovery / readiness view (Recovery)
   sessionDetail: 76,   // logged-session detail page (SessionDetail)
+  finish: 77,          // what a finished session moved (Finish)
   exerciseDetail: 78,  // exercise/effort detail page (ExerciseDetail)
   activeSession: 80,   // full-screen live workout (ActiveSession)
   sessionEditor: 82,   // logged-session editor (SessionEditor)

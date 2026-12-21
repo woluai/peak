@@ -4,7 +4,7 @@ import { BottomNav } from "./components/BottomNav";
 import { Onboarding } from "./screens/Onboarding";
 import { Today } from "./screens/Today";
 import { Plan } from "./screens/Plan";
-import { Body } from "./screens/Body";
+import { Stats } from "./screens/Stats";
 import { Coach } from "./screens/Coach";
 import { LogSheet, BenchmarkSheet, GoalSheet } from "./components/Sheets";
 import { StartSheet } from "./components/SessionStart";
@@ -13,6 +13,10 @@ import { WeeklyPlanEditor } from "./components/WeeklyPlanEditor";
 import { ActiveSession, MiniSessionBar } from "./components/ActiveSession";
 import { ExerciseDetail } from "./components/ExerciseDetail";
 import { SessionDetail } from "./components/SessionDetail";
+import { GoalDetail } from "./components/GoalDetail";
+import { Finish } from "./components/Finish";
+import { GradeTest } from "./components/GradeTest";
+import { StatDetail } from "./components/StatDetail";
 import { SessionEditor } from "./components/SessionEditor";
 import { Recovery } from "./components/Recovery";
 
@@ -24,35 +28,36 @@ function Screens() {
       return <Today />;
     case "plan":
       return <Plan />;
-    case "body":
-      return <Body />;
+    case "stats":
+      return <Stats />;
     case "coach":
       return <Coach />;
   }
 }
 
-function Shell() {
+/** Everything inside the phone. The design doc (views.html) renders this same tree on sample data. */
+export function Screen() {
   return (
-    <div className="page">
-      <div className="device">
-        <div className="screen">
-          <StatusBar />
-          <Screens />
-          <LogSheet />
-          <BenchmarkSheet />
-          <GoalSheet />
-          <StartSheet />
-          <RoutineBuilder />
-          <WeeklyPlanEditor />
-          <MiniSessionBar />
-          <BottomNav />
-          <ActiveSession />
-          <SessionDetail />
-          <ExerciseDetail />
-          <SessionEditor />
-          <Recovery />
-        </div>
-      </div>
+    <div className="screen">
+      <StatusBar />
+      <Screens />
+      <LogSheet />
+      <BenchmarkSheet />
+      <GoalSheet />
+      <StartSheet />
+      <RoutineBuilder />
+      <WeeklyPlanEditor />
+      <MiniSessionBar />
+      <BottomNav />
+      <ActiveSession />
+      <SessionDetail />
+      <Finish />
+      <StatDetail />
+      <GoalDetail />
+      <GradeTest />
+      <ExerciseDetail />
+      <SessionEditor />
+      <Recovery />
     </div>
   );
 }
@@ -60,7 +65,11 @@ function Shell() {
 export default function App() {
   return (
     <PeakProvider>
-      <Shell />
+      <div className="page">
+        <div className="device">
+          <Screen />
+        </div>
+      </div>
     </PeakProvider>
   );
 }

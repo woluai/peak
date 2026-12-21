@@ -1,0 +1,120 @@
+// Peak — after a session: the stat that moved leads, large, then the objectives.
+// Most sessions move nothing, and the quieter version says so plainly.
+import { useMemo, useState } from "react";
+import { usePeak } from "../store";
+import { C } from "../theme";
+import { FullScreenOverlay, PrimaryButton, Section, heroNum, nums, proseStyle, unitStyle } from "./ui";
+import { Check, GradeBar, GradeUp, aGrade, objectiveText, points } from "./game";
+import { bestLine, figMin, joinFig } from "./feed/format";
+import { STATS, gradeOf, nextGrade, stepOf, whatMoved, type StatDef } from "../engine/game";
+import { buildFeed, sessionMinutes, type SessionItem } from "../engine/feed";
+import { computeWeekStatus } from "../engine";
+import { EXERCISE_BY_ID } from "../data/exercises";
+import { Z_INDEX } from "../constants/ui";
+import { nowISO } from "../utils/date";
+import type { Session } from "../types";
+
+export function Finish() {
+  const s = usePeak();
+  const session = s.data.sessions.find((x) => x.id === s.finishedId);
+  return session ? <Result key={session.id} session={session} /> : null;
+}
+
+type Change = { stat: StatDef; before: number | null; after: number; graded: boolean };
+
+function Result({ session }: { session: Session }) {
+  const s = usePeak();
+  const { data } = s;
+  const sys = data.unitSystem;
+  const { before, after } = useMemo(() => whatMoved(data, session.id, nowISO()), [data, session.id]);
+  const best = useMemo(() => buildFeed(data, new Date()).find((i): i is SessionItem => i.kind === "session" && i.id === session.id)?.best, [data, session.id]);
+  const week = computeWeekStatus(data.weeklyPlan, data.sessions, new Date());
+
+  // Biggest news first: a new letter, then the largest rise.
+  const changes = STATS.flatMap((stat): Change[] => {
+    const [was, is] = [before.stats[stat.id], after.stats[stat.id]];
+    return is == null || (was != null && is <= was) ? [] : [{ stat, before: was, after: is, graded: was == null || stepOf(is) > stepOf(was) }];
+  }).sort((a, b) => Number(b.graded) - Number(a.graded) || b.after - (b.before ?? 0) - (a.after - (a.before ?? 0)));
+  const [lead, ...rest] = changes;
+  const held = STATS.filter((x) => after.stats[x.id] != null && !changes.some((c) => c.stat.id === x.id));
+
+  // The letter takes the screen only when one was earned, not for a first measurement.
+  const [reveal, setReveal] = useState(!!lead?.graded && lead.before != null);
+  const next = lead && nextGrade(lead.after);
+  const award = session.award;
+  const met = award?.objectives.filter((o) => o.met).length ?? 0;
+  const minutes = sessionMinutes(session);
+
+  return (
+    <FullScreenOverlay z={Z_INDEX.finish}>
+      {reveal && lead && (
+        <GradeUp
+          g={gradeOf(lead.after)}
+          kicker={lead.stat.name}
+          line={`${lead.stat.name} is no longer ${aGrade(gradeOf(lead.before!))}.`}
+          sub={next ? `${points(next.from - lead.after)} to ${next.g}.` : undefined}
+          onDone={() => setReveal(false)}
+        />
+      )}
+      <div style={{ flex: 1, overflowY: "auto", padding: "68px 24px 40px" }}>
+        <div style={{ ...nums, fontSize: 13, color: C.inkDust }}>{[session.title, minutes > 0 && joinFig(figMin(minutes))].filter(Boolean).join(" · ")}</div>
+        <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 650, letterSpacing: "-0.01em", color: C.ink, margin: "6px 0 0" }}>
+          {!lead ? "Session done" : lead.before == null ? `Your first ${lead.stat.name} grade` : `${lead.stat.name} went up`}
+        </h1>
+
+        {lead ? (
+          <>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 14, marginTop: 24 }}>
+              {lead.before != null && <><span style={{ ...heroNum(56), color: C.inkWorn }}>{lead.before}</span><span aria-label="to" style={{ fontSize: 24, color: C.inkWorn }}>→</span></>}
+              <span style={heroNum(112)}>{lead.after}</span><span style={unitStyle}>/ 100</span>
+            </div>
+            <div style={{ marginTop: 24 }}><GradeBar score={lead.after} was={lead.before} h={8} letters /></div>
+            <p style={{ ...proseStyle, ...nums, marginTop: 12 }}>
+              {best && `${bestLine(best, sys)}. `}
+              {next ? `${next.g} is ${points(next.from - lead.after)} away.` : "That's the top grade."}
+            </p>
+          </>
+        ) : (
+          <>
+            {week.planCount > 0 && (
+              <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 24 }}>
+                <span style={heroNum(112)}>{week.doneCount}</span><span style={unitStyle}>of {week.planCount} this week</span>
+              </div>
+            )}
+            <p style={{ ...proseStyle, marginTop: 16 }}>
+              No grade moved today, and that's normal. Most sessions build toward a change rather than show one.{best ? ` ${bestLine(best, sys)}.` : ""}
+            </p>
+          </>
+        )}
+
+        <Section name="Objectives" aside={award?.objectives.length ? `${met} of ${award.objectives.length} met` : undefined} top={34}>
+          {award?.objectives.map((o) => (
+            <Line key={o.exerciseId} on={o.met} text={`${EXERCISE_BY_ID[o.exerciseId]?.name ?? o.exerciseId}: ${objectiveText(o, sys)}`} right={o.met ? undefined : "next time"} />
+          ))}
+          {award?.planned
+            ? <Line on text={award.planned === "makeup" ? "Made up a missed session" : "Finished the planned session"} />
+            : <p style={{ ...proseStyle, margin: "6px 0 0" }}>{data.weeklyPlan ? "This one wasn't on your plan." : "You haven't planned a week yet."} It still counts toward your grades.</p>}
+        </Section>
+
+        {rest.length > 0 && (
+          <Section name="Also up" top={32}>
+            {rest.map((c) => <div key={c.stat.id} style={{ ...nums, display: "flex", justifyContent: "space-between", height: 32, alignItems: "center", fontSize: 13, color: C.ink }}><span>{c.stat.name}</span><span>{c.before == null ? "" : `${c.before} → `}{c.after}</span></div>)}
+          </Section>
+        )}
+        {lead && held.length > 0 && (
+          <Section name="No change" top={32}>
+            <div style={{ ...nums, fontSize: 13, lineHeight: "20px", color: C.inkDust }}>{held.map((x) => `${x.name} ${after.stats[x.id]}`).join(", ")}.</div>
+          </Section>
+        )}
+
+        <PrimaryButton onClick={() => s.set({ finishedId: null })} style={{ marginTop: 32 }}>Done</PrimaryButton>
+      </div>
+    </FullScreenOverlay>
+  );
+}
+
+const Line = ({ on, text, right }: { on: boolean; text: string; right?: string }) => (
+  <div style={{ ...nums, display: "flex", alignItems: "center", gap: 12, minHeight: 36, fontSize: 13, color: on ? C.ink : C.inkDust }}>
+    <Check on={on} size={16} /><span style={{ flex: 1 }}>{text}</span>{right && <span style={{ color: C.inkWorn }}>{right}</span>}
+  </div>
+);

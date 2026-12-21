@@ -7,7 +7,7 @@ import { C } from "../theme";
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "today", label: "Today", icon: "M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z" },
   { id: "plan", label: "Plan", icon: "M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2ZM4 10h16M9 3v4M15 3v4" },
-  { id: "body", label: "Body", icon: "M12 3.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM6.5 10.5h11M12 9v6M8.5 20.5 12 15l3.5 5.5" },
+  { id: "stats", label: "Stats", icon: "M12 3.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM6.5 10.5h11M12 9v6M8.5 20.5 12 15l3.5 5.5" },
   { id: "coach", label: "Coach", icon: "M5 7h14M5 12h10M5 17h7" },
 ];
 

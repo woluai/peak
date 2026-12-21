@@ -356,6 +356,13 @@ export type CardioSetRecord = {
   derived?: SetDerived[];
 };
 
+/** One target inside a session: `sets` sets of at least `reps`, at `kg` or more when set. */
+export type Objective = { exerciseId: string; kg: number | null; reps: number; sets: number };
+/** What a session was when it was finished. `planned` is null when the plan didn't ask for it. */
+export type SessionAward = { planned: "day" | "makeup" | null; objectives: (Objective & { met: boolean })[] };
+
+export type CardioActivity = "run" | "ride" | "swim" | "row" | "walk";
+
 export type Session = {
   id: string;
   seq: number;
@@ -370,6 +377,8 @@ export type Session = {
   cardio?: CardioSetRecord[];
   notes?: string;
   durationMin?: number;
+  activity?: CardioActivity;   // cardio only; older sessions are read from their title
+  award?: SessionAward;        // what the plan asked and the objectives met, fixed when the session was finished
 };
 
 // ── Routines / templates (§6.4 program scaffolding) ──────────────────────────

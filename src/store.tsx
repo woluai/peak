@@ -20,7 +20,9 @@ import {
   mondayIndex,
   type DimensionRollup,
 } from "./engine";
+import { awardFor, reAward, withAwards, type StatId } from "./engine/game";
 import type {
+  CardioActivity,
   PeakData,
   BuildSnapshot,
   CompositionSnapshot,
@@ -48,7 +50,7 @@ import type {
 import type { ExerciseDetailSpec } from "./engine/exerciseDetail";
 
 // ── Ephemeral view state (not persisted) ─────────────────────────────────────
-export type Tab = "today" | "plan" | "body" | "coach";
+export type Tab = "today" | "plan" | "stats" | "coach";
 export type BodyView = "front" | "back";
 
 export type UIState = {
@@ -58,6 +60,11 @@ export type UIState = {
   selLeaf: LeafId | null;
   selMuscle: string | null;          // SVG muscle key, for the body map
   logOpen: boolean;
+  logPreset: { type: WorkoutType; title: string } | null;  // what the log sheet opens on
+  finishedId: string | null;         // the session whose results page is showing
+  statOpen: StatId | null;           // the full-page stat (null = closed)
+  testLeaf: LeafId | null;           // the grade-test page: which test (null = closed)
+  testResultId: string | null;       // on that page, the result just logged
   benchOpen: boolean;
   benchLeaf: LeafId | null;          // which benchmark the bench sheet is capturing
   goalOpen: boolean;
@@ -68,6 +75,7 @@ export type UIState = {
   planEditorOpen: boolean;           // the weekly-routine plan editor
   exDetail: ExerciseDetailSpec | null;  // the full-screen exercise/effort detail (null = closed)
   sessionDetailId: string | null;    // the full-page logged-session detail (null = closed)
+  goalDetailId: string | null;       // the full-page goal detail (null = closed)
   sessionEditId: string | null;      // the full-page logged-session editor (null = closed)
   recoveryOpen: boolean;             // the full-page muscle recovery / readiness view
 };
@@ -79,6 +87,11 @@ const INITIAL_UI: UIState = {
   selLeaf: null,
   selMuscle: null,
   logOpen: false,
+  logPreset: null,
+  finishedId: null,
+  statOpen: null,
+  testLeaf: null,
+  testResultId: null,
   benchOpen: false,
   benchLeaf: null,
   goalOpen: false,
@@ -89,6 +102,7 @@ const INITIAL_UI: UIState = {
   planEditorOpen: false,
   exDetail: null,
   sessionDetailId: null,
+  goalDetailId: null,
   sessionEditId: null,
   recoveryOpen: false,
 };
@@ -139,6 +153,7 @@ export type LogCardioInput = { distanceKm?: number | null; durationMin: number; 
 export type LogSessionInput = {
   type: WorkoutType;
   title?: string;
+  activity?: CardioActivity;
   entries?: LogEntryInput[];
   cardio?: LogCardioInput[];
   durationMin?: number;
@@ -176,6 +191,8 @@ export type PeakStore = UIState & {
   selectMuscle: (id: string | null) => void;
   completeOnboarding: (input: OnboardInput) => void;
   addBenchmark: (leafId: LeafId, raw: RawMeasurement) => void;
+  openTest: (leafId: LeafId) => void;
+  setComposition: (bodyweightKg: number, bodyFatPct: number | null) => void;
   logSession: (input: LogSessionInput) => void;
   updateSession: (id: string, input: EditSessionInput) => void;
   removeSession: (id: string) => void;
@@ -218,34 +235,41 @@ export type PeakStore = UIState & {
 
 const Ctx = createContext<PeakStore | null>(null);
 
-export function PeakProvider({ children }: { children: ReactNode }) {
-  const [ui, setUI] = useState<UIState>(INITIAL_UI);
+/** Fixed sample state for the design doc: nothing is read from or written to storage. */
+export type Demo = { data: PeakData; ui?: Partial<UIState>; activeSession?: ActiveSession };
+
+const fromStorage = (d: PeakData | null) => recomputeAll(withAwards(reconcile(d)), nowISO());
+
+export function PeakProvider({ children, demo }: { children: ReactNode; demo?: Demo }) {
+  const [ui, setUI] = useState<UIState>({ ...INITIAL_UI, ...demo?.ui });
   // Recompute on load so derived scores always reflect the CURRENT shipped reference
   // data (distributions/weights can change between app versions; §5.7 recompute).
-  const [data, setData] = useState<PeakData>(() => recomputeAll(reconcile(loadSync<PeakData>()), nowISO()));
+  const [data, setData] = useState<PeakData>(() => fromStorage(demo ? demo.data : loadSync<PeakData>()));
   const [hydrated, setHydrated] = useState<boolean>(() => loadSync<PeakData>() !== null || typeof window === "undefined");
   // Live Gym session — persisted under its own key so a reload mid-workout is safe.
-  const [activeSession, setActiveSession] = useState<ActiveSession | null>(() => loadSyncAt<ActiveSession>(ACTIVE_SESSION_KEY));
+  const [activeSession, setActiveSession] = useState<ActiveSession | null>(() => (demo ? demo.activeSession ?? null : loadSyncAt<ActiveSession>(ACTIVE_SESSION_KEY)));
   const [activeHydrated, setActiveHydrated] = useState<boolean>(() => loadSyncAt<ActiveSession>(ACTIVE_SESSION_KEY) !== null || typeof window === "undefined");
 
   useEffect(() => {
+    if (demo) return;
     let alive = true;
     load<PeakData>().then((loaded) => {
       if (!alive) return;
-      if (loaded) setData(recomputeAll(reconcile(loaded), nowISO()));
+      if (loaded) setData(fromStorage(loaded));
       setHydrated(true);
     });
     return () => { alive = false; };
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || demo) return;
     const id = setTimeout(() => void save(data), 250);
     return () => clearTimeout(id);
   }, [data, hydrated]);
 
   // Async-hydrate + debounced-persist the live session (native backend path).
   useEffect(() => {
+    if (demo) return;
     let alive = true;
     loadAt<ActiveSession>(ACTIVE_SESSION_KEY).then((a) => {
       if (!alive) return;
@@ -256,7 +280,7 @@ export function PeakProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!activeHydrated) return;
+    if (!activeHydrated || demo) return;
     const id = setTimeout(() => {
       if (activeSession) void saveAt(ACTIVE_SESSION_KEY, activeSession);
       else void removeAt(ACTIVE_SESSION_KEY);
@@ -269,6 +293,7 @@ export function PeakProvider({ children }: { children: ReactNode }) {
   const activeRef = useRef(activeSession); activeRef.current = activeSession;
   const activeHydratedRef = useRef(activeHydrated); activeHydratedRef.current = activeHydrated;
   useEffect(() => {
+    if (demo) return;
     const flush = () => {
       if (hydratedRef.current) void save(dataRef.current);
       if (activeHydratedRef.current) {
@@ -309,6 +334,8 @@ export function PeakProvider({ children }: { children: ReactNode }) {
     // Commit the in-progress session to a real Session via logSession (shared by
     // the retrospective LogSheet and the live-session Finish action).
     const logSession = (input: LogSessionInput) => {
+      if (!dataRef.current.biometric) return;
+      const id = uid("session");
       update((d) => {
         if (!d.biometric) return d;
         const at = nowISO();
@@ -335,7 +362,7 @@ export function PeakProvider({ children }: { children: ReactNode }) {
           targetHit: null,
         }));
         const session: Session = {
-          id: uid("session"),
+          id,
           seq: (d.sessions[0]?.seq ?? 0) + 1,
           createdAt: at,
           localDay: localDayKey(),
@@ -348,10 +375,11 @@ export function PeakProvider({ children }: { children: ReactNode }) {
           cardio,
           durationMin: input.durationMin,
           notes: input.notes,
+          activity: input.activity,
         };
-        return { ...d, sessions: [session, ...d.sessions] };
+        return { ...d, sessions: [{ ...session, award: awardFor(session, d.sessions, d) }, ...d.sessions] };
       });
-      set({ logOpen: false, tab: "today" });
+      set({ logOpen: false, logPreset: null, tab: "today", finishedId: id });
     };
 
     // Start a live Gym session — empty, or seeded from a routine (built-in or saved).
@@ -377,7 +405,8 @@ export function PeakProvider({ children }: { children: ReactNode }) {
     };
 
     // Start today's planned workout. With exactly one linked routine and nothing
-    // else on the agenda, jump straight in; otherwise surface today's plan in the
+    // else on the agenda, jump straight in; cardio opens the log on that workout, since
+    // Peak doesn't record runs itself yet; otherwise surface today's plan in the
     // start chooser so the user picks (the "starting shows today's workouts" ask).
     // A live session is never silently overwritten — route to the chooser (which
     // shows the Resume banner) so unsaved sets/reps/timer aren't lost.
@@ -388,6 +417,8 @@ export function PeakProvider({ children }: { children: ReactNode }) {
       const routineItems = items.filter((it) => it.type === "Gym" && it.routineId);
       if (items.length === 1 && routineItems.length === 1) {
         startSession({ routineId: routineItems[0].routineId });
+      } else if (items.length === 1 && items[0].type === "Cardio") {
+        set({ logOpen: true, logPreset: { type: "Cardio", title: items[0].title } });
       } else {
         set({ startOpen: true });
       }
@@ -439,17 +470,29 @@ export function PeakProvider({ children }: { children: ReactNode }) {
           },
           benchmarkResults: [...d.benchmarkResults, ...benchmarkResults],
         }));
-        set({ tab: "body" }); // the first score leads the Body tab
+        set({ tab: "stats" }); // the first grades lead the Stats tab
       },
 
       addBenchmark: (leafId, raw) => {
+        const build = dataRef.current.biometric?.build;
+        if (!build) return;
+        const result = scoreBenchmark(leafId, raw, build, nowISO());
+        update((d) => ({ ...d, benchmarkResults: [...d.benchmarkResults, result] }));
+        set({ benchOpen: false, benchLeaf: null, testLeaf: leafId, testResultId: result.id });
+      },
+      // Weight and body fat: shown on Stats, never part of a grade.
+      setComposition: (bodyweightKg, bodyFatPct) => {
         update((d) => {
           if (!d.biometric) return d;
-          const result = scoreBenchmark(leafId, raw, d.biometric.build, nowISO());
-          return { ...d, benchmarkResults: [...d.benchmarkResults, result] };
+          const at = nowISO();
+          const build = { ...d.biometric.build, bodyweightKg, bodyFatPct, capturedAt: at };
+          const latestComposition = compositionSnapshotFrom(bodyweightKg, bodyFatPct, build, { asOf: at, method: bodyFatPct != null ? "bia" : "none" });
+          return { ...d, biometric: { ...d.biometric, build, latestComposition } };
         });
         set({ benchOpen: false, benchLeaf: null });
       },
+      openTest: (leafId) =>
+        set(leafId.startsWith("body_composition.") ? { benchOpen: true, benchLeaf: leafId } : { testLeaf: leafId, testResultId: null }),
 
       logSession,
 
@@ -492,6 +535,7 @@ export function PeakProvider({ children }: { children: ReactNode }) {
             // than silently resurrecting the old name (which the empty field hid).
             title: input.title.trim() || `${input.type} Session`,
             entries,
+            award: reAward(prev.award, entries),
             cardio,
             durationMin: input.durationMin ?? undefined,
             notes: input.notes?.trim() || undefined,
@@ -506,7 +550,7 @@ export function PeakProvider({ children }: { children: ReactNode }) {
       // Delete a committed session and close any view pointing at it.
       removeSession: (id) => {
         update((d) => ({ ...d, sessions: d.sessions.filter((x) => x.id !== id) }));
-        set({ sessionDetailId: null, sessionEditId: null });
+        set({ sessionDetailId: null, sessionEditId: null, finishedId: null });
       },
 
       // ── Live Gym session ───────────────────────────────────────────────────
