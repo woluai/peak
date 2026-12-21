@@ -1,11 +1,11 @@
 // The Fit figure: a plain white body for showing exercises, with a heat map over the muscles being worked.
 // Copied from sportz (public/fit.js @ 96583a7) for Peak. Peak's changes: loadFit(opts) takes the body colour, the heat ramp,
 // the heat glow and rim strength (DESIGN.md: no glow), a grey "not tested" state and a selection that dims the other muscles
-// (mark()); the GLB is resolved by Vite and the Draco decoder matches the installed three.
+// (mark()); the GLB is uncompressed and inlined, so nothing is fetched.
 // fit.glb is built by blender/fit_kit.py from a Meshy model on Meshy's rig (Hips, Spine, LeftArm...): 12k triangles, no texture.
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
+import glb from './fit.glb?url&inline'
 
 const V3 = THREE.Vector3, Q = THREE.Quaternion
 const v = (x = 0, y = 0, z = 0) => new V3(x, y, z)
@@ -122,9 +122,9 @@ function heated(shader, u, count, opts = {}) {
 
 // One figure: { figure, joints, heat, pose, aim, reach, body, ribs }.
 export async function loadFit(opts = {}) {
-  // ponytail: Draco decoder from the CDN for the mock gallery; re-export fit.glb uncompressed before the desktop build (no network).
-  const draco = new DRACOLoader().setDecoderPath(`https://cdn.jsdelivr.net/npm/three@0.${THREE.REVISION}.0/examples/jsm/libs/draco/gltf/`)
-  const figure = (await new GLTFLoader().setDRACOLoader(draco).loadAsync(new URL('./fit.glb', import.meta.url).href)).scene
+  // A new export of fit.glb must have Draco compression off: there is no decoder here.
+  const bytes = Uint8Array.from(atob(glb.slice(glb.indexOf(',') + 1)), c => c.charCodeAt(0))
+  const figure = (await new GLTFLoader().parseAsync(bytes.buffer, '')).scene
   let mesh
   figure.traverse(o => { if (o.isSkinnedMesh) mesh = o })
   figure.updateMatrixWorld(true)
