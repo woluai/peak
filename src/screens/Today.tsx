@@ -1,100 +1,148 @@
-// Peak — TODAY tab (§6.4 + §2.7).
-//   Lead: what today is (live session, planned day, rest day or no plan), with
-//         one primary button.
-//   Then the week against the plan, then logged sessions (the fuel that
-//   sharpens scores; per-set detail lives in the session detail page).
-import { useEffect, useState } from "react";
-import { usePeak } from "../store";
+// Peak — TODAY tab (§6.4 + §2.7): today as a short list of
+// objectives that tick themselves off from what gets logged, then this week, the
+// main goal and the feed of everything logged.
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { usePeak, type ActiveSession } from "../store";
 import { SCREEN_STYLE, contentPad } from "./layoutPresets";
 import { C, radius } from "../theme";
-import { ScreenTitle, PrimaryButton, GhostButton, Section, Row, nums, proseStyle } from "../components/ui";
-import { WeeklyAgenda, resolvePlanItem } from "../components/WeeklyAgenda";
-import { EllipsisMenu } from "../components/SessionMenu";
+import { PrimaryButton, GhostButton, Kicker, Row, Section, nums, proseStyle } from "../components/ui";
+import { Check, objectiveText } from "../components/game";
+import { ThisWeek, resolvePlanItem } from "../components/WeeklyAgenda";
+import { FeedList } from "../components/feed/FeedList";
 import { computeWeekStatus } from "../engine";
-import { fmtClock, fmtDistanceKm, paceLabel } from "../units";
-import type { Session, UnitSystem } from "../types";
+import { buildFeed } from "../engine/feed";
+import { goalLadder, etaText } from "../engine/goalLadder";
+import { STAT_BY_ID, STAT_OF_TYPE, canMakeUp, findRoutine, isMet, objectivesFor } from "../engine/game";
+import { EXERCISE_BY_ID } from "../data/exercises";
+import { localDayKey } from "../utils/date";
+import { fmtClock, weightToKg } from "../units";
+import type { Objective, UnitSystem } from "../types";
+
+type Item = { key: string; text: string; why: string; on: boolean };
 
 export function Today() {
   const s = usePeak();
   const { data, activeSession } = s;
-  const sessions = data.sessions;
 
   // Computed inline (cheap + pure) so "today" advances across midnight.
   const now = new Date();
-  const week = computeWeekStatus(data.weeklyPlan, sessions, now);
-  const today = week.days[week.todayIndex];
-  const items = week.todayItems.map((i) => resolvePlanItem(i, data.routines));
-  const names = items.map((i) => i.title).join(" + ");
-  const detail = items.map((i) => i.detail).filter(Boolean).join(" · ");
+  const week = computeWeekStatus(data.weeklyPlan, data.sessions, now);
+  const day = localDayKey(now);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `day` stands in for `now`
+  const feed = useMemo(() => buildFeed(data, now), [data, day]);
+  const items = useMemo(() => todayItems(data, week.todayItems, day, activeSession), [data, day, activeSession]);
 
-  const weekdayLong = now.toLocaleDateString(undefined, { weekday: "long" });
-  const monthDay = now.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  const streak = data.consistency.currentStreakDays;
-  const title = activeSession ? "Workout in progress" : !week.hasPlan ? "Today" : items.length ? names : "Rest day";
+  const met = items.length > 0 && items.every((i) => i.on);
+  const sessionsDone = week.todayItems.length > 0 && items.filter((i) => i.key.startsWith("session")).every((i) => i.on);
+  const latest = data.sessions.find((x) => x.localDay === day);
+  const goal = data.goals.find((g) => g.state !== "achieved");
+  const date = now.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+
+  // One primary button; the quieter route sits beside it.
+  const startOther = (label: string) => <GhostButton onClick={() => s.set({ startOpen: true })}>{label}</GhostButton>;
+  let title: string;
+  let line: ReactNode = null;
+  let actions: ReactNode;
+  if (activeSession) {
+    title = "In progress";
+    line = <ElapsedLine title={activeSession.title || "Untitled"} startedAt={activeSession.startedAt} />;
+    actions = <PrimaryButton inline onClick={() => s.set({ activeOpen: true })}>Resume workout</PrimaryButton>;
+  } else if (!week.hasPlan) {
+    title = "Plan your week";
+    line = "Choose your training days once. Each one becomes today's objectives.";
+    actions = <><PrimaryButton inline onClick={() => s.openPlanEditor()}>Choose days</PrimaryButton>{startOther("Start a workout")}</>;
+  } else if (!items.length) {
+    title = "Rest day";
+    line = canMakeUp(data, now)
+      ? "Nothing planned. You missed a session in the last two days, and you can still make it up today."
+      : "Nothing planned. Rest is part of the plan, so it never costs you anything.";
+    actions = startOther("Start a workout anyway");
+  } else if (sessionsDone) {
+    title = met ? "Objectives met" : "Done for today";
+    actions = <>{latest && <PrimaryButton inline onClick={() => s.set({ finishedId: latest.id })}>See what moved</PrimaryButton>}{startOther("Another workout")}</>;
+  } else {
+    title = "Today's objectives";
+    const only = week.todayItems.length === 1 ? week.todayItems[0].type : null;
+    actions = <><PrimaryButton inline onClick={() => s.startTodayPlan()}>{only === "Cardio" ? "Log it" : "Start workout"}</PrimaryButton>{startOther("Other workout")}</>;
+  }
 
   return (
     <div style={SCREEN_STYLE}>
       <div style={contentPad()}>
-        <ScreenTitle
-          kicker={<span style={nums}>{weekdayLong}, {monthDay}{streak > 0 ? ` · ${streak}-day streak` : ""}</span>}
-          aside={<QuickLogButton onClick={() => s.set({ logOpen: true })} />}
-        >
-          {title}
-        </ScreenTitle>
+        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 30 }}>
+          <QuickLogButton onClick={() => s.set({ logOpen: true })} />
+        </div>
 
-        {activeSession ? (
-          <>
-            <ElapsedLine title={activeSession.title || "Untitled"} startedAt={activeSession.startedAt} />
-            <Actions>
-              <PrimaryButton inline onClick={() => s.set({ activeOpen: true })}>Resume</PrimaryButton>
-            </Actions>
-          </>
-        ) : !week.hasPlan ? (
-          <>
-            <p style={proseStyle}>Set Mon–Sun once and Today tracks your week.</p>
-            <Actions>
-              <PrimaryButton inline onClick={() => s.openPlanEditor()}>Plan your week</PrimaryButton>
-              <GhostButton onClick={() => s.set({ startOpen: true })}>Start a workout</GhostButton>
-            </Actions>
-          </>
-        ) : items.length ? (
-          <>
-            {(detail || today.done) && (
-              <p style={proseStyle}>{[today.done ? "✓ Done today" : "", detail].filter(Boolean).join(" · ")}</p>
-            )}
-            <Actions>
-              <PrimaryButton inline onClick={() => s.startTodayPlan()}>
-                Start {items.length === 1 ? names : "today’s plan"}
-              </PrimaryButton>
-              <GhostButton onClick={() => s.set({ startOpen: true })}>Other workout</GhostButton>
-            </Actions>
-          </>
-        ) : (
-          <>
-            <p style={proseStyle}>Nothing is planned for today.</p>
-            <Actions>
-              <GhostButton onClick={() => s.set({ startOpen: true })}>Start a workout anyway</GhostButton>
-            </Actions>
-          </>
+        <Kicker>{date}</Kicker>
+        <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 650, letterSpacing: "-0.01em", color: C.ink, margin: "6px 0 0" }}>{title}</h1>
+        {line && <div style={{ ...proseStyle, ...nums, marginTop: 4 }}>{line}</div>}
+
+        {items.length > 0 && (
+          <ul style={{ listStyle: "none", margin: "14px 0 0", padding: 0 }}>
+            {items.map((o, i) => (
+              <li key={o.key} style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 56 }}>
+                <Check on={o.on} size={24} />
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ ...nums, display: "block", fontSize: 15, lineHeight: "20px", fontWeight: i ? 500 : 600, color: o.on ? C.inkDust : C.ink }}>{o.text}</span>
+                  <span style={{ ...nums, fontSize: 13, lineHeight: "18px", color: C.inkDust }}>{o.why}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 18 }}>{actions}</div>
+
+        <ThisWeek week={week} sessions={data.sessions} sys={data.unitSystem} />
+
+        {goal && (
+          <Section name="Main goal">
+            <Row onClick={() => s.set({ goalDetailId: goal.id })}>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: "block", fontSize: 15 }}>{goal.name}</span>
+                <span style={{ ...nums, fontSize: 13, color: C.inkDust }}>{etaText(goalLadder(goal, data, now), now)}</span>
+              </span>
+              <span aria-hidden style={{ color: C.inkWorn }}>›</span>
+            </Row>
+          </Section>
         )}
 
-        <WeeklyAgenda week={week} />
-
-        <Section name="Sessions" aside={sessions.length || undefined}>
-          {sessions.length === 0 ? (
-            <p style={{ ...proseStyle, marginTop: 0 }}>Sessions you log show up here.</p>
-          ) : (
-            sessions.map((sess) => <SessionRow key={sess.id} sess={sess} />)
-          )}
-        </Section>
+        <FeedList items={feed} />
       </div>
     </div>
   );
 }
 
-function Actions({ children }: { children: React.ReactNode }) {
-  return <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 22 }}>{children}</div>;
+/** Today's plan as rows: each planned session, then what to beat in it. */
+function todayItems(data: ReturnType<typeof usePeak>["data"], planned: ReturnType<typeof computeWeekStatus>["todayItems"], day: string, live: ActiveSession | null): Item[] {
+  const sys = data.unitSystem;
+  const paid = data.sessions.filter((x) => x.localDay === day && x.award?.planned).reverse(); // oldest first
+  const ticked = !!data.weeklyPlan?.completions.includes(day); // done elsewhere, marked by hand
+  const before = data.sessions.filter((x) => x.localDay !== day);
+  return planned.flatMap((p, k) => {
+    const { title, detail } = resolvePlanItem(p, data.routines);
+    const done = paid[k];
+    const stat = STAT_OF_TYPE[p.type];
+    const rows: Item[] = [{
+      key: `session-${p.id}`, text: detail ? `${title}, ${detail}` : title, why: stat ? STAT_BY_ID[stat].name : p.type,
+      on: !!done || ticked,
+    }];
+    const routine = findRoutine(p.routineId, data.routines);
+    const objectives: (Objective & { met?: boolean })[] = done ? done.award!.objectives : routine && !ticked ? objectivesFor(routine, before, sys) : [];
+    for (const o of objectives) {
+      rows.push({
+        key: `${p.id}-${o.exerciseId}`, text: EXERCISE_BY_ID[o.exerciseId]?.name ?? o.exerciseId,
+        why: `${objectiveText(o, sys)} · ${STAT_BY_ID[o.kg == null && EXERCISE_BY_ID[o.exerciseId]?.isBodyweight ? "endurance" : "strength"].name}`,
+        on: o.met ?? isMet(o, liveSets(live, o.exerciseId, sys)),
+      });
+    }
+    return rows;
+  });
 }
+
+/** Sets already ticked off in the workout that's running. */
+const liveSets = (live: ActiveSession | null, exerciseId: string, sys: UnitSystem) =>
+  (live?.exercises ?? []).filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.sets).filter((x) => x.done)
+    .map((x) => ({ kg: parseFloat(x.weight) > 0 ? weightToKg(parseFloat(x.weight), sys) : null, reps: Math.floor(parseFloat(x.reps) || 0) }));
 
 function QuickLogButton({ onClick }: { onClick: () => void }) {
   return (
@@ -119,48 +167,5 @@ function ElapsedLine({ title, startedAt }: { title: string; startedAt: string })
     return () => clearInterval(id);
   }, []);
   const elapsed = Math.max(0, Math.floor((now - new Date(startedAt).getTime()) / 1000));
-  return <p style={{ ...proseStyle, ...nums }}>{title} · {fmtClock(elapsed)}</p>;
-}
-
-/** "9 sets · 40 min", or distance and pace for cardio. */
-function sessionMeta(sess: Session, sys: UnitSystem): string {
-  const sets = sess.entries.reduce((n, e) => n + e.sets.length, 0);
-  const cardio = (sess.cardio ?? []).map((c) => {
-    const durSec = c.duration.value * 60; // cardio duration canonical = minutes
-    const km = c.distance?.value ?? 0;
-    return km > 0 ? `${fmtDistanceKm(km, sys)} · ${paceLabel(km, durSec, sys)}` : fmtClock(durSec);
-  });
-  const parts = [sets ? `${sets} set${sets === 1 ? "" : "s"}` : "", ...cardio];
-  if (!cardio.length && sess.durationMin) parts.push(`${sess.durationMin} min`);
-  return parts.filter(Boolean).join(" · ");
-}
-
-// ── One logged session: tap for the full-page detail, ⋯ to edit or remove ──────
-function SessionRow({ sess }: { sess: Session }) {
-  const s = usePeak();
-  const [y, m, d] = sess.localDay.split("-").map(Number);
-  const date = new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  const open = () => s.set({ sessionDetailId: sess.id });
-
-  return (
-    <Row>
-      <button
-        className="pk-press"
-        onClick={open}
-        style={{ ...nums, flex: 1, minWidth: 0, minHeight: 36, display: "flex", alignItems: "center", gap: 12, padding: 0, background: "none", border: "none", textAlign: "left", font: "inherit", color: C.ink, cursor: "pointer" }}
-      >
-        <span style={{ width: 48, flexShrink: 0, color: C.inkWorn }}>{date}</span>
-        <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sess.title}</span>
-        <span style={{ flexShrink: 0, color: C.inkDust }}>{sessionMeta(sess, s.data.unitSystem)}</span>
-      </button>
-      <EllipsisMenu
-        size={28}
-        actions={[
-          { label: "View details", onClick: open },
-          { label: "Edit", onClick: () => s.set({ sessionEditId: sess.id }) },
-          { label: "Remove", danger: true, confirmLabel: "Tap to confirm remove", onClick: () => s.removeSession(sess.id) },
-        ]}
-      />
-    </Row>
-  );
+  return <>{title} · {fmtClock(elapsed)}</>;
 }

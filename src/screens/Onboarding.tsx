@@ -174,8 +174,8 @@ export function Onboarding() {
             ? "Begin"
             : stepName === "Baseline"
               ? enteredBenchmarks.length > 0
-                ? `See my score · ${enteredBenchmarks.length} logged`
-                : "Skip to my score"
+                ? `See my grades · ${enteredBenchmarks.length} logged`
+                : "Skip for now"
               : "Continue"}
         </PrimaryButton>
         {stepName === "Baseline" && (
@@ -569,7 +569,7 @@ function BaselineStep({
       </div>
       {enteredCount >= 3 && (
         <div style={{ marginTop: 16, padding: "12px 14px", borderRadius: radius.lg, background: `${C.accent}12`, border: `1px solid ${C.accent}33`, fontSize: 12.5, color: C.ink2, fontWeight: 600 }}>
-          {enteredCount} tested — enough to unlock your Peak Score.
+          {enteredCount} tested, enough for an overall grade.
         </div>
       )}
     </div>
