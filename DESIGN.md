@@ -23,12 +23,12 @@ colors:
   positive: "#5CC79E"
   caution: "#E9B65A"
   error: "#F2787A"
-  rank-e: "#A9BACB"
-  rank-d: "#5CC79E"
-  rank-c: "#6BAEF5"
-  rank-b: "#B39AF5"
-  rank-a: "#F47C9B"
-  rank-s: "#F2CE5C"
+  rank-e: "#738A99"
+  rank-d: "#43A4BA"
+  rank-c: "#45C2AB"
+  rank-b: "#80DD8F"
+  rank-a: "#D6EA83"
+  rank-s: "#FFC645"
 typography:
   hero:
     fontFamily: "Archivo, -apple-system, system-ui, sans-serif"
@@ -99,7 +99,7 @@ Every screen of the app, running live: `/views.html`. The approved mock is "Thre
 
 ## Overview
 
-Flat dark teal, soft white text, and one warm coral. The app should feel like a good game for adults: colourful where it earns it (your rank, your data, what you've done), plain everywhere else. Never cartoonish, never bland.
+Flat dark teal, soft white text, and one warm coral. The app should feel like a good game for adults: colourful where it earns it (your rank, your data, what you've done), plain everywhere else. Never bland, and never cartoonish: the coach's head is the one character, and it stays flat and minimal.
 
 - One background colour, edge to edge. No gradients behind content, no glow, no scenery.
 - One full-width picture per thing: the goal graph, the lifts and the muscles they work, a run. It sits on a slightly lighter panel that runs to both edges.
@@ -117,7 +117,7 @@ Flat dark teal, soft white text, and one warm coral. The app should feel like a 
 - **Status:** green, amber and red only as a small dot beside a word. Red is for errors and removing things, never a missed day.
 
 ### Rank colours
-E slate, D green, C blue, B violet, A rose, S gold. A letter always wears its own colour, and any 0–100 score is drawn in the colour of its rank. The outline of the spider graph and the ring around your initials take the overall rank's colour.
+E slate, D teal, C sea green, B green, A lime, S gold. They grow out of the ground teal and brighten with each rank, so brighter always means stronger; S breaks the run with gold. A letter always wears its own colour, and any 0–100 score is drawn in the colour of its rank. The outline of the spider graph and the ring around your initials take the overall rank's colour.
 
 ### Work done
 How hard a session loaded a muscle, and how tired it is, runs from the plain body teal to full data coral. It never means strength.
@@ -198,7 +198,7 @@ Motion applies to all of them: transitions under 300ms with ease-out `cubic-bezi
 
 ### Navigation
 - **Three tabs:** Home, Train, You. A 22px line icon over a 12px word; You is your initials in a circle, filled when active. Flat, no capsule. The page fades out under the bar, the one gradient in the app.
-- **Coach** is a chat, not a tab: a speech bubble at the top right of all three tabs that stays put while the page scrolls. A coral dot means it noticed something. It isn't shown during a workout or while editing.
+- **Coach** is a chat, not a tab: the coach's head at the top right of all three tabs that stays put while the page scrolls. Wide eyes and a coral dot mean it noticed something. It isn't shown during a workout or while editing.
 - A live workout takes the whole screen. Minimized, it is a bar above the tabs with "Resume".
 
 ### Set logger (signature)
@@ -207,6 +207,13 @@ Motion applies to all of them: transitions under 300ms with ease-out `cubic-bezi
 - **Logging:** one tap or Enter on ✓ logs the set with the numbers it is showing, grey ones included (typing 0 means no weight), starts rest and checks for a record in one instant, optimistic action with Undo (⌘Z). Tab moves between cells. A record shows a coral ★ on the row and one plain line beneath the block ("12 dips, one past your best").
 - **Rest bar:** pinned to the bottom on the sheet colour: "Rest" with a 36px countdown, "Next" with the next set, then quiet "+30 s" and "Skip".
 - **Rest you can read from the floor:** the bar itself is the timer. A the quiet fill fill (fill-strong) spans the bar when rest starts and empties toward the left edge as it runs down, behind the text and with no edge line or colour, so the time left reads at a glance from two metres. It moves once a second, in step with the digits, by `transform: scaleX`. "+30 s" refills it over `--dur-move`. Labels on the bar are ink-2 (5.9:1 over the fill). At zero the fill is gone and the label reads "Rest over"; nothing pulses or flashes.
+
+### Week editor (signature)
+- The whole week on one page, a row per day and any number of sessions in it, drawn like Train: a disc, a name, one quiet line. Rest days say "Rest". The day name with its plus adds to that day.
+- **Moving:** drag by the grip, or hold the session and drag. The list stays still while it moves: the day under the finger fills with the field colour, a coral line shows the place, and the session slides in on release. The list scrolls when held near an edge.
+- **Without dragging:** tapping a session opens the same move as seven day buttons, so nothing depends on a drag.
+- Every change shows the undo bar. Nothing is kept until Save.
+- Working the same muscles two days running is one caution line on the first of the two days. It states what repeats and never blocks.
 
 ### Builders (weekly plan, session builder)
 - **Live summary:** the heading writes itself from the choices ("Push · Bench, dips, rows"), with a ghost line before anything is chosen.
@@ -240,6 +247,11 @@ Not built yet: Peak has no hold timer and records no GPS. This is the design for
 - **New letter:** the one full-screen moment, under 800ms, a tap moves on, no confetti.
 - **A miss** reads as a distance ("16 seconds short of D") and keeps the old letter. Never red.
 
+### Coach head (signature)
+- A flat peach head with two tall dark eyes and a green sweatband. No outline, hair, nose or mouth; only the eyes change. The drawing and its other expressions are "Coach head" in the Design app.
+- It is 34px in the top right button, drawn in the small cut: no stripe on the band, eyes slightly larger.
+- Its peach and green belong to the coach alone and never mean data or a rank.
+
 ### Coach chat (signature)
 - Opens with the one thing it noticed, as a sentence, then the evidence as a picture, then what to do about it. Questions it can answer wait at the bottom; tapping one asks it.
 - Your side is a rounded bubble on the right. The coach's side is plain text, no bubble or avatar.
@@ -262,6 +274,7 @@ Not built yet: Peak has no hold timer and records no GPS. This is the design for
 
 ### Body map (signature)
 - Large and left-aligned with the selected muscle beside it: name, a 56px score "/ 100", "of your ceiling", what builds it and its rank among tested muscles. Fills use the rank colours; the silhouette is the disc colour; the selected muscle gets a white outline; untested muscles are ghost. Under it, the ramp as a 6px bar labelled "Starting" to "Your ceiling" with the "not tested" swatch, then a sorted dot plot of every muscle.
+- **On You:** front and back side by side on a panel, in rank colours, with the three strongest and three weakest muscles listed under it. A muscle with no score is an outline with no fill, so it can't pass for a weak one. Tapping a muscle opens the Strength page at that muscle.
 
 ### Post
 - Title, day, three numbers, one full-width picture. A small round icon beside the title means it beat something; the words are on the session's own page. No comment under the picture.
