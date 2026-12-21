@@ -1,13 +1,12 @@
-// Peak — benchmark capture bottom sheet (§4.1, §4.2). Gated on the store's benchOpen
-// flag, built on the shared Sheet shell. (Split out of the former Sheets.tsx.)
+// Peak — the sheet that records a test result (§4.1, §4.2), and weight with body fat.
+// Gated on the store's benchOpen flag. The instructions live on the grade test page.
 import { useEffect, useState } from "react";
 import { usePeak } from "../../store";
-import { C, mono } from "../../theme";
 import { Sheet, Field, Chip, PrimaryButton, UnitToggle, DurationInput } from "../ui";
 import { est1RM } from "../../engine/math";
 import { BENCHMARK_BY_LEAF, standardDistanceKm, eventNeedsHours } from "../../data/benchmarks";
 import { variantsForLeaf } from "../../data/benchmarkVariants";
-import { LEAF_BY_ID } from "../../data/capabilityTree";
+import { testName } from "../game";
 import type { RawMeasurement, Unit, Quantity } from "../../types";
 import {
   kgToDisplay, lengthToMeters, lengthUnit, paceLabel, weightToKg, weightUnit,
@@ -15,6 +14,35 @@ import {
 import { NumInput, num } from "./shared";
 
 export function BenchmarkSheet() {
+  const s = usePeak();
+  if (!s.benchOpen) return null;
+  return s.benchLeaf?.startsWith("body_composition.") ? <CompositionSheet /> : <ResultSheet />;
+}
+
+function CompositionSheet() {
+  const s = usePeak();
+  const sys = s.data.unitSystem;
+  const known = s.data.biometric?.build;
+  const [weight, setWeight] = useState(known?.bodyweightKg ? String(kgToDisplay(known.bodyweightKg, sys, 1)) : "");
+  const [fat, setFat] = useState(known?.bodyFatPct ? String(known.bodyFatPct) : "");
+  const w = num(weight);
+  const f = num(fat);
+  const ok = w != null && w > 0 && (fat === "" || (f != null && f >= 3 && f <= 60));
+  return (
+    <Sheet title="Weight and body fat" onClose={() => s.set({ benchOpen: false, benchLeaf: null })}>
+      <Field label={`Weight (${weightUnit(sys)})`}>
+        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}><UnitToggle kind="weight" /></div>
+        <NumInput value={weight} onChange={setWeight} placeholder={sys === "imperial" ? "172" : "78"} step="0.1" />
+      </Field>
+      <Field label="Body fat (%)" hint="From a scale, calipers or a scan. Leave it empty if you don't know.">
+        <NumInput value={fat} onChange={setFat} placeholder="Optional" step="0.5" />
+      </Field>
+      <PrimaryButton disabled={!ok} onClick={() => s.setComposition(weightToKg(w!, sys), f ?? null)}>Save</PrimaryButton>
+    </Sheet>
+  );
+}
+
+function ResultSheet() {
   const s = usePeak();
   const sys = s.data.unitSystem;
   const leafId = s.benchLeaf;
@@ -33,10 +61,9 @@ export function BenchmarkSheet() {
   // Whenever the targeted benchmark changes, clear the form.
   useEffect(() => { resetFields(); }, [leafId]);
 
-  if (!s.benchOpen || !proto || !leafId) return null;
+  if (!proto || !leafId) return null;
 
   const close = () => { resetFields(); s.set({ benchOpen: false, benchLeaf: null }); };
-  const leafLabel = LEAF_BY_ID[leafId]?.label ?? leafId;
   const imp = sys === "imperial";
   const activeVariant = variants.find((v) => v.id === variantId) ?? variants[0];
   const perHand = activeVariant?.entry === "perHand";
@@ -114,24 +141,12 @@ export function BenchmarkSheet() {
   }
 
   return (
-    <Sheet title="Record a benchmark" onClose={close}>
-      <div style={{ marginBottom: 16 }}>
-        <div style={{ fontSize: 17, fontWeight: 700, color: C.ink }}>{leafLabel}</div>
-        <div style={{ fontSize: 11, color: C.muted }}>{proto.category}</div>
-      </div>
-
-      <div style={{ background: C.inner, border: `1px solid ${C.line2}`, borderRadius: 14, padding: 13, marginBottom: 16 }}>
-        <div style={{ fontSize: 13, color: C.sub, lineHeight: 1.55 }}>{proto.instructions}</div>
-        {proto.restGuidanceSec > 0 && (
-          <div style={{ fontSize: 11, color: C.muted, fontFamily: mono, marginTop: 10 }}>Rest guidance · {proto.restGuidanceSec}s</div>
-        )}
-      </div>
-
+    <Sheet title={`${testName(leafId)} result`} onClose={close}>
       {/* ── max_load: variant picker + load + reps ── */}
       {proto.measure === "max_load" && (
         <>
           {variants.length > 1 && (
-            <Field label="Variant" hint={activeVariant && !activeVariant.isStandard ? activeVariant.note : "Log whatever you actually train — Peak converts it to the standard."}>
+            <Field label="Variant" hint={activeVariant && !activeVariant.isStandard ? activeVariant.note : "Log whichever you train. Peak converts it to the standard lift."}>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
                 {variants.map((v) => (
                   <Chip key={v.id} active={activeVariant?.id === v.id} onClick={() => setVariantId(v.id)}>{v.label}</Chip>
@@ -143,7 +158,7 @@ export function BenchmarkSheet() {
             <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}><UnitToggle kind="weight" /></div>
             <NumInput value={load} onChange={setLoad} placeholder={imp ? (perHand ? "45" : "225") : (perHand ? "20" : "100")} step="0.5" />
           </Field>
-          <Field label="Reps in that set" hint="1–5 reps is fine — Peak estimates your 1RM via Epley.">
+          <Field label="Reps in that set" hint="A set of 1 to 5 reps is fine. Peak estimates your one-rep max from it.">
             <NumInput value={reps} onChange={setReps} placeholder="1" />
           </Field>
         </>

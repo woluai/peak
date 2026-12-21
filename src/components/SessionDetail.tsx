@@ -1,209 +1,252 @@
-// Peak — full-page LOGGED SESSION detail. Tapping a session in the feed expands
-// it here: rich per-set breakdown, session totals, the muscle emphasis it trained,
-// and an "⋯" menu to edit or remove it. Individual exercises / cardio efforts still
-// tap through to their own effort-detail overlay. Numbers come from the pure
-// builder (buildSessionSummary) — only real logged content, nothing fabricated.
+// Peak — full-page LOGGED SESSION report. Tapping a session in the feed opens it:
+// one hero number, its stats, the picture, the coach's line, what it moved, then
+// the per-set breakdown, cardio efforts, muscle emphasis and notes. An "⋯" menu
+// edits or removes it; exercises and cardio efforts tap through to their own
+// effort detail. Only real logged content — nothing fabricated.
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { usePeak } from "../store";
-import { C, mono, WORKOUT_THEME, radius } from "../theme";
-import { CircleButton, SectionHead, StatTile, PerArmBadge, FullScreenOverlay } from "./ui";
+import { C } from "../theme";
+import { FullScreenOverlay, PerArmBadge, BodyweightBadge, Section, Row, heroNum, unitStyle, labelStyle, nums, proseStyle } from "./ui";
 import { EllipsisMenu } from "./SessionMenu";
-import { ExerciseBodyMap, type BodyMapMuscle } from "../viz/ExerciseBodyMap";
-import { buildSessionSummary, type SessionExerciseRow, type SessionCardioRow } from "../engine/sessionDetail";
-import { fmtClock, fmtDistanceKm, kgToDisplay, kmToDisplay, weightUnit, paceLabel, distanceUnit } from "../units";
+import { BestLine, BodyLoad, ClayKey, CoachLine, EffortBars, SetLadder, Star, Stats, loadColor } from "./feed/visuals";
+import { bestLine, figKg, figKm, figMin, figPace, fmtWhen, joinFig, noteLine, setLabel, type Figure } from "./feed/format";
+import { buildFeed, type SessionItem } from "../engine/feed";
+import { peakScoreFromPercentile } from "../engine/score";
+import type { SessionCardioRow, SessionExerciseRow } from "../engine/sessionDetail";
+import { LEAF_BY_ID } from "../data/capabilityTree";
+import { fmtClock, kgToDisplay, weightUnit } from "../units";
 import { Z_INDEX } from "../constants/ui";
+import type { UnitSystem } from "../types";
 
 export function SessionDetail() {
   const s = usePeak();
   const id = s.sessionDetailId;
-  const sys = s.data.unitSystem;
-  const view = useMemo(() => (id ? buildSessionSummary(s.data, id) : null), [id, s.data]);
-  // Session emphasis → body-map heat: the dominant muscles (≥ half the heaviest
-  // group's share) glow as "primary"; the map fades the rest by their share.
-  const heatMuscles: BodyMapMuscle[] = useMemo(() => {
-    if (!view || view.muscles.length === 0) return [];
-    const max = Math.max(...view.muscles.map((m) => m.share), 1e-4);
-    return view.muscles.map((m) => ({ group: m.group, share: m.share, primary: m.share >= 0.5 * max }));
-  }, [view]);
+  const item = useMemo(
+    () => (id ? buildFeed(s.data, new Date()).find((i): i is SessionItem => i.kind === "session" && i.id === id) ?? null : null),
+    [id, s.data],
+  );
   if (!id) return null;
 
   const close = () => s.set({ sessionDetailId: null });
-  const theme = WORKOUT_THEME[view?.type ?? "Gym"];
-  const color = theme.color;
 
   return (
-    <FullScreenOverlay z={Z_INDEX.sessionDetail}>
-      {/* ── header ── */}
-      <div style={{ flexShrink: 0, padding: "50px 18px 12px", background: `linear-gradient(180deg, ${C.screen} 78%, rgba(10,11,13,0))` }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <CircleButton onClick={close} ariaLabel="Back">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M10 4L6 8l4 4" stroke={C.ink3} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </CircleButton>
-          <div style={{ textAlign: "center", flex: 1, minWidth: 0, padding: "0 4px" }}>
-            <div style={{ fontSize: 16, fontWeight: 700, color: C.ink, letterSpacing: "-0.3px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {view ? view.title : "Session"}
-            </div>
-            {view && (
-              <div style={{ fontFamily: mono, fontSize: 10, letterSpacing: "1px", color: C.muted, textTransform: "uppercase", marginTop: 1 }}>
-                {view.type} · {view.dateLabel}
-              </div>
-            )}
-          </div>
-          {view ? (
+    <FullScreenOverlay z={Z_INDEX.sessionDetail} background={C.ground}>
+      <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 12, padding: "58px 24px 8px" }}>
+        <button
+          className="pk-press"
+          onClick={close}
+          aria-label="Back"
+          style={{ height: 32, margin: "0 0 0 -4px", padding: "0 4px", display: "flex", alignItems: "center", gap: 8, border: "none", background: "none", color: C.inkDust, fontSize: 13, cursor: "default" }}
+        >
+          <svg width="7" height="12" viewBox="0 0 7 12" aria-hidden><path d="M6 1L1 6l5 5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          {s.tab[0].toUpperCase() + s.tab.slice(1)}
+        </button>
+        <span style={{ ...nums, marginLeft: "auto", fontSize: 12, color: C.inkWorn, textAlign: "right" }}>
+          {item && `${item.type} · ${fmtWhen(item.at)}`}
+        </span>
+        {item && (
+          <span style={{ display: "flex", padding: "6px 0" }}>
             <EllipsisMenu
-              round
-              size={38}
-              ariaLabel="Session actions"
               actions={[
                 { label: "Edit session", onClick: () => s.set({ sessionEditId: id }) },
                 { label: "Remove session", danger: true, confirmLabel: "Tap to confirm remove", onClick: () => s.removeSession(id) },
               ]}
             />
-          ) : (
-            <span style={{ width: 38, height: 38, flexShrink: 0 }} />
-          )}
-        </div>
+          </span>
+        )}
       </div>
-
-      {/* ── body ── */}
-      {view ? (
-        <div style={{ flex: 1, overflowY: "auto", padding: "6px 18px 30px" }}>
-          {/* meta line */}
-          <div style={{ fontFamily: mono, fontSize: 12, color: C.muted, padding: "0 2px 12px" }}>
-            {view.dateLabel} · {view.timeLabel}{view.durationMin ? ` · ${view.durationMin} min` : ""}
-          </div>
-
-          {/* TOTALS */}
-          {view.exercises.length > 0 && (
-            <div style={{ display: "flex", gap: 10 }}>
-              <StatTile variant="totals" label={`Volume · ${weightUnit(sys)}`} value={kgToDisplay(view.totalVolumeKg, sys, 0).toLocaleString()} accent={color} />
-              <StatTile variant="totals" label="Sets" value={String(view.totalSets)} />
-              <StatTile variant="totals" label="Reps" value={String(view.totalReps)} />
-            </div>
-          )}
-          {view.cardio.length > 0 && (
-            <div style={{ display: "flex", gap: 10, marginTop: view.exercises.length > 0 ? 10 : 0 }}>
-              <StatTile variant="totals" label={`Distance · ${distanceUnit(sys)}`} value={view.totalDistanceKm > 0 ? String(kmToDisplay(view.totalDistanceKm, sys, 2)) : "—"} accent={color} />
-              <StatTile variant="totals" label="Time" value={fmtClock(view.totalCardioSec)} />
-              <StatTile variant="totals" label="Avg pace" value={view.avgPaceSecPerKm != null && view.totalDistanceKm > 0 ? paceLabel(view.totalDistanceKm, view.totalCardioSec, sys) : "—"} />
-            </div>
-          )}
-
-          {/* MUSCLES WORKED — body heat map + per-group emphasis, combined */}
-          {view.muscles.length > 0 && (
-            <div style={{ background: C.card, border: `1px solid ${C.line3}`, borderRadius: radius.xl, padding: "14px 15px", marginTop: 12 }}>
-              <ExerciseBodyMap muscles={heatMuscles} color={color} />
-              <div style={{ borderTop: `1px solid ${C.line3}`, marginTop: 13, paddingTop: 14 }}>
-                {view.muscles.slice(0, 8).map((m) => {
-                  const pct = Math.round(m.share * 100);
-                  return (
-                    <div key={m.group} style={{ marginBottom: 10 }}>
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 5 }}>
-                        <span style={{ fontSize: 13, fontWeight: 600, color: C.ink2 }}>{m.label}</span>
-                        <span style={{ fontFamily: mono, fontSize: 11, fontWeight: 700, color: C.ink3 }}>{pct}%</span>
-                      </div>
-                      <div style={{ height: 7, borderRadius: radius.sm, background: C.inner, overflow: "hidden" }}>
-                        <div style={{ width: `${Math.max(2, m.share * 100)}%`, height: "100%", background: color, opacity: 0.78 }} />
-                      </div>
-                    </div>
-                  );
-                })}
-                <div style={{ fontSize: 11, color: C.muted, marginTop: 4, lineHeight: 1.5 }}>
-                  Estimated emphasis across this session's work — the same attribution Peak uses to infer your strength.
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* EXERCISES */}
-          {view.exercises.length > 0 && (
-            <>
-              <SectionHead title="Exercises" right={`${view.exercises.length}`} />
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                {view.exercises.map((ex) => (
-                  <ExerciseBlock key={ex.entryId} ex={ex} sys={sys} onOpen={() => s.set({ exDetail: { kind: "strength", exerciseId: ex.exerciseId } })} />
-                ))}
-              </div>
-            </>
-          )}
-
-          {/* CARDIO */}
-          {view.cardio.length > 0 && (
-            <>
-              <SectionHead title="Cardio" right={`${view.cardio.length}`} />
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {view.cardio.map((c) => (
-                  <CardioBlock key={c.cardioId} c={c} sys={sys} onOpen={() => s.set({ exDetail: { kind: "cardio", sessionId: id, cardioId: c.cardioId } })} />
-                ))}
-              </div>
-            </>
-          )}
-
-          {/* NOTES */}
-          {view.notes && (
-            <>
-              <SectionHead title="Notes" />
-              <div style={{ background: C.card, border: `1px solid ${C.line3}`, borderRadius: radius.xl, padding: "13px 15px", fontSize: 13, color: C.sub, lineHeight: 1.55 }}>
-                {view.notes}
-              </div>
-            </>
-          )}
-        </div>
+      {item ? (
+        <Report item={item} />
       ) : (
-        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
-          <div style={{ fontSize: 14, color: C.sub, textAlign: "center", lineHeight: 1.5 }}>This session is no longer available.</div>
-        </div>
+        <p style={{ ...proseStyle, padding: "0 24px" }}>This session is no longer available.</p>
       )}
     </FullScreenOverlay>
   );
 }
 
-// ── small pieces ─────────────────────────────────────────────────────────────
-function ExerciseBlock({ ex, sys, onOpen }: { ex: SessionExerciseRow; sys: "metric" | "imperial"; onOpen: () => void }) {
-  const wUnit = weightUnit(sys);
+function Report({ item }: { item: SessionItem }) {
+  const s = usePeak();
+  const sys = s.data.unitSystem;
+  const { summary: v, visual, best, note } = item;
+
+  const minutes = v.durationMin ?? (v.totalCardioSec > 0 ? Math.round(v.totalCardioSec / 60) : 0);
+  const added = v.exercises.some((e) => e.sets.some((st) => (st.weightKg ?? 0) > 0));
+  const km = v.totalDistanceKm;
+  const hr = v.cardio.filter((c) => c.avgHrBpm != null);
+
+  // One hero number: volume (or reps) for strength, distance for cardio, else time.
+  const heroKind = v.exercises.length ? (added && v.totalVolumeKg > 0 ? "volume" : "reps") : km > 0 ? "distance" : minutes > 0 ? "time" : null;
+  const hero: Figure | null =
+    heroKind === "volume" ? { ...figKg(v.totalVolumeKg, sys), unit: `${weightUnit(sys)} total volume` }
+      : heroKind === "reps" ? { value: String(v.totalReps), unit: "reps" }
+        : heroKind === "distance" ? figKm(km, sys)
+          : heroKind === "time" ? figMin(minutes)
+            : null;
+
+  const stats: (Figure & { label: string })[] = [];
+  if (minutes > 0 && heroKind !== "time") stats.push({ label: "Time", ...figMin(minutes) });
+  if (v.totalSets > 0) stats.push({ label: "Sets", value: String(v.totalSets) });
+  if (heroKind === "volume") stats.push({ label: "Reps", value: String(v.totalReps) });
+  if (heroKind === "reps" && v.totalVolumeKg > 0) stats.push({ label: "Volume", ...figKg(v.totalVolumeKg, sys) });
+  if (km > 0) {
+    if (heroKind !== "distance") stats.push({ label: "Distance", ...figKm(km, sys) });
+    stats.push({ label: "Pace", ...figPace(v.totalCardioSec / km, sys) });
+  }
+  if (hr.length) stats.push({ label: "Heart rate", value: String(Math.round(hr.reduce((n, c) => n + c.avgHrBpm!, 0) / hr.length)), unit: "bpm" });
+
+  const moved = Object.values(s.data.leafScores)
+    .flatMap((ls) => ls.attributions ?? [])
+    .filter((a) => a.triggeringSessionId === item.id);
+  const score = (p: number) => Math.round((peakScoreFromPercentile(p) ?? 0) * 100);
+
   return (
-    <div style={{ background: C.card, border: `1px solid ${C.line2}`, borderRadius: radius.xl, padding: "13px 15px" }}>
-      <button
-        onClick={onOpen}
-        style={{ width: "100%", display: "flex", alignItems: "center", gap: 7, background: "none", border: "none", padding: 0, textAlign: "left", cursor: "pointer", marginBottom: 9 }}
-      >
-        <span style={{ fontSize: 14.5, fontWeight: 700, color: C.ink }}>{ex.name}</span>
-        {ex.perArm && <PerArmBadge />}
-        <span style={{ marginLeft: "auto", color: C.muted, fontSize: 16, fontWeight: 700, lineHeight: 1 }}>›</span>
-      </button>
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        {ex.sets.map((set, i) => (
-          <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, fontFamily: mono, fontSize: 12 }}>
-            <span style={{ color: C.muted, width: 18 }}>{i + 1}</span>
-            <span style={{ color: C.ink }}>
-              {set.bodyweight
-                ? (set.weightKg != null && set.weightKg > 0 ? `BW+${kgToDisplay(set.weightKg, sys, 1)}${wUnit} × ${set.reps}` : `BW × ${set.reps}`)
-                : (set.weightKg != null && set.weightKg > 0 ? `${kgToDisplay(set.weightKg, sys, 1)}${wUnit}${ex.perArm ? "/arm" : ""} × ${set.reps}` : `${set.reps} reps`)}
-            </span>
-            {set.rpe != null && <span style={{ color: C.orange }}>@{set.rpe}</span>}
-            {set.est1RM != null && <span style={{ color: C.muted, marginLeft: "auto" }}>~{kgToDisplay(set.est1RM, sys, 0)}{wUnit} 1RM</span>}
+    <div style={{ flex: 1, overflowY: "auto", padding: "4px 24px 48px" }}>
+      <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 650, letterSpacing: "-0.01em", color: C.ink, margin: 0, overflowWrap: "anywhere" }}>{item.title}</h1>
+      {hero && (
+        <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 14 }}>
+          <span style={heroNum(64)}>{hero.value}</span>
+          {hero.unit && <span style={unitStyle}>{hero.unit}</span>}
+        </div>
+      )}
+      {stats.length > 0 && <div style={{ marginTop: 16 }}><Stats items={stats} size={22} /></div>}
+      {best && <BestLine>{bestLine(best, sys)}</BestLine>}
+
+      {v.muscles.length > 0 && (
+        <Section name="Session load" aside={<ClayKey />} top={32}>
+          <div style={{ display: "flex", justifyContent: "center" }}>
+            <BodyLoad muscles={v.muscles} w={128} />
           </div>
-        ))}
-      </div>
+        </Section>
+      )}
+      {visual?.kind === "cardio" && (
+        <Section name="Against recent efforts" aside={visual.efforts[visual.efforts.length - 1].km != null ? `${sys === "imperial" ? "mi" : "km"} and pace` : "minutes"} top={32}>
+          <EffortBars efforts={visual.efforts} sys={sys} h={96} />
+        </Section>
+      )}
+
+      {note && <CoachLine top={32}>{noteLine(note, sys)}</CoachLine>}
+
+      {moved.length > 0 && (
+        <Section name="What it moved">
+          {moved.map((a) => (
+            <Row key={a.leafId}>
+              <span style={{ flex: 1 }}>{LEAF_BY_ID[a.leafId]?.label ?? a.leafId}</span>
+              <span style={nums}>{score(a.fromPercentileRaw)} → {score(a.toPercentileRaw)} / 100</span>
+            </Row>
+          ))}
+        </Section>
+      )}
+
+      {v.exercises.length > 0 && (
+        <Section name="Exercises" aside={v.exercises.length}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
+            {v.exercises.map((ex) => (
+              <ExerciseBlock
+                key={ex.entryId}
+                ex={ex}
+                sys={sys}
+                prev={item.prevLifts[ex.exerciseId]}
+                starred={item.starred}
+                onOpen={() => s.set({ exDetail: { kind: "strength", exerciseId: ex.exerciseId } })}
+              />
+            ))}
+          </div>
+        </Section>
+      )}
+
+      {v.cardio.length > 0 && (
+        <Section name="Cardio" aside={v.cardio.length}>
+          {v.cardio.map((c) => (
+            <CardioRow key={c.cardioId} c={c} sys={sys} onOpen={() => s.set({ exDetail: { kind: "cardio", sessionId: item.id, cardioId: c.cardioId } })} />
+          ))}
+        </Section>
+      )}
+
+      {v.muscles.length > 0 && (
+        <Section name="Muscle emphasis">
+          {v.muscles.map((m) => (
+            <Row key={m.group} style={{ minHeight: 26 }}>
+              <span style={{ width: 84, flexShrink: 0, color: C.inkDust }}>{m.label}</span>
+              <span style={{ flex: 1, display: "flex" }}>
+                <span style={{ width: `${Math.max(2, (m.share / v.muscles[0].share) * 100)}%`, height: 6, borderRadius: 3, background: loadColor(m.share / v.muscles[0].share) }} />
+              </span>
+              <span style={{ ...nums, width: 34, textAlign: "right" }}>{Math.round(m.share * 100)}%</span>
+            </Row>
+          ))}
+          <p style={{ ...labelStyle, margin: "10px 0 0" }}>
+            Estimated emphasis across this session's work — the same attribution Peak uses to infer your strength.
+          </p>
+        </Section>
+      )}
+
+      {v.notes && (
+        <Section name="Notes">
+          <p style={{ ...proseStyle, marginTop: 0, whiteSpace: "pre-wrap" }}>{v.notes}</p>
+        </Section>
+      )}
     </div>
   );
 }
 
-function CardioBlock({ c, sys, onOpen }: { c: SessionCardioRow; sys: "metric" | "imperial"; onOpen: () => void }) {
+const SET_COLS = { ...nums, display: "grid", gridTemplateColumns: "28px 1fr 36px 72px 14px", gap: 8, alignItems: "center" } as const;
+const linkStyle = { width: "100%", display: "flex", alignItems: "center", gap: 8, padding: 0, background: "none", border: "none", textAlign: "left", color: C.ink, cursor: "pointer" } as const;
+const Chevron = (): ReactNode => <span aria-hidden style={{ marginLeft: "auto", color: C.inkWorn, fontSize: 16, lineHeight: 1 }}>›</span>;
+
+function ExerciseBlock({ ex, sys, prev, starred, onOpen }: {
+  ex: SessionExerciseRow;
+  sys: UnitSystem;
+  prev?: SessionItem["prevLifts"][string];
+  starred: string[];
+  onOpen: () => void;
+}) {
+  const bodyweight = ex.sets[0]?.bodyweight ?? false;
   return (
-    <button
-      onClick={onOpen}
-      style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, fontFamily: mono, fontSize: 13, color: C.ink, flexWrap: "wrap", background: C.card, border: `1px solid ${C.line2}`, borderRadius: 14, padding: "12px 14px", textAlign: "left", cursor: "pointer" }}
-    >
-      {c.distanceKm != null && c.distanceKm > 0 && <span>{fmtDistanceKm(c.distanceKm, sys)}</span>}
-      {c.distanceKm != null && c.distanceKm > 0 && <span style={{ color: C.muted }}>·</span>}
-      <span>{fmtClock(c.durSec)}</span>
-      {c.distanceKm != null && c.distanceKm > 0 && (
-        <><span style={{ color: C.muted }}>·</span><span style={{ color: C.muted }}>{paceLabel(c.distanceKm, c.durSec, sys)}</span></>
+    <div>
+      <button className="pk-press" onClick={onOpen} style={{ ...linkStyle, minHeight: 32 }}>
+        <span style={{ fontSize: 15, fontWeight: 600 }}>{ex.name}</span>
+        {ex.perArm && <PerArmBadge />}
+        {bodyweight && <BodyweightBadge />}
+        <Chevron />
+      </button>
+      {ex.sets.length > 0 && (
+        <div style={{ marginTop: 8 }}>
+          <SetLadder sets={ex.sets.map((x) => ({ kg: x.weightKg, reps: x.reps }))} prev={prev?.sets} bodyweight={bodyweight} h={72} />
+          {prev && <div style={{ ...labelStyle, ...nums, marginTop: 6 }}>Outline is the previous session.</div>}
+        </div>
       )}
-      {c.avgHrBpm != null && <><span style={{ color: C.muted }}>·</span><span style={{ color: C.red }}>{c.avgHrBpm} bpm</span></>}
-      <span style={{ marginLeft: "auto", color: C.muted, fontSize: 16, fontWeight: 700, lineHeight: 1 }}>›</span>
+      <div style={{ ...SET_COLS, ...labelStyle, marginTop: 10 }}>
+        <span>Set</span>
+        <span>Load × reps</span>
+        <span>RPE</span>
+        <span style={{ textAlign: "right" }}>Est. 1RM</span>
+        <span />
+      </div>
+      {ex.sets.map((set, i) => (
+        <div key={i} style={{ ...SET_COLS, minHeight: 26, fontSize: 13, color: C.ink }}>
+          <span style={{ color: C.inkWorn }}>{i + 1}</span>
+          <span>{setLabel({ kg: set.weightKg, reps: set.reps }, set.bodyweight, sys, ex.perArm)}</span>
+          <span style={{ color: C.inkDust }}>{set.rpe ?? ""}</span>
+          <span style={{ textAlign: "right", color: C.inkDust }}>{set.est1RM != null ? `${kgToDisplay(set.est1RM, sys, 0)} ${weightUnit(sys)}` : ""}</span>
+          <span>{starred.includes(`${ex.entryId}:${i}`) && <span aria-label="best so far"><Star /></span>}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CardioRow({ c, sys, onOpen }: { c: SessionCardioRow; sys: UnitSystem; onOpen: () => void }) {
+  const km = c.distanceKm ?? 0;
+  const parts = [
+    km > 0 ? joinFig(figKm(km, sys)) : "",
+    fmtClock(c.durSec),
+    km > 0 ? joinFig(figPace(c.durSec / km, sys)) : "",
+    c.avgHrBpm != null ? `${c.avgHrBpm} bpm` : "",
+  ];
+  return (
+    <button className="pk-press" onClick={onOpen} style={{ ...linkStyle, ...nums, minHeight: 36, fontSize: 13 }}>
+      <span>{parts.filter(Boolean).join(" · ")}</span>
+      <Chevron />
     </button>
   );
 }

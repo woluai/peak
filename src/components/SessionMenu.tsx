@@ -7,7 +7,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { C } from "../theme";
+import { C, radius } from "../theme";
 
 export type MenuAction = {
   label: string;
@@ -20,13 +20,9 @@ type Anchor = { top: number; right: number };
 
 export function EllipsisMenu({
   actions,
-  size = 30,
-  round = false,
   ariaLabel = "Session actions",
 }: {
   actions: MenuAction[];
-  size?: number;
-  round?: boolean;
   ariaLabel?: string;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -70,15 +66,18 @@ export function EllipsisMenu({
         aria-label={ariaLabel}
         aria-haspopup="menu"
         aria-expanded={open}
+        className="pk-press"
         style={{
-          width: size,
-          height: size,
+          width: 32,
+          height: 32,
+          // Sits flush with the content edge and the title's first line.
+          margin: "-6px -8px -6px 0",
           flexShrink: 0,
-          cursor: "pointer",
-          borderRadius: round ? "50%" : 10,
-          border: `1px solid ${C.line2}`,
-          background: round ? C.card : C.inner,
-          color: C.ink2,
+          cursor: "default",
+          borderRadius: radius.md,
+          border: "none",
+          background: open ? C.fill : "transparent",
+          color: C.inkWorn,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -110,12 +109,12 @@ export function EllipsisMenu({
               top: anchor.top,
               right: anchor.right,
               zIndex: 9999,
-              background: C.card,
-              border: `1px solid ${C.line}`,
-              borderRadius: 14,
-              padding: 6,
+              background: C.overlay,
+              border: `1px solid ${C.hair}`,
+              borderRadius: radius.lg,
+              padding: 4,
               minWidth: 172,
-              boxShadow: "0 16px 40px -12px rgba(0,0,0,0.7)",
+              boxShadow: "0 1px 2px rgb(0 0 0 / .24), 0 8px 24px rgb(0 0 0 / .32)",
             }}
           >
             {actions.map((a, i) => {
@@ -137,14 +136,14 @@ export function EllipsisMenu({
                     display: "block",
                     width: "100%",
                     textAlign: "left",
-                    padding: "10px 12px",
-                    borderRadius: 9,
+                    padding: "8px 12px",
+                    borderRadius: radius.md,
                     border: "none",
-                    background: arming ? `${C.red}14` : "transparent",
-                    cursor: "pointer",
-                    fontSize: 13.5,
-                    fontWeight: 600,
-                    color: a.danger || arming ? C.red : C.ink2,
+                    background: arming ? C.fill : "transparent",
+                    cursor: "default",
+                    fontSize: 13,
+                    fontWeight: 500,
+                    color: a.danger || arming ? C.error : C.ink,
                   }}
                 >
                   {arming ? a.confirmLabel : a.label}

@@ -1,21 +1,27 @@
-// Peak — the real per-set logger bottom sheet (§6.4). Gated on the store's logOpen
-// flag, built on the shared Sheet shell. (Split out of the former Sheets.tsx.)
-import { useState } from "react";
+// Peak — log a session you already did (§6.4). Gated on the store's logOpen flag;
+// Today's "Log it" opens it on the planned workout through logPreset.
+import { useEffect, useState } from "react";
 import { usePeak, type LogEntryInput, type LogSetInput } from "../../store";
-import { C, mono } from "../../theme";
+import { C } from "../../theme";
 import {
-  Sheet, Field, Chip, PrimaryButton, GhostButton, UnitToggle, DurationInput, inputStyle, PerArmBadge, BodyweightBadge,
+  Sheet, Field, Chip, PrimaryButton, GhostButton, UnitToggle, DurationInput, inputStyle, cellInput, labelStyle, nums, PerArmBadge,
 } from "../ui";
 import { EXERCISE_BY_ID } from "../../data/exercises";
 import { isPerArm } from "../../data/exerciseCatalog";
 import { ExercisePickerModal } from "../ExercisePickerModal";
 import { ENABLED_WORKOUT_TYPES } from "../../data/capabilityTree";
-import type { WorkoutType } from "../../types";
+import { activityNoun } from "../../engine/feed";
+import type { CardioActivity, WorkoutType } from "../../types";
 import { distanceToKm, distanceUnit, paceLabel, weightToKg } from "../../units";
 import { NumInput, num } from "./shared";
 
 // Active product cut: which session types can be logged (see capabilityTree).
 const WORKOUT_TYPES: WorkoutType[] = ENABLED_WORKOUT_TYPES;
+
+const ACTIVITIES: CardioActivity[] = ["run", "ride", "swim", "row", "walk"];
+const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
+const plainButton = { background: "none", border: "none", padding: 0, width: 28, height: 36, color: C.inkWorn, fontSize: 16, cursor: "default" } as const;
+const GRID = { display: "grid", gridTemplateColumns: "24px 1fr 1fr 1fr 28px", gap: 8, alignItems: "center" } as const;
 
 type DraftSet = { weight: string; reps: string; rpe: string };
 type DraftEntry = { exerciseId: string; sets: DraftSet[] };
@@ -33,14 +39,25 @@ export function LogSheet() {
   const [cDist, setCDist] = useState("");
   const [cDurSec, setCDurSec] = useState<number | null>(null);
   const [cHr, setCHr] = useState("");
+  const [activity, setActivity] = useState<CardioActivity>("run");
+
+  // Opened from today's plan: start on that workout.
+  useEffect(() => {
+    if (!s.logOpen || !s.logPreset) return;
+    const { type: planned, title: name } = s.logPreset;
+    setType(planned);
+    setTitle(name);
+    const noun = activityNoun(name) as CardioActivity;
+    if (ACTIVITIES.includes(noun)) setActivity(noun);
+  }, [s.logOpen, s.logPreset]);
 
   const isCardio = type === "Cardio";
 
   const reset = () => {
     setType("Gym"); setTitle(""); setEntries([]); setPicking(false);
-    setDurationMin(""); setNotes(""); setCDist(""); setCDurSec(null); setCHr("");
+    setDurationMin(""); setNotes(""); setCDist(""); setCDurSec(null); setCHr(""); setActivity("run");
   };
-  const close = () => { reset(); s.set({ logOpen: false }); };
+  const close = () => { reset(); s.set({ logOpen: false, logPreset: null }); };
 
   // Append picks from the shared exercise picker (each starts with one blank set).
   const addExercises = (ids: string[]) =>
@@ -63,9 +80,9 @@ export function LogSheet() {
     if (isCardio) {
       const d = num(cDist);
       s.logSession({
-        type, title: title || undefined,
+        type, title: title || cap(activity), activity,
         cardio: [{ distanceKm: d != null ? distanceToKm(d, sys) : null, durationMin: (cDurSec ?? 0) / 60, avgHr: num(cHr) ?? null }],
-        durationMin: durationMin !== "" ? num(durationMin) : (cDurSec != null ? Math.round(cDurSec / 60) : undefined),
+        durationMin: cDurSec != null ? Math.round(cDurSec / 60) : undefined,
         notes: notes || undefined,
       });
     } else {
@@ -100,25 +117,30 @@ export function LogSheet() {
       )}
 
       <Field label="Title">
-        <input value={title} placeholder={`${type} Session`} onChange={(e) => setTitle(e.target.value)} style={inputStyle} />
+        <input value={title} placeholder={isCardio ? cap(activity) : `${type} Session`} onChange={(e) => setTitle(e.target.value)} style={inputStyle} />
       </Field>
 
       {isCardio ? (
         <>
-          <div style={{ display: "flex", gap: 10 }}>
+          <Field label="Activity">
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {ACTIVITIES.map((a) => <Chip key={a} active={a === activity} onClick={() => setActivity(a)}>{cap(a)}</Chip>)}
+            </div>
+          </Field>
+          <div style={{ display: "flex", gap: 10, alignItems: "flex-end" }}>
             <div style={{ flex: 1 }}>
               <Field label={`Distance (${distanceUnit(sys)})`}>
                 <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}><UnitToggle kind="distance" /></div>
                 <NumInput value={cDist} onChange={setCDist} placeholder={sys === "imperial" ? "3.1" : "5"} step="0.1" />
               </Field>
             </div>
-            <div style={{ flex: 1 }}><Field label="Avg HR"><NumInput value={cHr} onChange={setCHr} placeholder="155" /></Field></div>
+            <div style={{ flex: 1 }}><Field label="Average heart rate"><NumInput value={cHr} onChange={setCHr} placeholder="155" /></Field></div>
           </div>
           <Field
             label="Duration"
             hint={
               cDurSec && num(cDist)
-                ? `Pace · ${paceLabel(distanceToKm(num(cDist)!, sys), cDurSec, sys)}`
+                ? `Pace ${paceLabel(distanceToKm(num(cDist)!, sys), cDurSec, sys)}`
                 : undefined
             }
           >
@@ -127,51 +149,42 @@ export function LogSheet() {
         </>
       ) : (
         <>
-          <div style={{ display: "flex", flexDirection: "column", gap: 14, marginBottom: 4 }}>
-            {entries.map((entry, ei) => {
-              const ex = EXERCISE_BY_ID[entry.exerciseId];
-              const perArm = ex ? isPerArm(ex) : false;
-              const isBw = ex?.isBodyweight ?? false;
-              return (
-                <div key={ei} style={{ background: C.inner, border: `1px solid ${C.line2}`, borderRadius: 14, padding: 13 }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-                    <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                      <span style={{ fontSize: 14, fontWeight: 700, color: C.ink }}>{ex?.name ?? entry.exerciseId}</span>
-                      {perArm && <PerArmBadge />}
-                      {isBw && <BodyweightBadge />}
-                    </span>
-                    <button onClick={() => removeEntry(ei)} style={{ background: "none", border: "none", color: C.muted, cursor: "pointer", fontSize: 18, lineHeight: 1 }} aria-label="Remove exercise">×</button>
-                  </div>
-                  {/* set header — a bodyweight lift's weight column is OPTIONAL added load. */}
-                  <div style={{ display: "flex", gap: 8, marginBottom: 6, fontSize: 9.5, color: C.muted, textTransform: "uppercase", letterSpacing: "0.5px", alignItems: "center" }}>
-                    <span style={{ width: 18 }}>#</span>
-                    <span style={{ flex: 1, display: "flex", alignItems: "center", gap: 3 }}>{isBw && <span style={{ color: C.mint }}>＋ Add</span>}<UnitToggle kind="weight" />{perArm && <span style={{ color: C.blue }}>/ arm</span>}</span>
-                    <span style={{ flex: 1 }}>reps</span>
-                    <span style={{ flex: 1 }}>rpe</span>
-                    <span style={{ width: 24 }} />
-                  </div>
-                  {entry.sets.map((st, si) => (
-                    <div key={si} style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
-                      <span style={{ width: 18, fontFamily: mono, fontSize: 12, color: C.muted }}>{si + 1}</span>
-                      <div style={{ flex: 1 }}><NumInput value={st.weight} onChange={(v) => setSetField(ei, si, "weight", v)} placeholder={isBw ? "+0" : "—"} step="0.5" /></div>
-                      <div style={{ flex: 1 }}><NumInput value={st.reps} onChange={(v) => setSetField(ei, si, "reps", v)} placeholder="0" /></div>
-                      <div style={{ flex: 1 }}><NumInput value={st.rpe} onChange={(v) => setSetField(ei, si, "rpe", v)} placeholder="–" /></div>
-                      <button onClick={() => removeSet(ei, si)} style={{ width: 24, background: "none", border: "none", color: C.muted, cursor: "pointer", fontSize: 16 }} aria-label="Remove set">−</button>
-                    </div>
-                  ))}
-                  <GhostButton onClick={() => addSet(ei)} style={{ marginTop: 4, padding: "7px 12px" }}>＋ Add set</GhostButton>
+          {entries.map((entry, ei) => {
+            const ex = EXERCISE_BY_ID[entry.exerciseId];
+            const isBw = ex?.isBodyweight ?? false;
+            const name = ex?.name ?? entry.exerciseId;
+            return (
+              <div key={ei} style={{ margin: "8px 0 24px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span style={{ fontSize: 15, fontWeight: 600, color: C.ink }}>{name}</span>
+                  {ex && isPerArm(ex) && <PerArmBadge />}
+                  <button className="pk-press" onClick={() => removeEntry(ei)} style={{ ...plainButton, marginLeft: "auto" }} aria-label={`Remove ${name}`}>×</button>
                 </div>
-              );
-            })}
-          </div>
+                {/* A bodyweight lift's weight column is optional added load. */}
+                <div style={{ ...labelStyle, ...GRID, textAlign: "center" }}>
+                  <span style={{ textAlign: "left" }}>Set</span>
+                  <span>{isBw && "+ "}<UnitToggle kind="weight" /></span>
+                  <span>Reps</span><span>RPE</span><span />
+                </div>
+                {entry.sets.map((st, si) => (
+                  <div key={si} style={{ ...GRID, minHeight: 44 }}>
+                    <span style={{ ...nums, fontSize: 13, color: C.inkDust }}>{si + 1}</span>
+                    <NumInput value={st.weight} onChange={(v) => setSetField(ei, si, "weight", v)} placeholder={isBw ? "0" : "–"} step="0.5" label={`${name}, set ${si + 1} weight`} style={cellInput} />
+                    <NumInput value={st.reps} onChange={(v) => setSetField(ei, si, "reps", v)} placeholder="0" label={`${name}, set ${si + 1} reps`} style={cellInput} />
+                    <NumInput value={st.rpe} onChange={(v) => setSetField(ei, si, "rpe", v)} placeholder="–" label={`${name}, set ${si + 1} RPE`} style={cellInput} />
+                    <button className="pk-press" onClick={() => removeSet(ei, si)} style={plainButton} aria-label={`Remove set ${si + 1}`}>−</button>
+                  </div>
+                ))}
+                <GhostButton onClick={() => addSet(ei)} style={{ marginTop: 6 }}>Add set</GhostButton>
+              </div>
+            );
+          })}
 
-          <GhostButton onClick={() => setPicking(true)} style={{ marginBottom: 14 }}>＋ Add exercise</GhostButton>
+          <GhostButton onClick={() => setPicking(true)} style={{ marginBottom: 18 }}>Add exercise</GhostButton>
         </>
       )}
 
-      <div style={{ display: "flex", gap: 10 }}>
-        <div style={{ flex: 1 }}><Field label="Duration (min)"><NumInput value={durationMin} onChange={setDurationMin} placeholder="optional" /></Field></div>
-      </div>
+      {!isCardio && <Field label="Duration (min)"><NumInput value={durationMin} onChange={setDurationMin} placeholder="Optional" /></Field>}
       <Field label="Notes">
         <textarea value={notes} placeholder="Optional" onChange={(e) => setNotes(e.target.value)} rows={2} style={{ ...inputStyle, resize: "none" }} />
       </Field>

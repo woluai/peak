@@ -143,8 +143,8 @@ export function Recovery() {
           <div style={{ display: "flex", alignItems: "center", gap: 9, justifyContent: "center", marginTop: 10, flexWrap: "wrap" }}>
             <span style={{ fontSize: 10, color: C.muted, fontFamily: mono, textTransform: "uppercase", letterSpacing: "0.6px" }}>Fresh</span>
             <div style={{ display: "flex", borderRadius: 6, overflow: "hidden" }}>
-              {["#6fb880", "#6fb880", "#de8f57", "#de8f57", "#e8594f"].map((c) => (
-                <div key={c} style={{ width: 22, height: 8, background: c }} />
+              {["#6fb880", "#6fb880", "#de8f57", "#de8f57", "#e8594f"].map((c, i) => (
+                <div key={i} style={{ width: 22, height: 8, background: c }} />
               ))}
             </div>
             <span style={{ fontSize: 10, color: C.muted, fontFamily: mono, textTransform: "uppercase", letterSpacing: "0.6px" }}>Fatigued</span>

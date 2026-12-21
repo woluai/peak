@@ -1,13 +1,15 @@
-// Peak — the "This week" group on Today: week strip, Mon–Sun agenda, status row
-// and consistency line. Planned is a ghost outline behind chalk actuals. With no
-// plan it is one quiet sentence; nothing is pre-filled or faked.
+// Peak — the "This week" group on Today: three totals, seven day columns and the
+// training status row. Planned is a ghost outline, done is chalk. With no plan
+// and nothing logged it is one quiet sentence; nothing is pre-filled or faked.
 
-import { usePeak } from "../store";
 import { C } from "../theme";
-import { GhostButton, Row, Section, StatusRow, labelStyle, nums, proseStyle } from "./ui";
+import { Section, StatusRow, proseStyle } from "./ui";
+import { DayColumns, Stats } from "./feed/visuals";
+import { figKm, figMin } from "./feed/format";
+import { weekTotals, mondayKey } from "../engine/feed";
 import { ROUTINE_BY_ID } from "../data/routines";
-import type { WeekDayStatus, WeekStatus } from "../engine/weeklyPlan";
-import type { RoutineDef, WeeklyPlanItem } from "../types";
+import type { WeekStatus } from "../engine/weeklyPlan";
+import type { RoutineDef, Session, UnitSystem, WeeklyPlanItem } from "../types";
 
 /** A plan item's live display: routine names and exercise counts stay fresh;
  *  renamed or deleted routines fall back to the stored title. */
@@ -22,108 +24,48 @@ export function resolvePlanItem(item: WeeklyPlanItem, routines: RoutineDef[]): {
   return { title: item.title, detail: item.detail };
 }
 
-export function WeeklyAgenda({ week }: { week: WeekStatus }) {
-  const s = usePeak();
-  const { consistency, routines } = s.data;
+export function ThisWeek({ week, sessions, sys }: { week: WeekStatus; sessions: Session[]; sys: UnitSystem }) {
+  const totals = weekTotals(sessions, mondayKey(week.days[0].dateKey));
+  const range = week.weekRangeLabel;
 
-  if (!week.hasPlan) {
+  if (!week.hasPlan && totals.sessions === 0) {
     return (
-      <Section name="This week">
-        <p style={{ ...proseStyle, marginTop: 0 }}>Your week shows up here once it has a plan.</p>
+      <Section name="This week" aside={range} top={32}>
+        <p style={{ ...proseStyle, marginTop: 0 }}>Nothing logged this week yet.</p>
       </Section>
     );
   }
 
   const missed = week.days.filter((d) => d.kind === "missed").length;
-  const aside = week.onPlanRate != null
-    ? `${Math.round(week.onPlanRate * 100)}% on plan`
-    : `${week.doneCount} of ${week.planCount} done`;
-
   return (
-    <Section name="This week" aside={aside}>
-      <WeekStrip days={week.days} />
-
-      <div style={{ marginTop: 20 }}>
-        {week.days.map((d) => {
-          // Only past/today planned days can be ticked by hand, never a future day.
-          const clickable = !d.isRest && !d.loggedSession && (d.isPast || d.isToday);
-          return (
-            <Row key={d.dateKey} current={d.isToday} onClick={clickable ? () => s.toggleDayDone(d.dateKey) : undefined}>
-              <span style={{ ...nums, width: 48, flexShrink: 0, color: d.isToday ? C.ink : C.inkWorn, fontWeight: d.isToday ? 600 : 400 }}>
-                {d.dayShort} {d.dateLabel.split(" ")[1]}
-              </span>
-              <div style={{ flex: 1, minWidth: 0, padding: "6px 0" }}>
-                {d.isRest ? (
-                  <span style={{ color: C.inkWorn }}>Rest</span>
-                ) : (
-                  d.items.map((it) => {
-                    const r = resolvePlanItem(it, routines);
-                    return (
-                      <div key={it.id} style={{ fontWeight: d.isToday ? 600 : 400 }}>
-                        {r.title}
-                        {r.detail && <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 400, color: C.inkWorn }}>{r.detail}</span>}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-              {clickable ? (
-                // No onClick of its own: the click bubbles to the Row, which toggles once.
-                <button
-                  className="pk-press"
-                  aria-label={`${d.dayShort} done`}
-                  aria-pressed={d.done}
-                  style={{ width: 24, height: 24, padding: 0, flexShrink: 0, borderRadius: 4, border: `1.5px solid ${d.done ? "transparent" : C.ghost}`, background: "transparent", color: C.ink, fontSize: 14, cursor: "pointer" }}
-                >
-                  {d.done ? "✓" : ""}
-                </button>
-              ) : (
-                d.done && <span aria-label="done" style={{ width: 24, flexShrink: 0, textAlign: "center", fontSize: 14 }}>✓</span>
-              )}
-            </Row>
-          );
-        })}
-      </div>
-
-      <div style={{ marginTop: 12 }}>
-        <StatusRow
-          label="Training"
-          value={`${week.doneCount} of ${week.planCount} days`}
-          tone={missed ? C.caution : C.positive}
-          word={missed ? `${missed} missed` : week.doneCount === week.planCount ? "done" : "on track"}
+    <Section name="This week" aside={range} top={32}>
+      <Stats
+        items={[
+          { label: "Sessions", value: week.planCount ? `${week.doneCount} of ${week.planCount}` : String(totals.sessions) },
+          { label: "Time", ...figMin(totals.minutes) },
+          ...(totals.km > 0 ? [{ label: "Distance", ...figKm(totals.km, sys) }] : []),
+        ]}
+      />
+      <div style={{ marginTop: 4 }}>
+        <DayColumns
+          days={week.days.map((d, i) => ({
+            letter: d.dayLetter,
+            isToday: d.isToday,
+            minutes: totals.dayMinutes[i],
+            state: totals.dayActive[i] || d.done ? "done" : d.isRest ? "rest" : d.isToday ? "today" : "planned",
+          }))}
         />
       </div>
-
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 4 }}>
-        <span style={{ ...nums, ...labelStyle }}>
-          Momentum {Math.round(consistency.momentum * 100)} · longest streak {consistency.longestStreakDays} · active {consistency.activeDaysTrailing28} of 28 days
-        </span>
-        <GhostButton onClick={() => s.openPlanEditor()}>Edit plan</GhostButton>
-      </div>
-    </Section>
-  );
-}
-
-/** Seven columns: ghost outline planned, chalk fill done, cobalt outline today, dash rest. */
-function WeekStrip({ days }: { days: WeekDayStatus[] }) {
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)" }}>
-      {days.map((d) => (
-        <div key={d.dateKey} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
-          <div style={{ height: 40, display: "flex", alignItems: "flex-end" }}>
-            {d.isRest ? (
-              <div style={{ width: 12, height: 2, borderRadius: 1, background: C.ghost }} />
-            ) : (
-              <div style={{
-                width: 20, height: d.items.length > 1 ? 40 : 28, borderRadius: 3, boxSizing: "border-box",
-                background: d.done ? C.ink : "transparent",
-                border: d.done ? "none" : `1.5px solid ${d.isToday ? C.accent : C.ghost}`,
-              }} />
-            )}
-          </div>
-          <span style={{ ...labelStyle, fontWeight: d.isToday ? 600 : 400, color: d.isToday ? C.ink : C.inkWorn }}>{d.dayLetter}</span>
+      {week.hasPlan && (
+        <div style={{ marginTop: 12 }}>
+          <StatusRow
+            label="Training"
+            value={`${week.doneCount} of ${week.planCount} planned days`}
+            tone={missed ? C.caution : C.positive}
+            word={missed ? `${missed} missed` : week.doneCount === week.planCount ? "done" : "on track"}
+          />
         </div>
-      ))}
-    </div>
+      )}
+    </Section>
   );
 }

@@ -3,15 +3,18 @@
 // exercise swaps, and a minimize-to-bar so the session keeps running in the
 // background. "Finish" commits the completed sets as a real Session via the store.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { usePeak, type LiveExercise, type LiveSet } from "../store";
-import { C, mono, radius } from "../theme";
-import { inputStyle, cellInput, UnitToggle, StatTile, ExerciseHeader } from "./ui";
+import { C, radius } from "../theme";
+import { inputStyle, cellInput, UnitToggle, PerArmBadge, GhostButton, PrimaryButton, labelStyle, nums, heroNum, proseStyle } from "./ui";
+import { Check, objectiveText } from "./game";
+import { findRoutine, objectivesFor, isMet } from "../engine/game";
+import { est1RM } from "../engine/math";
 import { ExercisePickerModal } from "./ExercisePickerModal";
 import { EXERCISE_BY_ID } from "../data/exercises";
 import { categoryOf, isPerArm, perArmFactor, bodyweightLoadFactor } from "../data/exerciseCatalog";
 import { fmtClock, kgToDisplay, weightToKg, weightUnit } from "../units";
-import type { Session, UnitSystem } from "../types";
+import type { Objective, Session, UnitSystem } from "../types";
 import { Z_INDEX, TIMINGS } from "../constants/ui";
 import { buildPlateauCoachSuggestion, buildFeedbackCoachSuggestion, suggestionPlaceholders, adjustToDraftStrings, type CoachSuggestion } from "../engine/progressionHint";
 
@@ -33,13 +36,16 @@ const numOf = (s: string): number => {
   return Number.isFinite(n) ? n : 0;
 };
 const repsValidOf = (st: LiveSet): boolean => Math.floor(numOf(st.reps)) > 0;
+// Ticking a set logs the numbers the row is showing, so blank cells take their grey hint. Typing 0 still means "no weight".
+const withHints = (st: LiveSet, hint: { w: string; reps: string }): LiveSet => {
+  const w = numOf(hint.w), reps = Math.floor(numOf(hint.reps));
+  return { ...st, weight: st.weight === "" && w > 0 ? String(w) : st.weight, reps: st.reps === "" && reps > 0 ? String(reps) : st.reps };
+};
 const clampRestSec = (sec: number): number => Number.isFinite(sec) ? Math.max(15, Math.min(600, Math.round(sec))) : TIMINGS.restDefaultSec;
-const fmtRestLabel = (sec: number): string => {
-  const s = clampRestSec(sec);
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return r === 0 ? `${m}m` : `${m}:${String(r).padStart(2, "0")}`;
+// A draft set in canonical units: kg is null when the cell is blank or zero.
+const logged = (st: LiveSet, sys: UnitSystem) => {
+  const w = numOf(st.weight);
+  return { weightKg: w > 0 ? weightToKg(w, sys) : null, reps: Math.floor(numOf(st.reps)) };
 };
 
 // Per-exercise "last time" from session history (newest-first), for ghost hints.
@@ -104,6 +110,8 @@ export function ActiveSession() {
   const [saveOpen, setSaveOpen] = useState(false);
   const [routineName, setRoutineName] = useState("");
   const [savedFlash, setSavedFlash] = useState<string | null>(null);
+  const [scrolled, setScrolled] = useState(false);
+  const [lastLogged, setLastLogged] = useState<string | null>(null); // drives the rest bar's "Next"
 
   // This component stays mounted across sessions — wipe transient UI whenever the
   // session identity changes so nothing (stale menu, save dialog) bleeds over.
@@ -111,7 +119,17 @@ export function ActiveSession() {
   useEffect(() => {
     setPicker(null); setMenuOpen(false); setConfirmDiscard(false);
     setSaveOpen(false); setRoutineName(""); setSavedFlash(null);
+    setScrolled(false); setLastLogged(null);
   }, [startedAt]);
+
+  // The scroll container remounts at the top after a minimize.
+  useEffect(() => { if (!s.activeOpen) setScrolled(false); }, [s.activeOpen]);
+
+  const routineId = a?.routineId;
+  const objectives = useMemo(() => {
+    const routine = findRoutine(routineId, s.data.routines);
+    return routine ? objectivesFor(routine, s.data.sessions, sys) : [];
+  }, [startedAt, routineId, s.data.routines, s.data.sessions, sys]);
 
   // Rest timer lives on the persisted draft, so it survives minimize and is tied
   // to the session. Buzz once + auto-dismiss a few seconds after it completes.
@@ -161,7 +179,10 @@ export function ActiveSession() {
     if (!st.done && !repsValidOf(st)) return;   // can't complete an empty set
     const becomingDone = !st.done;
     s.toggleLiveSetDone(liEx.id, st.id);
-    if (becomingDone) s.setRest(Date.now() + clampRestSec(liEx.restSec ?? TIMINGS.restDefaultSec) * 1000);
+    if (becomingDone) {
+      setLastLogged(liEx.id);
+      s.setRest(Date.now() + clampRestSec(liEx.restSec ?? TIMINGS.restDefaultSec) * 1000);
+    }
   };
 
   const flashThenClear = (msg: string) => {
@@ -201,146 +222,146 @@ export function ActiveSession() {
 
   const existingIds = a.exercises.map((e) => e.exerciseId);
 
+  const metList = objectives.map((o) =>
+    isMet(o, a.exercises.filter((ex) => ex.exerciseId === o.exerciseId)
+      .flatMap((ex) => ex.sets.filter((st) => st.done).map((st) => logged(st, sys)))
+      .map((x) => ({ kg: x.weightKg, reps: x.reps }))),
+  );
+  const metCount = metList.filter(Boolean).length;
+
+  // "Next": the first open set from the exercise just logged, wrapping round.
+  const from = Math.max(0, a.exercises.findIndex((ex) => ex.id === lastLogged));
+  const nextEx = [...a.exercises.slice(from), ...a.exercises.slice(0, from)].find((ex) => ex.sets.some((st) => !st.done));
+  const nextLabel = nextEx
+    ? `${EXERCISE_BY_ID[nextEx.exerciseId]?.name ?? nextEx.exerciseId}, set\u00a0${nextEx.sets.findIndex((st) => !st.done) + 1}`
+    : "All sets done";
+
+  const finish = (
+    <PrimaryButton onClick={() => s.finishSession()} disabled={!canFinish}>
+      {canFinish ? "Finish workout" : "Complete a set to finish"}
+    </PrimaryButton>
+  );
+
   return (
-    <div style={{ position: "absolute", inset: 0, zIndex: Z_INDEX.activeSession, background: C.screen, display: "flex", flexDirection: "column", animation: "sheetUp .28s cubic-bezier(.2,.8,.2,1)" }}>
-      {/* ── Header: minimize · title · menu, then the live stat strip ── */}
-      <div style={{ flexShrink: 0, padding: "calc(env(safe-area-inset-top) + 12px) 16px 12px", borderBottom: `1px solid ${C.line2}`, background: C.screen, position: "relative" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <button onClick={() => s.set({ activeOpen: false })} aria-label="Minimize"
-            style={{ background: C.inner, border: `1px solid ${C.line2}`, borderRadius: 10, color: C.ink2, cursor: "pointer", width: 34, height: 34, fontSize: 18, lineHeight: 1, flexShrink: 0 }}>⌄</button>
-          <input
-            value={a.title}
-            onChange={(e) => s.setActiveTitle(e.target.value)}
-            placeholder="Workout"
-            aria-label="Workout title"
-            style={{ flex: 1, minWidth: 0, background: "transparent", border: "none", outline: "none", color: C.ink, fontSize: 19, fontWeight: 700, letterSpacing: "-0.4px", padding: "4px 2px" }}
-          />
-          <button onClick={() => { setMenuOpen((v) => !v); setConfirmDiscard(false); }} aria-label="Workout menu"
-            style={{ background: C.inner, border: `1px solid ${C.line2}`, borderRadius: 10, color: C.ink2, cursor: "pointer", width: 34, height: 34, fontSize: 18, lineHeight: 1, flexShrink: 0 }}>⋯</button>
+    <div style={{ position: "absolute", inset: 0, zIndex: Z_INDEX.activeSession, background: C.ground, color: C.ink, display: "flex", flexDirection: "column", animation: "sheetUp .28s cubic-bezier(.2,.8,.2,1)" }}>
+      <style>{CELL_CSS}</style>
+
+      {/* ── Pinned header: minimize · menu, sets · clock ── */}
+      <div style={{ flexShrink: 0, position: "relative", zIndex: 1, padding: "max(54px, calc(env(safe-area-inset-top) + 8px)) 24px 8px", boxShadow: scrolled ? `0 1px 0 ${C.hair}` : "none" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <button type="button" className="pk-press" onClick={() => s.set({ activeOpen: false })} aria-label="Minimize" style={{ ...iconBtn, background: C.fill }}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden><path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
+          <div style={{ position: "relative" }}>
+            <button type="button" className="pk-press" onClick={() => { setMenuOpen((v) => !v); setConfirmDiscard(false); }} aria-label="Workout menu" aria-expanded={menuOpen} style={iconBtn}>⋯</button>
+            {menuOpen && (
+              <Popover onClose={() => setMenuOpen(false)}>
+                {sourceRoutine && (
+                  <MenuItem label={`Update "${sourceRoutine.name}"`} disabled={a.exercises.length === 0} onClick={doUpdateRoutine} />
+                )}
+                <MenuItem label={sourceRoutine ? "Save as new routine" : "Save as routine"} disabled={a.exercises.length === 0} onClick={() => { setRoutineName(a.title); setSaveOpen(true); setMenuOpen(false); }} />
+                {confirmDiscard ? (
+                  <MenuItem label="Tap again to discard" danger onClick={() => { setMenuOpen(false); s.discardSession(); }} />
+                ) : (
+                  <MenuItem label="Discard workout" danger onClick={() => setConfirmDiscard(true)} />
+                )}
+              </Popover>
+            )}
+          </div>
         </div>
 
-        {/* stat strip */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
-          <StatTile variant="compact" value={fmtClock(elapsed)} label="Elapsed" color={C.accent} wide />
-          <StatTile variant="compact" value={`${Math.round(stats.volume).toLocaleString()}`} label={`Volume · ${weightUnit(sys)}`} />
-          <StatTile variant="compact" value={`${stats.done}/${stats.total}`} label="Sets done" />
+        <div style={{ ...nums, display: "flex", justifyContent: "space-between", gap: 12, marginTop: 12, fontSize: 13, color: C.inkDust }}>
+          <span>
+            {stats.total > 0 && `${stats.done} of ${stats.total} sets`}
+            {stats.volume > 0 && ` · ${Math.round(stats.volume).toLocaleString()} ${weightUnit(sys)}`}
+          </span>
+          <span aria-label="Elapsed time">{fmtClock(elapsed)}</span>
         </div>
+        {savedFlash && <div role="status" style={{ ...proseStyle, color: C.ink, marginTop: 6 }}>{savedFlash}</div>}
+      </div>
 
-        {/* overflow menu */}
-        {menuOpen && (
+      {/* ── Body: title, objective bar, then plain exercise blocks ── */}
+      <div data-scroll onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)} style={{ flex: 1, overflowY: "auto", overflowX: "hidden", padding: "0 24px 32px" }}>
+        <input
+          value={a.title}
+          onChange={(e) => s.setActiveTitle(e.target.value)}
+          placeholder="Workout"
+          aria-label="Workout title"
+          style={{ width: "100%", background: "transparent", border: "none", outline: "none", color: C.ink, fontSize: 28, lineHeight: "34px", fontWeight: 650, letterSpacing: "-0.01em", padding: 0 }}
+        />
+        {objectives.length > 0 && (
           <>
-            <div onClick={() => setMenuOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 1 }} />
-            <div style={{ position: "absolute", right: 16, top: "calc(env(safe-area-inset-top) + 52px)", zIndex: 2, background: C.card, border: `1px solid ${C.line}`, borderRadius: 14, padding: 6, minWidth: 190, boxShadow: "0 16px 40px -12px rgba(0,0,0,0.7)" }}>
-              {sourceRoutine && (
-                <MenuItem label={`Update "${sourceRoutine.name}"`} disabled={a.exercises.length === 0} onClick={doUpdateRoutine} />
-              )}
-              <MenuItem label={sourceRoutine ? "Save as new routine" : "Save as routine"} disabled={a.exercises.length === 0} onClick={() => { setRoutineName(a.title); setSaveOpen(true); setMenuOpen(false); }} />
-              {confirmDiscard ? (
-                <MenuItem label="Tap again to discard" danger onClick={() => { setMenuOpen(false); s.discardSession(); }} />
-              ) : (
-                <MenuItem label="Discard workout" danger onClick={() => setConfirmDiscard(true)} />
-              )}
+            <div style={{ display: "flex", gap: 6, marginTop: 12 }}>
+              {objectives.map((o, i) => <div key={o.exerciseId} style={{ flex: 1, height: 4, borderRadius: 2, background: metList[i] ? C.ink : "rgba(238,235,229,0.12)" }} />)}
             </div>
+            <div style={{ ...labelStyle, ...nums, marginTop: 8 }}>{metCount} of {objectives.length} objective{objectives.length === 1 ? "" : "s"} met</div>
           </>
         )}
+
+        {a.exercises.length === 0 && <p style={{ ...proseStyle, margin: "20px 0 0" }}>Add your first exercise to start tracking sets.</p>}
+
+        {a.exercises.map((ex, i) => {
+          const oi = a.exercises.findIndex((x) => x.exerciseId === ex.exerciseId) === i
+            ? objectives.findIndex((o) => o.exerciseId === ex.exerciseId)
+            : -1;
+          return (
+            <ExerciseBlock
+              key={ex.id}
+              liEx={ex}
+              first={i === 0}
+              objective={objectives[oi]}
+              met={!!metList[oi]}
+              sys={sys}
+              sessions={s.data.sessions}
+              bodyweightKg={bwKg}
+              existingExerciseIds={existingIds}
+              onSwap={() => setPicker({ mode: "swap", liExId: ex.id, exerciseId: ex.exerciseId })}
+              onRemove={() => s.removeLiveExercise(ex.id)}
+              onAddSet={() => s.addLiveSet(ex.id)}
+              onRemoveSet={(setId) => s.removeLiveSet(ex.id, setId)}
+              onSetField={(setId, field, v) => s.setLiveSetField(ex.id, setId, field, v)}
+              onRest={(sec) => s.setLiveExerciseRest(ex.id, sec)}
+              onToggleDone={(st) => onToggleDone(ex, st)}
+            />
+          );
+        })}
+
+        <GhostButton onClick={() => setPicker({ mode: "add" })} style={{ marginTop: a.exercises.length ? 32 : 16 }}>Add exercise</GhostButton>
+
+        {/* while resting the pinned bar is the rest bar, so Finish sits here */}
+        {restEndsAt != null && <div style={{ marginTop: 32 }}>{finish}</div>}
       </div>
 
-      {/* ── Body: exercise cards ── */}
-      <div style={{ flex: 1, overflowY: "auto", padding: "14px 14px 20px" }}>
-        {savedFlash && (
-          <div style={{ marginBottom: 12, padding: "10px 14px", borderRadius: radius.lg, background: `${C.mint}1a`, border: `1px solid ${C.mint}44`, color: C.mint, fontSize: 12.5, fontWeight: 600, textAlign: "center" }}>
-            {savedFlash}
+      {/* ── Pinned bar: rest timer while resting, else Finish ── */}
+      {restEndsAt != null ? (
+        <div style={{ flexShrink: 0, background: C.raised, boxShadow: "0 -1px 0 rgba(238,235,229,0.06), 0 -12px 28px rgb(0 0 0 / .32)", padding: "14px 24px max(30px, env(safe-area-inset-bottom))", display: "flex", alignItems: "center", gap: 16 }}>
+          <div style={{ minWidth: 62 }}>
+            <div style={labelStyle}>{restOver ? "Rest over" : "Rest"}</div>
+            <div style={{ ...heroNum(36), marginTop: 4 }}>{fmtClock(restRemaining)}</div>
           </div>
-        )}
-
-        {a.exercises.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "60px 24px", color: C.sub }}>
-            <div style={{ fontSize: 15, fontWeight: 700, color: C.ink, marginBottom: 6 }}>Empty workout</div>
-            <div style={{ fontSize: 13, lineHeight: 1.55, marginBottom: 18 }}>Add your first exercise to start tracking sets, volume and time.</div>
-            <button onClick={() => setPicker({ mode: "add" })}
-              style={{ fontSize: 14, fontWeight: 700, padding: "11px 20px", borderRadius: radius.lg, border: "none", cursor: "pointer", background: C.accent, color: "#110f0d" }}>
-              ＋ Add exercise
-            </button>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={labelStyle}>Next</div>
+            <div style={{ fontSize: 13, lineHeight: "18px", marginTop: 4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{nextLabel}</div>
           </div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {a.exercises.map((ex) => (
-              <ExerciseCard
-                key={ex.id}
-                liEx={ex}
-                sys={sys}
-                sessions={s.data.sessions}
-                bodyweightKg={bwKg}
-                existingExerciseIds={existingIds}
-                onSwap={() => setPicker({ mode: "swap", liExId: ex.id, exerciseId: ex.exerciseId })}
-                onRemove={() => s.removeLiveExercise(ex.id)}
-                onAddSet={() => s.addLiveSet(ex.id)}
-                onRemoveSet={(setId) => s.removeLiveSet(ex.id, setId)}
-                onSetField={(setId, field, v) => s.setLiveSetField(ex.id, setId, field, v)}
-                onRest={(sec) => s.setLiveExerciseRest(ex.id, sec)}
-                onToggleDone={(st) => onToggleDone(ex, st)}
-              />
-            ))}
-            <button onClick={() => setPicker({ mode: "add" })}
-              style={{ fontSize: 14, fontWeight: 700, padding: "13px", borderRadius: 14, cursor: "pointer", border: `1px dashed ${C.line2}`, background: "transparent", color: C.accent }}>
-              ＋ Add exercise
-            </button>
+          <div style={{ display: "flex", gap: 8 }}>
+            <GhostButton onClick={() => s.setRest((restOver ? Date.now() : restEndsAt) + 30000)}>+30 s</GhostButton>
+            <GhostButton onClick={() => s.setRest(null)}>{restOver ? "Dismiss" : "Skip"}</GhostButton>
           </div>
-        )}
-      </div>
-
-      {/* ── Rest timer (floats above the finish bar; stays for a completion cue) ── */}
-      {restEndsAt != null && (
-        restOver ? (
-          <div style={{ flexShrink: 0, margin: "0 14px 8px", display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 14, background: `${C.accent}1a`, border: `1px solid ${C.accent}55` }}>
-            <span style={{ fontSize: 10.5, color: C.accent, textTransform: "uppercase", letterSpacing: "0.7px", fontWeight: 700 }}>Rest over</span>
-            <span style={{ fontFamily: mono, fontSize: 20, fontWeight: 700, color: C.ink }}>0:00</span>
-            <span style={{ fontSize: 11.5, color: C.sub }}>— next set</span>
-            <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
-              <RestBtn label="+30" onClick={() => s.setRest(Date.now() + 30000)} />
-              <RestBtn label="Dismiss" onClick={() => s.setRest(null)} fill={C.accent} />
-            </div>
-          </div>
-        ) : (
-          <div style={{ flexShrink: 0, margin: "0 14px 8px", display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 14, background: `${C.blue}1a`, border: `1px solid ${C.blue}44` }}>
-            <span style={{ fontSize: 10.5, color: C.blue, textTransform: "uppercase", letterSpacing: "0.7px", fontWeight: 700 }}>Rest</span>
-            <span style={{ fontFamily: mono, fontSize: 20, fontWeight: 700, color: C.ink }}>{fmtClock(restRemaining)}</span>
-            <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
-              <RestBtn label="−15" onClick={() => s.setRest(Math.max(Date.now(), restEndsAt - 15000))} />
-              <RestBtn label="+15" onClick={() => s.setRest(restEndsAt + 15000)} />
-              <RestBtn label="Skip" onClick={() => s.setRest(null)} fill={C.blue} />
-            </div>
-          </div>
-        )
+        </div>
+      ) : (
+        <div style={{ flexShrink: 0, padding: "12px 24px max(30px, env(safe-area-inset-bottom))" }}>{finish}</div>
       )}
-
-      {/* ── Finish bar ── */}
-      <div style={{ flexShrink: 0, padding: "10px 16px max(16px, env(safe-area-inset-bottom))", borderTop: `1px solid ${C.line2}`, background: C.screen }}>
-        <button
-          onClick={() => s.finishSession()}
-          disabled={!canFinish}
-          style={{
-            width: "100%", fontSize: 15.5, fontWeight: 700, padding: 15, borderRadius: 15, border: "none",
-            cursor: canFinish ? "pointer" : "default",
-            background: canFinish ? C.accent : C.lockCard,
-            color: canFinish ? "#110f0d" : C.muted,
-            transition: "background .15s",
-          }}
-        >
-          {canFinish ? "Finish workout" : "Complete a set to finish"}
-        </button>
-      </div>
 
       {/* ── Save-as-routine modal ── */}
       {saveOpen && (
         <div onClick={() => setSaveOpen(false)} style={{ position: "absolute", inset: 0, zIndex: Z_INDEX.modal, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, animation: "fadeIn .2s ease" }}>
-          <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 320, background: C.card, border: `1px solid ${C.line}`, borderRadius: radius.xxl, padding: 20 }}>
-            <div style={{ fontSize: 17, fontWeight: 700, color: C.ink, marginBottom: 6 }}>Save as routine</div>
-            <div style={{ fontSize: 12, color: C.muted, marginBottom: 14, lineHeight: 1.45 }}>Reuse this exercise lineup as a template next time.</div>
-            <input autoFocus value={routineName} placeholder="Routine name" onChange={(e) => setRoutineName(e.target.value)} style={{ ...inputStyle, marginBottom: 14 }} />
-            <div style={{ display: "flex", gap: 10 }}>
-              <button onClick={() => setSaveOpen(false)} style={{ flex: 1, fontSize: 14, fontWeight: 700, padding: 12, borderRadius: radius.lg, border: `1px solid ${C.line2}`, background: "transparent", color: C.sub, cursor: "pointer" }}>Cancel</button>
-              <button onClick={doSaveRoutine} style={{ flex: 1, fontSize: 14, fontWeight: 700, padding: 12, borderRadius: radius.lg, border: "none", background: C.accent, color: "#110f0d", cursor: "pointer" }}>Save</button>
+          <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 320, background: C.raised, borderRadius: radius.xxl, padding: 20 }}>
+            <div style={{ fontSize: 15, fontWeight: 600 }}>Save as routine</div>
+            <p style={{ ...proseStyle, margin: "4px 0 14px" }}>Reuse this exercise lineup as a template next time.</p>
+            <input autoFocus value={routineName} placeholder="Routine name" aria-label="Routine name" onChange={(e) => setRoutineName(e.target.value)} style={{ ...inputStyle, marginBottom: 14 }} />
+            <div style={{ display: "flex", gap: 8 }}>
+              <GhostButton onClick={() => setSaveOpen(false)} style={{ flex: 1, height: 40 }}>Cancel</GhostButton>
+              <PrimaryButton inline onClick={doSaveRoutine} style={{ flex: 1 }}>Save</PrimaryButton>
             </div>
           </div>
         </div>
@@ -361,35 +382,44 @@ export function ActiveSession() {
 }
 
 // ── Sub-components ──────────────────────────────────────────────────────────────
-function MenuItem({ label, onClick, danger, disabled }: { label: string; onClick: () => void; danger?: boolean; disabled?: boolean }) {
+// Set · Previous · kg · Reps · RPE · ✓ (fits the 342px between the side paddings).
+const grid: CSSProperties = { display: "grid", gridTemplateColumns: "24px 1fr 56px 52px 48px 32px", alignItems: "center" };
+const CELL_W = { weight: 48, reps: 44, rpe: 40 } as const;
+const FIELD_LABEL = { weight: "Weight", reps: "Reps", rpe: "RPE" } as const;
+// Focus and placeholder colours can't be set inline.
+const CELL_CSS = `.pk-cell:focus{border-color:${C.accent}!important}.pk-cell::placeholder{color:${C.inkWorn}}.pk-cell[data-state=done]::placeholder{color:${C.inkDust}}`;
+const iconBtn: CSSProperties = { width: 32, height: 32, padding: 0, border: "none", borderRadius: radius.md, background: "none", color: C.inkDust, fontSize: 18, lineHeight: 1, cursor: "default", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 };
+const menuRow: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, width: "100%", minHeight: 40, padding: "0 12px", border: "none", borderRadius: radius.md, background: "none", fontSize: 13, textAlign: "left", cursor: "default" };
+
+/** Floating menu under (or, near the bottom, over) its ⋯ button; any outside tap closes it. */
+function Popover({ onClose, up, children }: { onClose: () => void; up?: boolean; children: ReactNode }) {
   return (
-    <button
-      onClick={disabled ? undefined : onClick}
-      disabled={disabled}
-      style={{
-        display: "block", width: "100%", textAlign: "left", padding: "10px 12px", borderRadius: 9, border: "none",
-        background: "transparent", cursor: disabled ? "default" : "pointer", fontSize: 13.5, fontWeight: 600,
-        color: disabled ? C.muted2 : danger ? C.red : C.ink2,
-      }}
-    >
-      {label}
+    <>
+      <button type="button" className="pk-press" tabIndex={-1} aria-label="Close menu" onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 1, border: "none", background: "transparent", cursor: "default" }} />
+      <div style={{ position: "absolute", right: 0, ...(up ? { bottom: 36 } : { top: 36 }), zIndex: 2, width: 248, padding: 6, background: C.overlay, borderRadius: radius.lg, boxShadow: "0 1px 2px rgb(0 0 0 / .24), 0 8px 24px rgb(0 0 0 / .32)" }}>
+        {children}
+      </div>
+    </>
+  );
+}
+
+function MenuItem({ label, onClick, danger, disabled, checked }: { label: string; onClick: () => void; danger?: boolean; disabled?: boolean; checked?: boolean }) {
+  return (
+    <button type="button" className="pk-press" onClick={onClick} disabled={disabled} aria-pressed={checked}
+      style={{ ...menuRow, color: disabled ? C.inkWorn : danger ? C.error : C.ink }}>
+      <span>{label}</span>
+      {checked && <span aria-hidden>✓</span>}
     </button>
   );
 }
 
-function RestBtn({ label, onClick, fill }: { label: string; onClick: () => void; fill?: string }) {
-  return (
-    <button onClick={onClick}
-      style={{ fontSize: 12, fontFamily: mono, fontWeight: 700, padding: "5px 10px", borderRadius: 9, cursor: "pointer", border: `1px solid ${fill ?? C.line2}`, background: fill ?? C.inner, color: fill ? "#110f0d" : C.sub }}>
-      {label}
-    </button>
-  );
-}
-
-function ExerciseCard({
-  liEx, sys, sessions, bodyweightKg, existingExerciseIds, onSwap, onRemove, onAddSet, onRemoveSet, onSetField, onRest, onToggleDone,
+function ExerciseBlock({
+  liEx, first, objective, met, sys, sessions, bodyweightKg, existingExerciseIds, onSwap, onRemove, onAddSet, onRemoveSet, onSetField, onRest, onToggleDone,
 }: {
   liEx: LiveExercise;
+  first: boolean;
+  objective?: Objective;
+  met: boolean;
   sys: UnitSystem;
   sessions: Session[];
   bodyweightKg: number | null;
@@ -402,6 +432,7 @@ function ExerciseCard({
   onRest: (restSec: number) => void;
   onToggleDone: (st: LiveSet) => void;
 }) {
+  const [menu, setMenu] = useState<"down" | "up" | null>(null);
   const peak = usePeak();
   const [feedback, setFeedback] = useState<"too_easy" | "too_hard" | null>(null);
   const [dismissedPlateau, setDismissedPlateau] = useState(false);
@@ -411,25 +442,10 @@ function ExerciseCard({
   const referenceSets = useMemo(() => {
     const done = liEx.sets.filter((st) => st.done && repsValidOf(st));
     const pool = done.length > 0 ? done : liEx.sets.filter((st) => !st.done && (repsValidOf(st) || numOf(st.weight) > 0));
-    return pool.map((st) => {
-      const w = parseFloat(st.weight);
-      return {
-        weightKg: Number.isFinite(w) && w > 0 ? weightToKg(w, sys) : null,
-        reps: Math.floor(numOf(st.reps)),
-      };
-    });
+    return pool.map((st) => logged(st, sys));
   }, [liEx.sets, sys]);
   const doneSetsForPlateau = useMemo(
-    () =>
-      liEx.sets
-        .filter((st) => st.done && repsValidOf(st))
-        .map((st) => {
-          const w = parseFloat(st.weight);
-          return {
-            weightKg: Number.isFinite(w) && w > 0 ? weightToKg(w, sys) : null,
-            reps: Math.floor(numOf(st.reps)),
-          };
-        }),
+    () => liEx.sets.filter((st) => st.done && repsValidOf(st)).map((st) => logged(st, sys)),
     [liEx.sets, sys],
   );
   const plateauCoach = useMemo(
@@ -493,8 +509,10 @@ function ExerciseCard({
   const wUnit = weightUnit(sys);
   const isBw = ex?.isBodyweight ?? false;
   const perArm = ex ? isPerArm(ex) : false;
+  const name = ex?.name ?? liEx.exerciseId;
   const restSec = clampRestSec(liEx.restSec ?? TIMINGS.restDefaultSec);
   const firstOpenIdx = liEx.sets.findIndex((st) => !st.done);
+  const lastOpen = [...liEx.sets].reverse().find((st) => !st.done);
 
   // For a bodyweight lift the weight cell is OPTIONAL added load (a belt/vest); a prior
   // "weight" is that added load, shown with a leading "+". Otherwise it's the lifted load.
@@ -502,7 +520,7 @@ function ExerciseCard({
     ? prev.sets
         .map((p) =>
           p.wKg != null && p.wKg > 0
-            ? `${isBw ? "+" : ""}${kgToDisplay(p.wKg, sys, 0)}×${p.reps}`
+            ? `${isBw ? "+" : ""}${kgToDisplay(p.wKg, sys, 1)}×${p.reps}`
             : `${p.reps}`,
         )
         .join(", ")
@@ -512,6 +530,36 @@ function ExerciseCard({
     : ex
       ? (isBw ? "Bodyweight" : categoryOf(ex))
       : "";
+
+  const previousAt = (idx: number): string => {
+    const p = prev?.sets[idx];
+    if (!p) return "–";
+    const w = p.wKg != null && p.wKg > 0 ? kgToDisplay(p.wKg, sys, 1) : null;
+    if (isBw) return `BW${w != null ? `+${w}` : ""} × ${p.reps}`;
+    return w != null ? `${w} × ${p.reps}` : `${p.reps} reps`;
+  };
+
+  // Records: a loaded set must beat the best estimated 1RM, an unloaded one the most reps.
+  // No history of that kind, no star.
+  const best = useMemo(() => {
+    let e1rm: number | null = null;
+    let reps: number | null = null;
+    for (const sess of sessions) {
+      for (const entry of sess.entries) {
+        if (entry.exerciseId !== liEx.exerciseId) continue;
+        for (const st of entry.sets) {
+          if (st.weight?.value) e1rm = Math.max(e1rm ?? 0, est1RM(st.weight.value, st.reps));
+          else reps = Math.max(reps ?? 0, st.reps);
+        }
+      }
+    }
+    return { e1rm, reps };
+  }, [liEx.exerciseId, sessions]);
+  const isRecord = (st: LiveSet): boolean => {
+    const x = logged(st, sys);
+    if (x.weightKg == null) return best.reps != null && x.reps > best.reps;
+    return best.e1rm != null && est1RM(x.weightKg, x.reps) > best.e1rm + 0.05;
+  };
 
   // Ghost hint per row: prior set at that index (fallback to last prior set), else target.
   // Bodyweight rows hint the optional added load ("+0" when none was used last time).
@@ -523,258 +571,134 @@ function ExerciseCard({
     const p = prev?.sets[idx] ?? prev?.sets[prev.sets.length - 1];
     const hasW = p?.wKg != null && p.wKg > 0;
     const w = isBw
-      ? hasW ? `+${kgToDisplay(p!.wKg!, sys, 0)}` : "+0"
-      : hasW ? String(kgToDisplay(p!.wKg!, sys, 0)) : "—";
+      ? hasW ? `+${kgToDisplay(p!.wKg!, sys, 1)}` : "+0"
+      : hasW ? String(kgToDisplay(p!.wKg!, sys, 1)) : "—";
     const reps = p?.reps != null ? String(p.reps) : st.targetReps != null ? String(st.targetReps) : "0";
     return { w, reps };
   };
 
+  const choose = (action: () => void) => () => { setMenu(null); action(); };
+  const stepper: CSSProperties = { ...iconBtn, background: C.fill, color: C.ink };
+
   return (
-    <div style={{ background: C.card, border: `1px solid ${C.line2}`, borderRadius: radius.xl, padding: 14 }}>
-      {/* header */}
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 10 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <ExerciseHeader
-            name={ex?.name ?? liEx.exerciseId}
-            perArm={perArm}
-            bodyweight={isBw}
-            subtitle={lastLabel}
-          />
+    <div style={{ marginTop: 32 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <span style={{ fontSize: 15, lineHeight: "20px", fontWeight: 600 }}>{name}</span>
+        {perArm && <PerArmBadge />}
+        <div style={{ position: "relative", marginLeft: "auto" }}>
+          <button type="button" className="pk-press" aria-label={`${name} menu`} aria-expanded={menu != null} style={{ ...iconBtn, marginRight: -8 }}
+            onClick={(e) => {
+              const room = e.currentTarget.closest("[data-scroll]")!.getBoundingClientRect().bottom - e.currentTarget.getBoundingClientRect().bottom;
+              setMenu(menu ? null : room < 300 ? "up" : "down");
+            }}>⋯</button>
+          {menu && (
+            <Popover up={menu === "up"} onClose={() => setMenu(null)}>
+              <MenuItem label="Swap exercise" onClick={choose(onSwap)} />
+              <MenuItem label="Too easy" checked={feedback === "too_easy"} onClick={choose(() => setFeedback("too_easy"))} />
+              <MenuItem label="Too hard" checked={feedback === "too_hard"} onClick={choose(() => setFeedback("too_hard"))} />
+              <div style={{ ...menuRow, gap: 4, paddingRight: 4 }}>
+                <span style={{ flex: 1, whiteSpace: "nowrap" }}>Rest between sets</span>
+                <button type="button" className="pk-press" aria-label="Shorter rest" onClick={() => onRest(restSec - 15)} style={stepper}>−</button>
+                <span style={{ ...nums, width: 34, textAlign: "center" }}>{fmtClock(restSec)}</span>
+                <button type="button" className="pk-press" aria-label="Longer rest" onClick={() => onRest(restSec + 15)} style={stepper}>+</button>
+              </div>
+              <MenuItem label="Remove last set" disabled={!lastOpen} onClick={choose(() => lastOpen && onRemoveSet(lastOpen.id))} />
+              <MenuItem label="Remove exercise" danger onClick={choose(onRemove)} />
+            </Popover>
+          )}
         </div>
-        <button onClick={onSwap} aria-label="Swap exercise"
-          style={{ fontSize: 11.5, fontWeight: 700, padding: "6px 10px", borderRadius: 9, cursor: "pointer", border: `1px solid ${C.line2}`, background: C.inner, color: C.blue }}>
-          Swap
-        </button>
-        <button onClick={onRemove} aria-label="Remove exercise"
-          style={{ background: "none", border: "none", color: C.muted, cursor: "pointer", fontSize: 19, lineHeight: 1, padding: "2px 2px" }}>×</button>
       </div>
 
-      <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-        <DifficultyBtn label="Too easy" active={feedback === "too_easy"} onClick={() => setFeedback("too_easy")} tone="easy" />
-        <DifficultyBtn label="Too hard" active={feedback === "too_hard"} onClick={() => setFeedback("too_hard")} tone="hard" />
-      </div>
+      {objective ? (
+        <div style={{ ...nums, display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: met ? C.ink : C.inkDust }}>
+          <Check on={met} size={16} />{objectiveText(objective, sys)}
+        </div>
+      ) : (
+        <div style={{ ...labelStyle, ...nums }}>{lastLabel}</div>
+      )}
 
       {activeCoach && (
-        <CoachCard
-          coach={activeCoach}
-          canAccept={hasPendingSets}
-          onAccept={acceptAdjust}
-          onDismiss={dismissCoach}
-          swap={activeCoach.swap}
-          onSwap={activeCoach.swap ? acceptSwap : undefined}
-        />
+        <div style={{ marginTop: 16 }}>
+          <div style={labelStyle}>Coach</div>
+          <div style={{ fontSize: 15, lineHeight: "22px", maxWidth: "34ch", marginTop: 4 }}>
+            <div style={{ fontWeight: 600 }}>{activeCoach.title}</div>
+            <div>{activeCoach.body}</div>
+            {activeCoach.swap && <div>Or swap the remaining sets to {activeCoach.swap.exerciseName}: same muscles, usually less demanding.</div>}
+          </div>
+          {!hasPendingSets && <div style={{ ...labelStyle, marginTop: 4 }}>All sets are done, so logged work won't change.</div>}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+            {hasPendingSets && <GhostButton onClick={acceptAdjust}>Accept</GhostButton>}
+            <GhostButton onClick={dismissCoach}>Dismiss</GhostButton>
+            {activeCoach.swap && <GhostButton onClick={acceptSwap}>Swap to {activeCoach.swap.exerciseName}</GhostButton>}
+          </div>
+        </div>
       )}
 
-      {/* Per-exercise rest preference; autosaves and drives the next completed-set timer. */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, padding: "8px 10px", borderRadius: 10, background: C.inner, border: `1px solid ${C.line2}` }}>
-        <span style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.5px", fontWeight: 700 }}>Rest</span>
-        <button
-          onClick={() => onRest(restSec - 15)}
-          aria-label="Shorter rest"
-          style={{ width: 28, height: 28, borderRadius: 8, cursor: "pointer", border: `1px solid ${C.line2}`, background: C.card, color: C.sub, fontSize: 16, lineHeight: 1, fontWeight: 700 }}
-        >
-          −
-        </button>
-        <input
-          type="number"
-          inputMode="numeric"
-          min={15}
-          max={600}
-          step={15}
-          value={restSec}
-          aria-label="Rest seconds"
-          onChange={(e) => onRest(parseInt(e.target.value, 10))}
-          style={{ ...cellInput, width: 54, height: 30, padding: "4px 6px", textAlign: "center", fontFamily: mono, fontSize: 14, fontWeight: 800 }}
-        />
-        <span style={{ fontSize: 10, color: C.muted, fontFamily: mono }}>sec</span>
-        <button
-          onClick={() => onRest(restSec + 15)}
-          aria-label="Longer rest"
-          style={{ width: 28, height: 28, borderRadius: 8, cursor: "pointer", border: `1px solid ${C.line2}`, background: C.card, color: C.sub, fontSize: 16, lineHeight: 1, fontWeight: 700 }}
-        >
-          ＋
-        </button>
-        <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
-          {[60, 90, 120].map((sec) => (
-            <button
-              key={sec}
-              onClick={() => onRest(sec)}
-              aria-label={`Set rest to ${fmtRestLabel(sec)}`}
-              style={{
-                fontSize: 11, fontFamily: mono, fontWeight: 700, padding: "5px 8px", borderRadius: 8, cursor: "pointer",
-                border: `1px solid ${restSec === sec ? C.blue : C.line2}`,
-                background: restSec === sec ? `${C.blue}22` : C.card,
-                color: restSec === sec ? C.blue : C.muted,
-              }}
-            >
-              {fmtRestLabel(sec)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* column header — the weight unit is a live kg·lb toggle (lbs always available).
-          A bodyweight lift loads the body itself, so its weight cell is OPTIONAL added load. */}
-      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6, fontSize: 9.5, color: C.muted, textTransform: "uppercase", letterSpacing: "0.5px" }}>
-        <span style={{ width: 26, textAlign: "center" }}>Set</span>
-        <span style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 3 }}>
-          {isBw && <span style={{ color: C.mint }}>＋ Add</span>}
-          <UnitToggle kind="weight" />
-          {perArm && <span style={{ color: C.blue }}>/ arm</span>}
+      {/* column header — a bodyweight lift loads the body itself, so its weight cell is added load */}
+      <div style={{ ...grid, ...labelStyle, marginTop: 10, minHeight: 20 }}>
+        <span>Set</span>
+        <span>Previous</span>
+        <span style={{ width: CELL_W.weight, display: "flex", alignItems: "center", justifyContent: "center", whiteSpace: "nowrap" }}>
+          {isBw && "+ "}{first ? <UnitToggle kind="weight" /> : wUnit}
         </span>
-        <span style={{ flex: 1, textAlign: "center" }}>Reps</span>
-        <span style={{ width: 36 }} />
+        <span style={{ width: CELL_W.reps, textAlign: "center" }}>Reps</span>
+        <span style={{ width: CELL_W.rpe, textAlign: "center" }}>RPE</span>
+        <span />
       </div>
 
-      {/* set rows */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        {liEx.sets.map((st, i) => {
-          const hint = hintFor(i, st);
-          const repsOk = repsValidOf(st);
-          return (
-            <div key={st.id} style={{ display: "flex", gap: 8, alignItems: "center", background: st.done ? `${C.mint}14` : "transparent", borderRadius: 10, padding: "2px 2px", transition: "background .15s" }}>
-              <span style={{ width: 26, textAlign: "center", fontFamily: mono, fontSize: 13, fontWeight: 700, color: st.done ? C.mint : C.sub }}>{i + 1}</span>
-              <div style={{ flex: 1 }}>
-                <input type="number" inputMode="decimal" step="0.5" value={st.weight} placeholder={hint.w}
-                  onChange={(e) => onSetField(st.id, "weight", e.target.value)}
-                  style={cellInput} />
-              </div>
-              <div style={{ flex: 1 }}>
-                <input type="number" inputMode="numeric" value={st.reps} placeholder={hint.reps}
-                  onChange={(e) => onSetField(st.id, "reps", e.target.value)}
-                  style={cellInput} />
-              </div>
-              <button
-                onClick={() => onToggleDone(st)}
-                aria-label={st.done ? "Mark set not done" : "Mark set done"}
-                aria-pressed={st.done}
-                title={!repsOk && !st.done ? "Enter reps to complete this set" : undefined}
-                style={{
-                  width: 36, height: 36, borderRadius: 10, cursor: repsOk || st.done ? "pointer" : "default", flexShrink: 0,
-                  border: `1.5px solid ${st.done ? C.mint : repsOk ? C.muted : C.line2}`,
-                  background: st.done ? C.mint : "transparent",
-                  color: st.done ? "#110f0d" : C.muted2,
-                  fontSize: 16, fontWeight: 900, lineHeight: 1, display: "flex", alignItems: "center", justifyContent: "center",
-                  opacity: !repsOk && !st.done ? 0.5 : 1,
-                }}
-              >
-                ✓
-              </button>
-              <button onClick={() => onRemoveSet(st.id)} aria-label="Remove set"
-                style={{ width: 18, background: "none", border: "none", color: C.muted2, cursor: "pointer", fontSize: 15, flexShrink: 0 }}>−</button>
-            </div>
-          );
-        })}
-      </div>
+      {liEx.sets.map((st, i) => {
+        const state = st.done ? "done" : i === firstOpenIdx ? "current" : "later";
+        const hint = hintFor(i, st);
+        const repsOk = repsValidOf(withHints(st, hint));
+        const cell = (field: "weight" | "reps" | "rpe", placeholder: string) => (
+          <input
+            className="pk-cell" data-state={state} type="number" inputMode={field === "reps" ? "numeric" : "decimal"} step={field === "reps" ? 1 : 0.5}
+            aria-label={`${FIELD_LABEL[field]}, set ${i + 1}`} value={st[field]} placeholder={placeholder}
+            onChange={(e) => onSetField(st.id, field, e.target.value)}
+            style={{
+              ...cellInput, width: CELL_W[field], height: 28, padding: 0, fontSize: 13, borderRadius: radius.sm,
+              background: state === "current" ? C.raised : "transparent",
+              borderColor: state === "done" ? "transparent" : C.hair,
+              color: state === "current" || (state === "done" && field === "reps") ? C.ink : state === "done" ? C.inkDust : C.inkWorn,
+            }}
+          />
+        );
+        return (
+          <div key={st.id} style={{ ...grid, ...nums, position: "relative", minHeight: 40, fontSize: 13 }}>
+            {state === "current" && <span style={{ position: "absolute", left: -12, top: 10, bottom: 10, width: 2, borderRadius: 1, background: C.accent }} />}
+            <span style={{ color: state === "current" ? C.ink : C.inkWorn }}>{i + 1}</span>
+            <span style={{ color: C.inkWorn, whiteSpace: "nowrap" }}>{previousAt(i)}</span>
+            <span>{cell("weight", st.done ? (isBw ? "BW" : "–") : hint.w)}</span>
+            <span style={{ position: "relative", width: CELL_W.reps }}>
+              {cell("reps", hint.reps)}
+              {st.done && isRecord(st) && <span role="img" aria-label="Record" style={{ position: "absolute", left: "100%", marginLeft: -9, top: "50%", transform: "translateY(-50%)", fontSize: 11, color: C.accent, pointerEvents: "none" }}>★</span>}
+            </span>
+            <span>{cell("rpe", "–")}</span>
+            <button
+              type="button" className="pk-press" onClick={(e) => {
+                if (st.done) return onToggleDone(st);
+                const full = withHints(st, hint);
+                if (!repsValidOf(full)) return e.currentTarget.parentElement?.querySelector<HTMLInputElement>('[aria-label^="Reps"]')?.focus();
+                if (full.weight !== st.weight) onSetField(st.id, "weight", full.weight);
+                if (full.reps !== st.reps) onSetField(st.id, "reps", full.reps);
+                onToggleDone(full);
+              }}
+              aria-label={st.done ? `Mark set ${i + 1} not done` : `Mark set ${i + 1} done`} aria-pressed={st.done}
+              title={!repsOk && !st.done ? "Enter reps to complete this set" : undefined}
+              style={{ width: 32, height: 40, padding: 0, border: "none", background: "none", cursor: "default", display: "flex", alignItems: "center", justifyContent: "center" }}
+            >
+              <span style={{
+                width: 28, height: 28, borderRadius: radius.sm, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13,
+                border: `1px solid ${state === "current" ? C.hair : "transparent"}`,
+                background: state === "current" ? C.raised : "transparent",
+                color: st.done ? C.ink : repsOk ? C.inkDust : C.inkWorn,
+              }}>✓</span>
+            </button>
+          </div>
+        );
+      })}
 
-      <button onClick={onAddSet}
-        style={{ marginTop: 8, width: "100%", fontSize: 12.5, fontWeight: 700, padding: "8px", borderRadius: 10, cursor: "pointer", border: `1px solid ${C.line2}`, background: C.inner, color: C.ink3 }}>
-        ＋ Add set
-      </button>
+      <GhostButton onClick={onAddSet} style={{ marginTop: 8 }}>Add set</GhostButton>
     </div>
-  );
-}
-
-function DifficultyBtn({
-  label, onClick, active, tone,
-}: {
-  label: string;
-  onClick: () => void;
-  active?: boolean;
-  tone: "easy" | "hard";
-}) {
-  const col = tone === "easy" ? C.accent : C.orange;
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        flex: 1,
-        fontSize: 12,
-        fontWeight: 700,
-        padding: "8px 10px",
-        borderRadius: 10,
-        cursor: "pointer",
-        border: `1px solid ${active ? col : C.line2}`,
-        background: active ? `${col}18` : C.inner,
-        color: active ? col : C.sub,
-      }}
-    >
-      {label}
-    </button>
-  );
-}
-
-function CoachCard({
-  coach, canAccept, onAccept, onDismiss, swap, onSwap,
-}: {
-  coach: CoachSuggestion;
-  canAccept: boolean;
-  onAccept: () => void;
-  onDismiss: () => void;
-  swap?: CoachSuggestion["swap"];
-  onSwap?: () => void;
-}) {
-  const icon = coach.source === "too_hard" ? "↘" : "↗";
-  const col = coach.source === "too_hard" ? C.orange : C.accent;
-  return (
-    <div style={{ marginBottom: 10, display: "flex", flexDirection: "column", gap: 8 }}>
-      <div style={{ padding: "10px 12px", borderRadius: 12, background: `${col}14`, border: `1px solid ${col}44` }}>
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
-          <span style={{ fontSize: 15, lineHeight: 1, flexShrink: 0, color: col }}>{icon}</span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: col, letterSpacing: "-0.1px" }}>{coach.title}</div>
-            <div style={{ fontSize: 12, color: C.ink3, marginTop: 3, lineHeight: 1.45 }}>{coach.body}</div>
-          </div>
-        </div>
-        <div style={{ display: "flex", gap: 8, marginTop: 10, justifyContent: "flex-end" }}>
-          <CoachActionBtn label="Dismiss" onClick={onDismiss} />
-          <CoachActionBtn label="Accept" onClick={onAccept} primary fill={col} disabled={!canAccept} />
-        </div>
-        {!canAccept && (
-          <div style={{ fontSize: 10.5, color: C.muted, marginTop: 6, textAlign: "right" }}>All sets are done — suggestion won't change logged work.</div>
-        )}
-      </div>
-      {swap && onSwap && (
-        <div style={{ padding: "10px 12px", borderRadius: 12, background: `${C.blue}12`, border: `1px solid ${C.blue}33` }}>
-          <div style={{ fontSize: 12.5, fontWeight: 700, color: C.blue }}>Easier alternative</div>
-          <div style={{ fontSize: 12, color: C.ink3, marginTop: 3, lineHeight: 1.45 }}>
-            Swap remaining sets to <strong style={{ color: C.ink }}>{swap.exerciseName}</strong> — same muscles, usually less demanding.
-          </div>
-          <div style={{ display: "flex", gap: 8, marginTop: 10, justifyContent: "flex-end" }}>
-            <CoachActionBtn label={`Swap to ${swap.exerciseName}`} onClick={onSwap} primary fill={C.blue} />
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CoachActionBtn({
-  label, onClick, primary, fill, disabled,
-}: {
-  label: string;
-  onClick: () => void;
-  primary?: boolean;
-  fill?: string;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      onClick={disabled ? undefined : onClick}
-      disabled={disabled}
-      style={{
-        fontSize: 12,
-        fontWeight: 700,
-        padding: "6px 12px",
-        borderRadius: 9,
-        cursor: disabled ? "default" : "pointer",
-        border: `1px solid ${primary && fill ? fill : C.line2}`,
-        background: primary && fill && !disabled ? fill : C.inner,
-        color: primary && fill && !disabled ? "#110f0d" : disabled ? C.muted2 : C.sub,
-        opacity: disabled ? 0.55 : 1,
-      }}
-    >
-      {label}
-    </button>
   );
 }
