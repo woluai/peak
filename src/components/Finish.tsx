@@ -20,7 +20,7 @@ export function Finish() {
   return session ? <Result key={session.id} session={session} /> : null;
 }
 
-type Change = { stat: StatDef; before: number | null; after: number; graded: boolean };
+type Change = { stat: StatDef; before: number | null; after: number; ranked: boolean };
 
 function Result({ session }: { session: Session }) {
   const s = usePeak();
@@ -33,13 +33,13 @@ function Result({ session }: { session: Session }) {
   // Biggest news first: a new letter, then the largest rise.
   const changes = STATS.flatMap((stat): Change[] => {
     const [was, is] = [before.stats[stat.id], after.stats[stat.id]];
-    return is == null || (was != null && is <= was) ? [] : [{ stat, before: was, after: is, graded: was == null || stepOf(is) > stepOf(was) }];
-  }).sort((a, b) => Number(b.graded) - Number(a.graded) || b.after - (b.before ?? 0) - (a.after - (a.before ?? 0)));
+    return is == null || (was != null && is <= was) ? [] : [{ stat, before: was, after: is, ranked: was == null || stepOf(is) > stepOf(was) }];
+  }).sort((a, b) => Number(b.ranked) - Number(a.ranked) || b.after - (b.before ?? 0) - (a.after - (a.before ?? 0)));
   const [lead, ...rest] = changes;
   const held = STATS.filter((x) => after.stats[x.id] != null && !changes.some((c) => c.stat.id === x.id));
 
   // The letter takes the screen only when one was earned, not for a first measurement.
-  const [reveal, setReveal] = useState(!!lead?.graded && lead.before != null);
+  const [reveal, setReveal] = useState(!!lead?.ranked && lead.before != null);
   const next = lead && nextGrade(lead.after);
   const award = session.award;
   const met = award?.objectives.filter((o) => o.met).length ?? 0;
@@ -57,9 +57,9 @@ function Result({ session }: { session: Session }) {
         />
       )}
       <div style={{ flex: 1, overflowY: "auto", padding: "68px 24px 40px" }}>
-        <div style={{ ...nums, fontSize: 13, color: C.inkDust }}>{[session.title, minutes > 0 && joinFig(figMin(minutes))].filter(Boolean).join(" · ")}</div>
-        <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 650, letterSpacing: "-0.01em", color: C.ink, margin: "6px 0 0" }}>
-          {!lead ? "Session done" : lead.before == null ? `Your first ${lead.stat.name} grade` : `${lead.stat.name} went up`}
+        <div style={{ ...nums, fontSize: 15, color: C.inkDust }}>{[session.title, minutes > 0 && joinFig(figMin(minutes))].filter(Boolean).join(" · ")}</div>
+        <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 600, letterSpacing: "-0.01em", color: C.ink, margin: "6px 0 0" }}>
+          {!lead ? "Session done" : lead.before == null ? `Your first ${lead.stat.name} rank` : `${lead.stat.name} went up`}
         </h1>
 
         {lead ? (
@@ -71,7 +71,7 @@ function Result({ session }: { session: Session }) {
             <div style={{ marginTop: 24 }}><GradeBar score={lead.after} was={lead.before} h={8} letters /></div>
             <p style={{ ...proseStyle, ...nums, marginTop: 12 }}>
               {best && `${bestLine(best, sys)}. `}
-              {next ? `${next.g} is ${points(next.from - lead.after)} away.` : "That's the top grade."}
+              {next ? `${next.g} is ${points(next.from - lead.after)} away.` : "That's the top rank."}
             </p>
           </>
         ) : (
@@ -82,7 +82,7 @@ function Result({ session }: { session: Session }) {
               </div>
             )}
             <p style={{ ...proseStyle, marginTop: 16 }}>
-              No grade moved today, and that's normal. Most sessions build toward a change rather than show one.{best ? ` ${bestLine(best, sys)}.` : ""}
+              No rank moved today, and that's normal. Most sessions build toward a change rather than show one.{best ? ` ${bestLine(best, sys)}.` : ""}
             </p>
           </>
         )}
@@ -93,17 +93,17 @@ function Result({ session }: { session: Session }) {
           ))}
           {award?.planned
             ? <Line on text={award.planned === "makeup" ? "Made up a missed session" : "Finished the planned session"} />
-            : <p style={{ ...proseStyle, margin: "6px 0 0" }}>{data.weeklyPlan ? "This one wasn't on your plan." : "You haven't planned a week yet."} It still counts toward your grades.</p>}
+            : <p style={{ ...proseStyle, margin: "6px 0 0" }}>{data.weeklyPlan ? "This one wasn't on your plan." : "You haven't planned a week yet."} It still counts toward your ranks.</p>}
         </Section>
 
         {rest.length > 0 && (
           <Section name="Also up" top={32}>
-            {rest.map((c) => <div key={c.stat.id} style={{ ...nums, display: "flex", justifyContent: "space-between", height: 32, alignItems: "center", fontSize: 13, color: C.ink }}><span>{c.stat.name}</span><span>{c.before == null ? "" : `${c.before} → `}{c.after}</span></div>)}
+            {rest.map((c) => <div key={c.stat.id} style={{ ...nums, display: "flex", justifyContent: "space-between", height: 32, alignItems: "center", fontSize: 15, color: C.ink }}><span>{c.stat.name}</span><span>{c.before == null ? "" : `${c.before} → `}{c.after}</span></div>)}
           </Section>
         )}
         {lead && held.length > 0 && (
           <Section name="No change" top={32}>
-            <div style={{ ...nums, fontSize: 13, lineHeight: "20px", color: C.inkDust }}>{held.map((x) => `${x.name} ${after.stats[x.id]}`).join(", ")}.</div>
+            <div style={{ ...nums, fontSize: 15, lineHeight: "22px", color: C.inkDust }}>{held.map((x) => `${x.name} ${after.stats[x.id]}`).join(", ")}.</div>
           </Section>
         )}
 
@@ -114,7 +114,7 @@ function Result({ session }: { session: Session }) {
 }
 
 const Line = ({ on, text, right }: { on: boolean; text: string; right?: string }) => (
-  <div style={{ ...nums, display: "flex", alignItems: "center", gap: 12, minHeight: 36, fontSize: 13, color: on ? C.ink : C.inkDust }}>
+  <div style={{ ...nums, display: "flex", alignItems: "center", gap: 12, minHeight: 36, fontSize: 15, color: on ? C.ink : C.inkDust }}>
     <Check on={on} size={16} /><span style={{ flex: 1 }}>{text}</span>{right && <span style={{ color: C.inkWorn }}>{right}</span>}
   </div>
 );

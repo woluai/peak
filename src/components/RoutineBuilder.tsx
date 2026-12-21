@@ -66,12 +66,12 @@ export function RoutineBuilder() {
         <input value={focus} placeholder="Push" onChange={(e) => setFocus(e.target.value)} style={inputStyle} />
       </Field>
 
-      <div style={{ fontSize: 11, color: C.muted, textTransform: "uppercase", letterSpacing: "0.8px", margin: "4px 0 10px" }}>
+      <div style={{ fontSize: 13, color: C.muted, margin: "4px 0 10px" }}>
         Exercises{exs.length ? ` · ${exs.length}` : ""}
       </div>
 
       {exs.length === 0 ? (
-        <div style={{ textAlign: "center", padding: "22px 16px", borderRadius: 14, border: `1px dashed ${C.line2}`, color: C.muted, fontSize: 13, marginBottom: 12 }}>
+        <div style={{ textAlign: "center", padding: "22px 16px", borderRadius: 14, border: `1px dashed ${C.line2}`, color: C.muted, fontSize: 15, marginBottom: 12 }}>
           No exercises yet. Add a few to build your routine.
         </div>
       ) : (
@@ -94,7 +94,7 @@ export function RoutineBuilder() {
 
       <button
         onClick={() => setPickerOpen(true)}
-        style={{ width: "100%", fontSize: 14, fontWeight: 700, padding: "12px", borderRadius: 13, cursor: "pointer", border: `1px dashed ${C.line2}`, background: "transparent", color: C.accent, marginBottom: 16 }}
+        style={{ width: "100%", fontSize: 15, fontWeight: 600, padding: "12px", borderRadius: 13, cursor: "pointer", border: `1px dashed ${C.line2}`, background: "transparent", color: C.accent, marginBottom: 16 }}
       >
         ＋ Add exercise
       </button>
@@ -135,37 +135,37 @@ function RoutineExRow({
       <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 10 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 14, fontWeight: 700, color: C.ink }}>{ex?.name ?? re.exerciseId}</span>
+            <span style={{ fontSize: 15, fontWeight: 600, color: C.ink }}>{ex?.name ?? re.exerciseId}</span>
             {perArm && <PerArmBadge />}
           </div>
-          <div style={{ fontSize: 11, color: C.muted, marginTop: 2 }}>{ex ? exerciseSubtitle(ex) : ""}</div>
+          <div style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{ex ? exerciseSubtitle(ex) : ""}</div>
         </div>
         <div style={{ display: "flex", gap: 2 }}>
           <IconBtn label="Move up" disabled={first} onClick={onUp}>▲</IconBtn>
           <IconBtn label="Move down" disabled={last} onClick={onDown}>▼</IconBtn>
         </div>
-        <button onClick={onRemove} aria-label="Remove exercise" style={{ background: "none", border: "none", color: C.muted, cursor: "pointer", fontSize: 18, lineHeight: 1, padding: "0 2px" }}>×</button>
+        <button onClick={onRemove} aria-label="Remove exercise" style={{ background: "none", border: "none", color: C.muted, cursor: "pointer", fontSize: 19, lineHeight: 1, padding: "0 2px" }}>×</button>
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
         {/* sets stepper */}
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.5px" }}>Sets</span>
+          <span style={{ fontSize: 13, color: C.muted }}>Sets</span>
           <Stepper value={re.sets} onChange={(n) => onSets(clampSets(n))} />
         </div>
         {/* rep range (optional) */}
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.5px" }}>Reps</span>
+          <span style={{ fontSize: 13, color: C.muted }}>Reps</span>
           <input
             type="number" inputMode="numeric" value={re.repLow ?? ""} placeholder="–"
             onChange={(e) => onReps(intOr(e.target.value), re.repHigh)}
-            style={{ ...inputStyle, width: 46, padding: "7px 6px", textAlign: "center", fontFamily: mono, fontSize: 14 }}
+            style={{ ...inputStyle, width: 46, padding: "7px 6px", textAlign: "center", fontFamily: mono, fontSize: 15 }}
           />
           <span style={{ color: C.muted }}>–</span>
           <input
             type="number" inputMode="numeric" value={re.repHigh ?? ""} placeholder="–"
             onChange={(e) => onReps(re.repLow, intOr(e.target.value))}
-            style={{ ...inputStyle, width: 46, padding: "7px 6px", textAlign: "center", fontFamily: mono, fontSize: 14 }}
+            style={{ ...inputStyle, width: 46, padding: "7px 6px", textAlign: "center", fontFamily: mono, fontSize: 15 }}
           />
         </div>
       </div>
@@ -176,12 +176,12 @@ function RoutineExRow({
 function Stepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
   const btn: React.CSSProperties = {
     width: 30, height: 30, borderRadius: 9, cursor: "pointer", border: `1px solid ${C.line2}`,
-    background: C.card, color: C.ink2, fontSize: 17, lineHeight: 1, fontWeight: 700,
+    background: C.card, color: C.ink2, fontSize: 17, lineHeight: 1, fontWeight: 600,
   };
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
       <button aria-label="Fewer sets" onClick={() => onChange(value - 1)} style={btn}>−</button>
-      <span style={{ fontFamily: mono, fontSize: 15, fontWeight: 700, color: C.ink, width: 16, textAlign: "center" }}>{value}</span>
+      <span style={{ fontFamily: mono, fontSize: 16, fontWeight: 600, color: C.ink, width: 16, textAlign: "center" }}>{value}</span>
       <button aria-label="More sets" onClick={() => onChange(value + 1)} style={btn}>＋</button>
     </div>
   );
@@ -193,7 +193,7 @@ function IconBtn({ children, label, onClick, disabled }: { children: React.React
       onClick={disabled ? undefined : onClick}
       disabled={disabled}
       aria-label={label}
-      style={{ width: 26, height: 26, borderRadius: 7, cursor: disabled ? "default" : "pointer", border: `1px solid ${C.line2}`, background: C.card, color: disabled ? C.muted2 : C.sub, fontSize: 10, lineHeight: 1, opacity: disabled ? 0.4 : 1 }}
+      style={{ width: 26, height: 26, borderRadius: 7, cursor: disabled ? "default" : "pointer", border: `1px solid ${C.line2}`, background: C.card, color: disabled ? C.muted2 : C.sub, fontSize: 13, lineHeight: 1, opacity: disabled ? 0.4 : 1 }}
     >
       {children}
     </button>

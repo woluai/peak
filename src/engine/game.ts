@@ -1,13 +1,13 @@
-// Stats and grades (docs/VISION.md → "Self-improvement as a game").
+// Stats and ranks (docs/VISION.md → "Self-improvement as a game").
 //
-//   grade  what the body can do: a stat's 0–100 score, cut into E D C B A S
+//   rank  what the body can do: a stat's 0–100 score, cut into E D C B A S
 //
-// Grades are the whole game: there are no levels, points or XP. PURE given (data, now).
-// A grade is never stored, so it can't drift from the score. What the plan asked of a
+// Ranks are the whole game: there are no levels, points or XP. PURE given (data, now).
+// A rank is never stored, so it can't drift from the score. What the plan asked of a
 // session and the objectives it met are stored on it (`award`), so editing the plan
 // later can't change what a past session was.
 
-import type { BuildSnapshot, DimensionId, ExerciseEntry, LeafId, Objective, PeakData, RoutineDef, Session, SessionAward, UnitSystem, WeeklyPlan, WorkoutType } from "../types";
+import type { BuildSnapshot, DimensionId, ExerciseEntry, LeafId, Objective, PeakData, RoutineDef, Session, SessionAward, UnitSystem, WeeklyPlan, WeeklyPlanItem, WorkoutType } from "../types";
 import { LEAF_BY_ID } from "../data/capabilityTree";
 import { lookupCohortDist } from "../data/distributions";
 import { ROUTINE_BY_ID } from "../data/routines";
@@ -23,7 +23,7 @@ import { mondayIndex } from "./weeklyPlan";
 
 const DAY_MS = 86_400_000;
 
-// ── Grades ───────────────────────────────────────────────────────────────────
+// ── Ranks ───────────────────────────────────────────────────────────────────
 export type Letter = "E" | "D" | "C" | "B" | "A" | "S";
 /** The cuts match the six steps of the capability ramp, so a colour and a letter agree. */
 export const GRADES: { g: Letter; from: number }[] = [
@@ -31,15 +31,15 @@ export const GRADES: { g: Letter; from: number }[] = [
 ];
 export const stepOf = (score: number): number => GRADES.reduce((k, x, i) => (score >= x.from ? i : k), 0);
 export const gradeOf = (score: number): Letter => GRADES[stepOf(score)].g;
-/** The next grade up, or null at S. */
+/** The next rank up, or null at S. */
 export const nextGrade = (score: number) => GRADES[stepOf(score) + 1] ?? null;
-/** A grade test opens this close to the next grade, so nobody tries a lift they aren't near. */
+/** A rank test opens this close to the next rank, so nobody tries a lift they aren't near. */
 export const TEST_OPENS_WITHIN = 3;
 
 // ── Stats ────────────────────────────────────────────────────────────────────
 export type StatId = "strength" | "power" | "endurance" | "stamina" | "speed" | "mobility";
 export type StatDef = { id: StatId; name: string; means: string; dimension: DimensionId; tests: LeafId[] };
-/** Physical ability only: body composition is not an ability, so it gets no grade.
+/** Physical ability only: body composition is not an ability, so it gets no rank.
  *  Shoulder mobility is left out until its norms are fixed: S would take 193°. */
 export const STATS: StatDef[] = [
   { id: "strength", name: "Strength", means: "How much you can lift once.", dimension: "strength", tests: ["strength.bench_1rm", "strength.squat_1rm", "strength.deadlift_1rm", "strength.ohp_1rm"] },
@@ -80,7 +80,7 @@ export function timeline(data: PeakData, now: string, weeks = 8): TimelinePoint[
   });
 }
 
-/** When a stat reaches the next grade at its recent pace, or null without a real trend. */
+/** When a stat reaches the next rank at its recent pace, or null without a real trend. */
 export function gradeWindow(points: TimelinePoint[], id: StatId, now: string): { low: Date; high: Date } | null {
   const score = points[points.length - 1]?.standing.stats[id];
   const next = score == null ? null : nextGrade(score);
@@ -120,10 +120,10 @@ export function recentRaises(data: PeakData, id: StatId, now: string, days = 14)
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────────
-/** The raw result a grade takes on a test, in the test's unit; null without norms. */
+/** The raw result a rank takes on a test, in the test's unit; null without norms. */
 export function targetFor(leafId: LeafId, from: number, build: BuildSnapshot): number | null {
   const dist = lookupCohortDist(leafId, buildCohort(build));
-  // Scores show rounded, so half a point under the cut already reads as the grade.
+  // Scores show rounded, so half a point under the cut already reads as the rank.
   return dist && rawAtPercentile(percentileFromPeakScore((from - 0.49) / 100), dist);
 }
 
@@ -141,7 +141,7 @@ export function testStanding(leafId: LeafId, data: PeakData, now: string): TestS
   return s.peakScore == null ? null : { score: Math.round(s.peakScore * 100), value: ev.value, source: "logged", stale: false };
 }
 
-/** Whether the next grade's test is open: near the line, or never measured at all. */
+/** Whether the next rank's test is open: near the line, or never measured at all. */
 export const testOpen = (at: TestStanding | null): boolean => {
   const next = at && nextGrade(at.score);
   return !at || (!!next && next.from - at.score <= TEST_OPENS_WITHIN);
@@ -150,7 +150,7 @@ export const testOpen = (at: TestStanding | null): boolean => {
 export type TestOutcome = {
   leafId: LeafId; value: number; score: number;
   before: TestStanding | null;          // where the test stood without this result
-  kind: "first" | "passed" | "held" | "missed";  // held = still at the top grade
+  kind: "first" | "passed" | "held" | "missed";  // held = still at the top rank
   stat: StatDef; statBefore: number | null; statAfter: number | null; overallBefore: number | null; overallAfter: number | null;
 };
 /** What one test result was worth, on its own, against where the user stood without it. */
@@ -168,7 +168,7 @@ export function testOutcome(data: PeakData, resultId: string, now: string): Test
   return { leafId, value: own.value, score: own.score, before, kind, stat, statBefore: was.stats[stat.id], statAfter: is.stats[stat.id], overallBefore: was.overall, overallAfter: is.overall };
 }
 
-/** The stat closest to its next grade, with its most reachable test. */
+/** The stat closest to its next rank, with its most reachable test. */
 export function closestGrade(data: PeakData, now: string): { stat: StatDef; gap: number; next: Letter; leafId: LeafId; open: boolean } | null {
   const { stats } = standing(data);
   const best = STATS.flatMap((stat) => {
@@ -216,6 +216,13 @@ export const objectivesFor = (routine: RoutineDef, prior: Session[], sys: UnitSy
 
 export const findRoutine = (id: string | undefined, own: RoutineDef[]): RoutineDef | null =>
   (id && (ROUTINE_BY_ID[id] ?? own.find((r) => r.id === id))) || null;
+
+/** A plan item as it reads now: routine names and counts stay fresh; a deleted routine keeps its stored title. */
+export function planItemText(item: WeeklyPlanItem, own: RoutineDef[]): { title: string; detail?: string } {
+  const r = findRoutine(item.routineId, own);
+  if (!r) return { title: item.title, detail: item.detail };
+  return { title: r.name, detail: `${r.exercises.length} exercise${r.exercises.length === 1 ? "" : "s"}` };
+}
 
 // ── The plan ─────────────────────────────────────────────────────────────────
 const keyDate = (key: string) => {

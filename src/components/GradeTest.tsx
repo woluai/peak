@@ -1,4 +1,4 @@
-// Peak — a grade test. Before: the result the next grade takes, and where you stand.
+// Peak — a rank test. Before: the result the next rank takes, and where you stand.
 // After: passed (the letter takes the screen), missed, or a first result.
 import { useMemo, useState, type ReactNode } from "react";
 import { usePeak } from "../store";
@@ -28,12 +28,12 @@ export function GradeTest() {
 
 const Title = ({ kicker, children }: { kicker: string; children: ReactNode }) => (
   <>
-    <div style={{ fontSize: 13, color: C.inkDust }}>{kicker}</div>
-    <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 650, letterSpacing: "-0.01em", color: C.ink, margin: "6px 0 0" }}>{children}</h1>
+    <div style={{ fontSize: 15, color: C.inkDust }}>{kicker}</div>
+    <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 600, letterSpacing: "-0.01em", color: C.ink, margin: "6px 0 0" }}>{children}</h1>
   </>
 );
 const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div style={{ ...nums, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, minHeight: 34, fontSize: 13 }}>
+  <div style={{ ...nums, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, minHeight: 34, fontSize: 15 }}>
     <span style={{ color: C.inkDust }}>{label}</span><span style={{ fontWeight: 600, color: C.ink }}>{children}</span>
   </div>
 );
@@ -63,9 +63,9 @@ function Before({ leafId, onClose }: { leafId: LeafId; onClose: () => void }) {
       <div style={{ flex: 1, overflowY: "auto", padding: "14px 24px 40px" }}>
         {next && target != null ? (
           <>
-            <Title kicker={`${stat?.name ?? "Grade"} test`}>{name}, grade {next.g}</Title>
+            <Title kicker={`${stat?.name ?? "Rank"} test`}>{name}, rank {next.g}</Title>
             <div style={{ ...heroNum(96), marginTop: 26 }}>{testValue(leafId, target, sys, "target")}</div>
-            <div style={{ fontSize: 15, color: C.inkDust, marginTop: 8 }}>{orBetter(leafId)}</div>
+            <div style={{ fontSize: 16, color: C.inkDust, marginTop: 8 }}>{orBetter(leafId)}</div>
             <Section name="Where you stand" top={36}>
               <Fact label={at.source === "tested" ? "Your last result" : "Estimated from your training"}>{testValue(leafId, at.value, sys)}</Fact>
               <Fact label="To find">{testGap(leafId, at.value, target, sys)}</Fact>
@@ -75,9 +75,9 @@ function Before({ leafId, onClose }: { leafId: LeafId; onClose: () => void }) {
         ) : (
           <>
             <Title kicker={stat ? `${stat.name} test` : "Test"}>{at ? `${name}, already ${aGrade("S")}` : `First ${name.toLowerCase()} test`}</Title>
-            <p style={{ ...proseStyle, marginTop: 12 }}>{at ? `Your ${testValue(leafId, at.value, sys)} is at the top grade. A new result keeps it current.` : "Any result gives you a grade, so there's nothing to pass or miss."}</p>
+            <p style={{ ...proseStyle, marginTop: 12 }}>{at ? `Your ${testValue(leafId, at.value, sys)} is at the top rank. A new result keeps it current.` : "Any result gives you a rank, so there's nothing to pass or miss."}</p>
             {!at && stat?.tests.includes(leafId) && targetFor(leafId, 20, build) != null && (
-              <Section name="What each grade takes" top={32}>
+              <Section name="What each rank takes" top={32}>
                 {GRADES.slice(1).map((x) => <Fact key={x.g} label={x.g}>{testValue(leafId, targetFor(leafId, x.from, build)!, sys, "target")}</Fact>)}
               </Section>
             )}
@@ -119,33 +119,33 @@ function After({ resultId, onClose }: { resultId: string; onClose: () => void })
   const figure = testValue(leafId, value, sys);
   const better = !!before && (lowerIsBetter(leafId) ? value < before.value : value > before.value);
   const statLine = [
-    out.statAfter != null && (out.statBefore == null ? `${stat.name} starts at ${out.statAfter}, grade ${gradeOf(out.statAfter)}.` : out.statAfter === out.statBefore ? `${stat.name} stays at ${out.statAfter}.` : `${stat.name} goes from ${out.statBefore} to ${out.statAfter}${gradeOf(out.statBefore) !== gradeOf(out.statAfter) ? `, grade ${gradeOf(out.statAfter)}` : ""}.`),
+    out.statAfter != null && (out.statBefore == null ? `${stat.name} starts at ${out.statAfter}, rank ${gradeOf(out.statAfter)}.` : out.statAfter === out.statBefore ? `${stat.name} stays at ${out.statAfter}.` : `${stat.name} goes from ${out.statBefore} to ${out.statAfter}${gradeOf(out.statBefore) !== gradeOf(out.statAfter) ? `, rank ${gradeOf(out.statAfter)}` : ""}.`),
     out.overallAfter != null && out.overallBefore !== out.overallAfter && (out.statBefore == null && out.overallBefore != null ? `Overall is ${out.overallAfter} now that ${stat.name} counts.` : `Overall is now ${out.overallAfter}.`),
   ].filter(Boolean).join(" ");
 
   return (
     <>
       {reveal && (
-        <GradeUp g={g} kicker={`${name} test passed`} line={`${out.statBefore != null && out.statAfter != null && stepOf(out.statAfter) > stepOf(out.statBefore) ? stat.name : `Your ${name.toLowerCase()} grade`} is no longer ${aGrade(gradeOf(before!.score))}.`} sub={<>{figure}.{nextTarget != null && next && ` ${next.g} takes ${testValue(leafId, nextTarget, sys, "target")}.`}</>} onDone={() => setReveal(false)} />
+        <GradeUp g={g} kicker={`${name} test passed`} line={`${out.statBefore != null && out.statAfter != null && stepOf(out.statAfter) > stepOf(out.statBefore) ? stat.name : `Your ${name.toLowerCase()} rank`} is no longer ${aGrade(gradeOf(before!.score))}.`} sub={<>{figure}.{nextTarget != null && next && ` ${next.g} takes ${testValue(leafId, nextTarget, sys, "target")}.`}</>} onDone={() => setReveal(false)} />
       )}
       <div style={{ flex: 1, overflowY: "auto", padding: "68px 24px 40px" }}>
         {kind === "passed" ? (
           <>
-            <div style={{ fontSize: 13, color: C.inkDust }}>{name} test passed</div>
+            <div style={{ fontSize: 15, color: C.inkDust }}>{name} test passed</div>
             <div style={{ display: "flex", alignItems: "center", gap: 18, marginTop: 30 }}>
               <Mark g={gradeOf(before!.score)} size={84} dim /><span aria-label="to" style={{ fontSize: 28, color: C.inkWorn }}>→</span><Mark g={g} size={200} style={{ lineHeight: 0.8 }} />
             </div>
-            <div style={{ ...nums, fontSize: 22, fontWeight: 650, marginTop: 34, color: C.ink }}>{figure}, {testGap(leafId, value, aimAt!, sys)} to spare</div>
+            <div style={{ ...nums, fontSize: 22, fontWeight: 600, marginTop: 34, color: C.ink }}>{figure}, {testGap(leafId, value, aimAt!, sys)} to spare</div>
           </>
         ) : kind === "first" ? (
           <>
-            <Title kicker={`${name} test`}>Your first {name.toLowerCase()} grade</Title>
+            <Title kicker={`${name} test`}>Your first {name.toLowerCase()} rank</Title>
             <Mark g={g} size={200} style={{ lineHeight: 0.8, marginTop: 34 }} />
-            <div style={{ ...nums, fontSize: 22, fontWeight: 650, marginTop: 34, color: C.ink }}>{figure}</div>
+            <div style={{ ...nums, fontSize: 22, fontWeight: 600, marginTop: 34, color: C.ink }}>{figure}</div>
           </>
         ) : (
           <>
-            <Title kicker={`${name} test`}>{kind === "held" ? "Still at the top grade" : aimAt == null ? "Result saved" : `${testGap(leafId, value, aimAt, sys)} short of ${aim!.g}`}</Title>
+            <Title kicker={`${name} test`}>{kind === "held" ? "Still at the top rank" : aimAt == null ? "Result saved" : `${testGap(leafId, value, aimAt, sys)} short of ${aim!.g}`}</Title>
             <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginTop: 26 }}><span style={heroNum(96)}>{figure}</span>{better && <span style={unitStyle}>best yet</span>}</div>
           </>
         )}
@@ -159,7 +159,7 @@ function After({ resultId, onClose }: { resultId: string; onClose: () => void })
 
         <div style={{ display: "flex", gap: 12, marginTop: 28 }}>
           <PrimaryButton inline onClick={onClose}>Done</PrimaryButton>
-          {s.statOpen !== stat.id && <GhostButton style={{ height: 40 }} onClick={() => s.set({ testLeaf: null, testResultId: null, goalDetailId: null, tab: "stats", statOpen: stat.id })}>See {stat.name}</GhostButton>}
+          {s.statOpen !== stat.id && <GhostButton style={{ height: 40 }} onClick={() => s.set({ testLeaf: null, testResultId: null, goalDetailId: null, tab: "you", youTab: "stats", statOpen: stat.id })}>See {stat.name}</GhostButton>}
         </div>
       </div>
     </>

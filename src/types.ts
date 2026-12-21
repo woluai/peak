@@ -641,6 +641,7 @@ export type PeakData = {
     generatedBy: string;
   };
   onboarded: boolean;
+  name?: string;               // shown on You and its tab as initials
   unitSystem: UnitSystem;      // display/entry preference (canonical store stays metric)
   biometric: BiometricProfile | null;
   sessions: Session[];

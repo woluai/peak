@@ -101,7 +101,7 @@ export function ExercisePickerModal({
   return (
     <div
       onClick={onClose}
-      style={{ position: "absolute", inset: 0, zIndex: Z_INDEX.picker, background: "rgba(0,0,0,0.62)", animation: "fadeIn .2s ease", display: "flex", alignItems: "flex-end" }}
+      style={{ position: "absolute", inset: 0, zIndex: Z_INDEX.picker, background: "rgba(4,14,20,0.6)", animation: "fadeIn .2s ease", display: "flex", alignItems: "flex-end" }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -113,14 +113,14 @@ export function ExercisePickerModal({
       >
         {/* ── Pinned header: handle, title, search, category chips ── */}
         <div style={{ flexShrink: 0, padding: "12px 18px 10px", borderBottom: `1px solid ${C.line2}` }}>
-          <div style={{ width: 38, height: 5, borderRadius: 3, background: "rgba(255,255,255,0.2)", margin: "0 auto 14px" }} />
+          <div style={{ width: 38, height: 5, borderRadius: 3, background: C.ghost, margin: "0 auto 14px" }} />
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-            <div style={{ fontSize: 19, fontWeight: 700, color: C.ink, letterSpacing: "-0.4px" }}>{title}</div>
+            <div style={{ fontSize: 19, fontWeight: 600, color: C.ink, letterSpacing: "-0.4px" }}>{title}</div>
             <button onClick={onClose} aria-label="Close"
               style={{ background: "none", border: "none", color: C.muted, cursor: "pointer", fontSize: 22, lineHeight: 1, padding: 2 }}>×</button>
           </div>
           {mode === "swap" && baseEx && (
-            <div style={{ fontSize: 11.5, color: C.muted, marginBottom: 10, lineHeight: 1.4 }}>
+            <div style={{ fontSize: 13, color: C.muted, marginBottom: 10, lineHeight: 1.4 }}>
               Pick a movement that trains the same muscles. Your set count and reps carry over — re-enter the load.
             </div>
           )}
@@ -138,10 +138,10 @@ export function ExercisePickerModal({
                   key={c}
                   onClick={() => { setFilter(c); setQ(""); }}
                   style={{
-                    flexShrink: 0, fontSize: 12, fontWeight: 700, padding: "6px 13px", borderRadius: radius.pill, cursor: "pointer",
+                    flexShrink: 0, fontSize: 14, fontWeight: 600, padding: "6px 13px", borderRadius: radius.pill, cursor: "pointer",
                     border: `1px solid ${on ? C.accent : C.line2}`,
                     background: on ? C.accent : C.inner,
-                    color: on ? "#110f0d" : C.sub,
+                    color: on ? C.onAction : C.sub,
                     fontFamily: c === "Best" ? mono : undefined,
                   }}
                 >
@@ -155,14 +155,14 @@ export function ExercisePickerModal({
         {/* ── Scrollable result list ── */}
         <div style={{ flex: 1, overflowY: "auto", padding: "8px 14px 16px" }}>
           {sections.every((s) => s.items.length === 0) ? (
-            <div style={{ textAlign: "center", color: C.muted, fontSize: 13, padding: "40px 20px" }}>
+            <div style={{ textAlign: "center", color: C.muted, fontSize: 15, padding: "40px 20px" }}>
               No exercises match “{q.trim()}”.
             </div>
           ) : (
             sections.map((sec, si) => (
               <div key={(sec.title ?? "flat") + si} style={{ marginBottom: 14 }}>
                 {sec.title && (
-                  <div style={{ fontSize: 10.5, color: C.muted, textTransform: "uppercase", letterSpacing: "0.8px", margin: "8px 4px 8px", fontFamily: mono }}>
+                  <div style={{ fontSize: 13, color: C.muted, margin: "8px 4px 8px", fontFamily: mono }}>
                     {sec.title === "Best alternatives" ? "★ Best alternatives" : sec.title}
                   </div>
                 )}
@@ -190,10 +190,10 @@ export function ExercisePickerModal({
               onClick={commitAdd}
               disabled={selected.length === 0}
               style={{
-                width: "100%", fontSize: 15, fontWeight: 700, padding: 14, borderRadius: 14, border: "none",
+                width: "100%", fontSize: 16, fontWeight: 600, padding: 14, borderRadius: 14, border: "none",
                 cursor: selected.length === 0 ? "default" : "pointer",
                 background: selected.length === 0 ? C.lockCard : C.accent,
-                color: selected.length === 0 ? C.muted : "#110f0d",
+                color: selected.length === 0 ? C.muted : C.onAction,
               }}
             >
               {selected.length === 0 ? "Select exercises to add" : `Add ${selected.length} exercise${selected.length > 1 ? "s" : ""}`}
@@ -221,15 +221,15 @@ function ExerciseRow({
       }}
     >
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: C.ink, display: "flex", alignItems: "center", gap: 7 }}>
+        <div style={{ fontSize: 15, fontWeight: 600, color: C.ink, display: "flex", alignItems: "center", gap: 7 }}>
           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ex.name}</span>
           {inWorkout && (
-            <span style={{ flexShrink: 0, fontSize: 9, fontWeight: 700, color: C.mint, background: `${C.mint}1f`, padding: "2px 6px", borderRadius: 5, textTransform: "uppercase", letterSpacing: "0.4px" }}>
+            <span style={{ flexShrink: 0, fontSize: 13, fontWeight: 600, color: C.mint, background: `${C.mint}1f`, padding: "2px 6px", borderRadius: 5 }}>
               In workout
             </span>
           )}
         </div>
-        <div style={{ fontSize: 11.5, color: C.muted, marginTop: 2 }}>{exerciseSubtitle(ex)}</div>
+        <div style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{exerciseSubtitle(ex)}</div>
       </div>
       {mode === "add" ? (
         <span
@@ -238,14 +238,14 @@ function ExerciseRow({
             flexShrink: 0, width: 24, height: 24, borderRadius: 12,
             border: `2px solid ${selected ? C.accent : C.muted2}`,
             background: selected ? C.accent : "transparent",
-            color: "#110f0d", display: "flex", alignItems: "center", justifyContent: "center",
-            fontSize: 14, fontWeight: 900, lineHeight: 1,
+            color: C.onAction, display: "flex", alignItems: "center", justifyContent: "center",
+            fontSize: 15, fontWeight: 600, lineHeight: 1,
           }}
         >
           {selected ? "✓" : ""}
         </span>
       ) : (
-        <span style={{ flexShrink: 0, color: C.muted, fontSize: 18 }}>→</span>
+        <span style={{ flexShrink: 0, color: C.muted, fontSize: 19 }}>→</span>
       )}
     </button>
   );

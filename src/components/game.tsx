@@ -1,7 +1,7 @@
-// Peak — the parts stats and grades are drawn with (DESIGN.md → Grades), and the words for objectives and test results.
+// Peak — the parts stats and ranks are drawn with (DESIGN.md → Ranks), and the words for objectives and test results.
 
 import type { CSSProperties, ReactNode } from "react";
-import { C, CAPABILITY_RAMP } from "../theme";
+import { C, RANK_COLORS } from "../theme";
 import { heroNum, nums } from "./ui";
 import { GRADES, nextGrade, stepOf, type Letter } from "../engine/game";
 import { LEAF_BY_ID } from "../data/capabilityTree";
@@ -9,39 +9,42 @@ import { EXERCISE_BY_ID } from "../data/exercises";
 import { fmtClock, fmtHeight, kgToDisplay, lengthUnit, metersToLengthDisplay, weightUnit } from "../units";
 import type { BuildSnapshot, LeafId, Objective, UnitSystem } from "../types";
 
-const TRACK = "rgba(238,235,229,0.09)";
 const WIDTHS = GRADES.map((x, i) => (GRADES[i + 1]?.from ?? 100) - x.from);
 
-/** 0–100 cut at the grade lines: ramp colour up to the score, ghost after, a tick for where it was. */
-export function GradeBar({ score, was, h = 5, letters }: { score: number | null; was?: number | null; h?: number; letters?: boolean }) {
+/** 0–100 cut at the rank lines: ramp colour up to the score, ghost after, a tick for where it was. */
+export function GradeBar({ score, was, h = 6, letters }: { score: number | null; was?: number | null; h?: number; letters?: boolean }) {
   const at = score == null ? -1 : stepOf(score);
   return (
-    <div role="img" aria-label={score == null ? "Not tested" : `${score} of 100, grade ${GRADES[at].g}${was != null ? `, was ${was}` : ""}`}>
+    <div role="img" aria-label={score == null ? "Not tested" : `${score} of 100, rank ${GRADES[at].g}${was != null ? `, was ${was}` : ""}`}>
       <div style={{ position: "relative", display: "flex", gap: 2 }}>
         {GRADES.map((x, i) => (
-          <div key={x.g} style={{ flex: WIDTHS[i], height: h, borderRadius: 1.5, background: TRACK, overflow: "hidden" }}>
-            <div style={{ width: `${score == null ? 0 : Math.max(0, Math.min(1, (score - x.from) / WIDTHS[i])) * 100}%`, height: "100%", background: CAPABILITY_RAMP[Math.max(2, at)] }} />
+          <div key={x.g} style={{ flex: WIDTHS[i], height: h, borderRadius: 3, background: C.hair, overflow: "hidden" }}>
+            <div style={{ width: `${score == null ? 0 : Math.max(0, Math.min(1, (score - x.from) / WIDTHS[i])) * 100}%`, height: "100%", background: RANK_COLORS[Math.max(0, at)] }} />
           </div>
         ))}
         {was != null && was !== score && <div style={{ position: "absolute", top: -2, bottom: -2, left: `${was}%`, width: 1.5, background: C.inkDust }} />}
       </div>
       {letters && (
         <div aria-hidden style={{ display: "flex", gap: 2, marginTop: 6 }}>
-          {GRADES.map((x, i) => <span key={x.g} style={{ flex: WIDTHS[i], fontSize: 11, fontWeight: i === at ? 650 : 400, color: i === at ? C.ink : C.inkWorn }}>{x.g}</span>)}
+          {GRADES.map((x, i) => <span key={x.g} style={{ flex: WIDTHS[i], fontSize: 13, fontWeight: i === at ? 600 : 430, color: i === at ? RANK_COLORS[i] : C.inkWorn }}>{x.g}</span>)}
         </div>
       )}
     </div>
   );
 }
 
-/** A grade as a mark. S is the ceiling, so S alone takes the accent. */
+/** A rank letter in its own colour. */
+export const rankColor = (g: Letter): string => RANK_COLORS[GRADES.findIndex((x) => x.g === g)];
 export function Mark({ g, size, dim, style }: { g: Letter | null; size: number; dim?: boolean; style?: CSSProperties }) {
-  return <span style={{ ...heroNum(size), display: "inline-block", fontWeight: 750, color: g == null || dim ? C.ghost : g === "S" ? C.accent : C.ink, ...style }}>{g ?? "–"}</span>;
+  return <span style={{ ...heroNum(size), display: "inline-block", fontWeight: 700, color: g == null || dim ? C.ghost : rankColor(g), ...style }}>{g ?? "–"}</span>;
 }
+
+/** A rank letter inside a sentence or a row. */
+export const R = ({ g, style }: { g: Letter | null; style?: CSSProperties }) => <span style={{ flexShrink: 0, fontWeight: 700, color: g ? rankColor(g) : C.inkDust, ...style }}>{g ?? "–"}</span>;
 
 /** An objective is met or it isn't. */
 export const Check = ({ on, size = 20 }: { on: boolean; size?: number }) => (
-  <span role="img" aria-label={on ? "Met" : "Not met yet"} style={{ width: size, height: size, borderRadius: size / 2, flexShrink: 0, boxSizing: "border-box", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.6, lineHeight: 1, background: on ? C.ink : "transparent", border: on ? "none" : `1.5px solid ${C.ghost}`, color: C.ground }}>
+  <span role="img" aria-label={on ? "Met" : "Not met yet"} style={{ width: size, height: size, borderRadius: size / 2, flexShrink: 0, boxSizing: "border-box", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.6, lineHeight: 1, background: on ? C.accent : "transparent", border: on ? "none" : `1.5px solid ${C.ghost}`, color: C.onAction }}>
     {on ? "✓" : ""}
   </span>
 );
@@ -50,14 +53,14 @@ export const Check = ({ on, size = 20 }: { on: boolean; size?: number }) => (
 export const Delta = ({ now, was }: { now: number | null; was: number | null }) => {
   if (now == null) return null;
   const text = was == null ? "new" : now === was ? "same" : now > was ? `+${now - was}` : `−${was - now}`;
-  return <span style={{ ...nums, fontSize: 12, color: was != null && now > was ? C.inkDust : C.inkWorn }}>{text}</span>;
+  return <span style={{ ...nums, fontSize: 14, color: was != null && now > was ? C.inkDust : C.inkWorn }}>{text}</span>;
 };
 
 /** The back row at the top of a full page. */
 export function BackRow({ label, onClick, aside }: { label: string; onClick: () => void; aside?: ReactNode }) {
   return (
     <div style={{ flexShrink: 0, padding: "54px 24px 8px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-      <button className="pk-press" onClick={onClick} style={{ display: "flex", alignItems: "center", gap: 6, height: 32, margin: "0 0 0 -4px", padding: "0 4px", border: "none", background: "none", color: C.inkDust, fontSize: 13, cursor: "default" }}>
+      <button className="pk-press" onClick={onClick} style={{ display: "flex", alignItems: "center", gap: 6, height: 32, margin: "0 0 0 -4px", padding: "0 4px", border: "none", background: "none", color: C.inkDust, fontSize: 15, cursor: "default" }}>
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden><path d="M10 4L6 8l4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
         {label}
       </button>
@@ -66,7 +69,7 @@ export function BackRow({ label, onClick, aside }: { label: string; onClick: () 
   );
 }
 
-/** The app's one authored reveal: a grade just earned takes the whole screen. Tap anywhere to go on. */
+/** The app's one authored reveal: a rank just earned takes the whole screen. Tap anywhere to go on. */
 export function GradeUp({ g, kicker, line, sub, onDone }: { g: Letter; kicker: string; line: string; sub?: ReactNode; onDone: () => void }) {
   return (
     <button
@@ -74,11 +77,11 @@ export function GradeUp({ g, kicker, line, sub, onDone }: { g: Letter; kicker: s
       onClick={onDone}
       style={{ position: "absolute", inset: 0, zIndex: 1, display: "flex", flexDirection: "column", overflow: "hidden", padding: "72px 24px 48px", border: "none", outline: "none", background: C.ground, color: C.ink, textAlign: "left", cursor: "default" }}
     >
-      <span className="pk-reveal-text" style={{ fontSize: 15, color: C.inkDust }}>{kicker}</span>
+      <span className="pk-reveal-text" style={{ fontSize: 16, color: C.inkDust }}>{kicker}</span>
       <span className="pk-reveal-letter" style={{ flex: 1, display: "flex", alignItems: "center", marginLeft: -10 }}><Mark g={g} size={470} style={{ lineHeight: 0.75 }} /></span>
-      <span className="pk-reveal-text" style={{ fontSize: 28, lineHeight: "34px", fontWeight: 650, letterSpacing: "-0.01em" }}>{line}</span>
-      {sub && <span className="pk-reveal-more" style={{ ...nums, fontSize: 13, lineHeight: "20px", color: C.inkDust, marginTop: 10 }}>{sub}</span>}
-      <span className="pk-reveal-more" style={{ marginTop: 26, fontSize: 13, color: C.inkWorn }}>Tap to continue</span>
+      <span className="pk-reveal-text" style={{ fontSize: 28, lineHeight: "34px", fontWeight: 600, letterSpacing: "-0.01em" }}>{line}</span>
+      {sub && <span className="pk-reveal-more" style={{ ...nums, fontSize: 15, lineHeight: "22px", color: C.inkDust, marginTop: 10 }}>{sub}</span>}
+      <span className="pk-reveal-more" style={{ marginTop: 26, fontSize: 15, color: C.inkWorn }}>Tap to continue</span>
     </button>
   );
 }
@@ -88,7 +91,7 @@ export const points = (n: number) => `${n} ${n === 1 ? "point" : "points"}`;
 /** "9 points to B", or "at the top" at S. */
 export const toNext = (score: number): string => {
   const next = nextGrade(score);
-  return next ? `${points(next.from - score)} to ${next.g}` : "at the top grade";
+  return next ? `${points(next.from - score)} to ${next.g}` : "at the top rank";
 };
 
 /** "8 in one set", "6 reps at 80 kg", "3 sets of 8". */

@@ -7,7 +7,7 @@
 // coefficients the scoring engine uses, so it never claims more work than the
 // session actually did.
 
-import type { PeakData, MuscleGroup, WorkoutType } from "../types";
+import type { PeakData, MuscleGroup, RoutineDef, WorkoutType } from "../types";
 import { est1RM } from "./math";
 import { EXERCISE_BY_ID } from "../data/exercises";
 import { isPerArm, perArmFactor, muscleLabel, bodyweightBaseKg } from "../data/exerciseCatalog";
@@ -85,6 +85,10 @@ function aggregateMuscles(rows: SessionExerciseRow[]): SessionMuscleShare[] {
     .map((g) => ({ group: g, label: muscleLabel(g), share: (acc[g] ?? 0) / total }))
     .sort((a, b) => b.share - a.share);
 }
+
+/** The muscles a routine will load, weighting each exercise by its sets. */
+export const routineMuscles = (r: RoutineDef): SessionMuscleShare[] =>
+  aggregateMuscles(r.exercises.map((e) => ({ exerciseId: e.exerciseId, volumeKg: 0, totalReps: e.sets }) as SessionExerciseRow));
 
 export function buildSessionSummary(data: PeakData, sessionId: string): SessionSummary | null {
   const session = data.sessions.find((s) => s.id === sessionId);

@@ -4,7 +4,7 @@
 // a planned day is only "done" when a Session exists that calendar day or the
 // user explicitly ticked it; a never-planned day stays a rest day.
 
-import type { Session, WeeklyPlan, WeeklyPlanItem } from "../types";
+import type { PeakData, Session, WeeklyPlan, WeeklyPlanItem } from "../types";
 import { pad2 } from "../units";
 
 export type DayKind = "done" | "today" | "upcoming" | "missed" | "rest";
@@ -160,4 +160,66 @@ export function computeWeekStatus(
     todayIndex: todayIdx,
     todayItems: days[todayIdx].items,
   };
+}
+
+/** Which session did each planned item, in order: the same routine or title first, then
+ *  (unless `strict`) any other session of that kind. Null = not done. */
+export function matchItems(items: WeeklyPlanItem[], sessions: Session[], strict = false): (Session | null)[] {
+  const left = [...sessions];
+  const take = (ok: (s: Session) => boolean) => {
+    const i = left.findIndex(ok);
+    return i < 0 ? null : left.splice(i, 1)[0];
+  };
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const out = items.map((it) => take((s) => (it.routineId ? s.programId === it.routineId : s.type === it.type && same(s.title, it.title))));
+  return strict ? out : out.map((s, i) => s ?? take((x) => x.type === items[i].type));
+}
+
+const activeDays = (sessions: Session[], monday: Date) => {
+  const keys = new Set(Array.from({ length: 7 }, (_, i) => dayKey(addDays(monday, i))));
+  return new Set(sessions.map((s) => s.localDay).filter((k) => keys.has(k)));
+};
+
+/** Weeks in a row you kept the plan, counting this one once it's complete. A missed day
+ *  made up on another day of the same week still counts. Without a plan, any training does. */
+export function weekStreak(data: Pick<PeakData, "weeklyPlan" | "sessions">, now: Date): number {
+  const { weeklyPlan: plan, sessions } = data;
+  // ponytail: past weeks are judged against today's plan shape; keep plan revisions if edits skew it.
+  const kept = (back: number) => {
+    const monday = addDays(now, -mondayIndex(now) - 7 * back);
+    const active = activeDays(sessions, monday);
+    for (const k of plan?.completions ?? []) if (k >= dayKey(monday) && k <= dayKey(addDays(monday, 6))) active.add(k);
+    const need = planIsEmpty(plan) ? 1 : plan!.days.filter((d) => d.length).length;
+    return active.size >= need;
+  };
+  let n = 0;
+  while (kept(n + 1)) n++;
+  return n + (kept(0) ? 1 : 0);
+}
+
+export type GridCell = "done" | "missed" | "todo" | "none";
+export type PlanGrid = { weeks: { start: Date; now: boolean }[]; rows: { item: WeeklyPlanItem; day: number; cells: GridCell[] }[] };
+
+/** Each planned session across the last few weeks, this week last. */
+export function planGrid(data: Pick<PeakData, "weeklyPlan" | "sessions">, now: Date, weeks = 5): PlanGrid | null {
+  const plan = data.weeklyPlan;
+  if (planIsEmpty(plan)) return null;
+  const items = plan!.days.flatMap((d, day) => d.map((item) => ({ item, day })));
+  const today = dayKey(now);
+  const created = dayKey(new Date(plan!.createdAt));
+  const starts = Array.from({ length: weeks }, (_, i) => addDays(now, -mondayIndex(now) - 7 * (weeks - 1 - i)));
+  const columns = starts.map((monday) => {
+    const keys = items.map(({ day }) => dayKey(addDays(monday, day)));
+    const inWeek = data.sessions.filter((s) => s.localDay >= dayKey(monday) && s.localDay <= dayKey(addDays(monday, 6)));
+    const hits = matchItems(items.map((x) => x.item), [...inWeek].reverse(), true);
+    return keys.map((k, i): GridCell => (hits[i] || plan!.completions.includes(k) ? "done" : k < created ? "none" : k < today ? "missed" : "todo"));
+  });
+  return { weeks: starts.map((start, i) => ({ start, now: i === weeks - 1 })), rows: items.map((x, i) => ({ ...x, cells: columns.map((c) => c[i]) })) };
+}
+
+/** The planned session missed in each of the last two weeks and not done this week either. */
+export function missedLately(data: Pick<PeakData, "weeklyPlan" | "sessions">, now: Date): { row: PlanGrid["rows"][number]; grid: PlanGrid } | null {
+  const grid = planGrid(data, now);
+  const row = grid?.rows.find(({ cells }) => cells[cells.length - 1] !== "done" && cells.slice(-3, -1).every((c) => c === "missed"));
+  return grid && row ? { row, grid } : null;
 }

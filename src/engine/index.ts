@@ -66,7 +66,7 @@ export type { RegionTraining, RegionTrainingResult } from "./regions";
 export { computeRecovery, recoveryColor, soreness, RECOVERY } from "./recovery";
 export type { RecoverySnapshot, MuscleRecovery, Soreness } from "./recovery";
 export { computeConsistency } from "./consistency";
-export { computeWeekStatus, mondayIndex, planIsEmpty, EMPTY_WEEK_DAYS } from "./weeklyPlan";
+export { computeWeekStatus, matchItems, missedLately, mondayIndex, planGrid, planIsEmpty, weekStreak, EMPTY_WEEK_DAYS } from "./weeklyPlan";
 export type { WeekStatus, WeekDayStatus, DayKind } from "./weeklyPlan";
 export { project, projectToTarget } from "./projection";
 export {

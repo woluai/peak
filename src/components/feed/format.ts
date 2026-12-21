@@ -4,7 +4,10 @@ import type { RawMeasurement, UnitSystem } from "../../types";
 import type { Best, FeedStat, LadderSet, Note } from "../../engine/feed";
 import { distanceUnit, fmtClock, kgToDisplay, kmToDisplay, metersToLengthDisplay, lengthUnit, weightUnit, KM_PER_MI } from "../../units";
 
+import type { ReactNode } from "react";
 export type Figure = { value: string; unit?: string };
+/** A figure whose value can be a drawn mark, like a rank letter. */
+export type StatFigure = { value: ReactNode; unit?: string };
 
 const month = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 /** "Dec 8" */

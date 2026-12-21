@@ -65,8 +65,7 @@ function lastPerformance(exerciseId: string, sessions: Session[]): Prev | null {
 // ──────────────────────────────────────────────────────────────────────────────
 export function MiniSessionBar() {
   const s = usePeak();
-  // Today leads with its own Resume, so the bar only shows on the other tabs.
-  const show = !!s.activeSession && !s.activeOpen && s.tab !== "today";
+  const show = !!s.activeSession && !s.activeOpen;
   const now = useNow(show);
   if (!show || !s.activeSession) return null;
   const elapsed = Math.max(0, Math.floor((now - new Date(s.activeSession.startedAt).getTime()) / 1000));
@@ -77,7 +76,7 @@ export function MiniSessionBar() {
       className="pk-press"
       onClick={() => s.set({ activeOpen: true })}
       style={{
-        position: "absolute", left: 12, right: 12, bottom: "calc(env(safe-area-inset-bottom) + 72px)",
+        position: "absolute", left: 12, right: 12, bottom: "calc(env(safe-area-inset-bottom) + 84px)",
         zIndex: Z_INDEX.miniBar, display: "flex", alignItems: "center", gap: 12, cursor: "pointer",
         padding: "10px 14px", borderRadius: radius.lg, border: "none",
         background: C.overlay, boxShadow: "0 12px 32px -12px rgba(0,0,0,0.7)", fontFamily: "inherit",
@@ -85,12 +84,12 @@ export function MiniSessionBar() {
     >
       <span style={{ width: 6, height: 6, borderRadius: 3, background: C.accent, flexShrink: 0 }} />
       <div style={{ textAlign: "left", flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13, fontWeight: 600, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div style={{ fontSize: 15, fontWeight: 600, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {s.activeSession.title || "Workout in progress"}
         </div>
-        <div style={{ fontSize: 11, color: C.inkWorn }}>{fmtClock(elapsed)} · {doneSets} set{doneSets === 1 ? "" : "s"} done</div>
+        <div style={{ fontSize: 13, color: C.inkWorn }}>{fmtClock(elapsed)} · {doneSets} set{doneSets === 1 ? "" : "s"} done</div>
       </div>
-      <span style={{ fontSize: 13, fontWeight: 600, color: C.ink, flexShrink: 0 }}>Resume</span>
+      <span style={{ fontSize: 15, fontWeight: 600, color: C.ink, flexShrink: 0 }}>Resume</span>
     </button>
   );
 }
@@ -270,7 +269,7 @@ export function ActiveSession() {
           </div>
         </div>
 
-        <div style={{ ...nums, display: "flex", justifyContent: "space-between", gap: 12, marginTop: 12, fontSize: 13, color: C.inkDust }}>
+        <div style={{ ...nums, display: "flex", justifyContent: "space-between", gap: 12, marginTop: 12, fontSize: 15, color: C.inkDust }}>
           <span>
             {stats.total > 0 && `${stats.done} of ${stats.total} sets`}
             {stats.volume > 0 && ` · ${Math.round(stats.volume).toLocaleString()} ${weightUnit(sys)}`}
@@ -287,7 +286,7 @@ export function ActiveSession() {
           onChange={(e) => s.setActiveTitle(e.target.value)}
           placeholder="Workout"
           aria-label="Workout title"
-          style={{ width: "100%", background: "transparent", border: "none", outline: "none", color: C.ink, fontSize: 28, lineHeight: "34px", fontWeight: 650, letterSpacing: "-0.01em", padding: 0 }}
+          style={{ width: "100%", background: "transparent", border: "none", outline: "none", color: C.ink, fontSize: 28, lineHeight: "34px", fontWeight: 600, letterSpacing: "-0.01em", padding: 0 }}
         />
         {objectives.length > 0 && (
           <>
@@ -341,7 +340,7 @@ export function ActiveSession() {
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={labelStyle}>Next</div>
-            <div style={{ fontSize: 13, lineHeight: "18px", marginTop: 4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{nextLabel}</div>
+            <div style={{ fontSize: 15, lineHeight: "20px", marginTop: 4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{nextLabel}</div>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             <GhostButton onClick={() => s.setRest((restOver ? Date.now() : restEndsAt) + 30000)}>+30 s</GhostButton>
@@ -356,7 +355,7 @@ export function ActiveSession() {
       {saveOpen && (
         <div onClick={() => setSaveOpen(false)} style={{ position: "absolute", inset: 0, zIndex: Z_INDEX.modal, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, animation: "fadeIn .2s ease" }}>
           <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 320, background: C.raised, borderRadius: radius.xxl, padding: 20 }}>
-            <div style={{ fontSize: 15, fontWeight: 600 }}>Save as routine</div>
+            <div style={{ fontSize: 16, fontWeight: 600 }}>Save as routine</div>
             <p style={{ ...proseStyle, margin: "4px 0 14px" }}>Reuse this exercise lineup as a template next time.</p>
             <input autoFocus value={routineName} placeholder="Routine name" aria-label="Routine name" onChange={(e) => setRoutineName(e.target.value)} style={{ ...inputStyle, marginBottom: 14 }} />
             <div style={{ display: "flex", gap: 8 }}>
@@ -388,8 +387,8 @@ const CELL_W = { weight: 48, reps: 44, rpe: 40 } as const;
 const FIELD_LABEL = { weight: "Weight", reps: "Reps", rpe: "RPE" } as const;
 // Focus and placeholder colours can't be set inline.
 const CELL_CSS = `.pk-cell:focus{border-color:${C.accent}!important}.pk-cell::placeholder{color:${C.inkWorn}}.pk-cell[data-state=done]::placeholder{color:${C.inkDust}}`;
-const iconBtn: CSSProperties = { width: 32, height: 32, padding: 0, border: "none", borderRadius: radius.md, background: "none", color: C.inkDust, fontSize: 18, lineHeight: 1, cursor: "default", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 };
-const menuRow: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, width: "100%", minHeight: 40, padding: "0 12px", border: "none", borderRadius: radius.md, background: "none", fontSize: 13, textAlign: "left", cursor: "default" };
+const iconBtn: CSSProperties = { width: 32, height: 32, padding: 0, border: "none", borderRadius: radius.md, background: "none", color: C.inkDust, fontSize: 19, lineHeight: 1, cursor: "default", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 };
+const menuRow: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, width: "100%", minHeight: 40, padding: "0 12px", border: "none", borderRadius: radius.md, background: "none", fontSize: 15, textAlign: "left", cursor: "default" };
 
 /** Floating menu under (or, near the bottom, over) its ⋯ button; any outside tap closes it. */
 function Popover({ onClose, up, children }: { onClose: () => void; up?: boolean; children: ReactNode }) {
@@ -583,7 +582,7 @@ function ExerciseBlock({
   return (
     <div style={{ marginTop: 32 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span style={{ fontSize: 15, lineHeight: "20px", fontWeight: 600 }}>{name}</span>
+        <span style={{ fontSize: 16, lineHeight: "22px", fontWeight: 600 }}>{name}</span>
         {perArm && <PerArmBadge />}
         <div style={{ position: "relative", marginLeft: "auto" }}>
           <button type="button" className="pk-press" aria-label={`${name} menu`} aria-expanded={menu != null} style={{ ...iconBtn, marginRight: -8 }}
@@ -610,7 +609,7 @@ function ExerciseBlock({
       </div>
 
       {objective ? (
-        <div style={{ ...nums, display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: met ? C.ink : C.inkDust }}>
+        <div style={{ ...nums, display: "flex", alignItems: "center", gap: 8, fontSize: 15, color: met ? C.ink : C.inkDust }}>
           <Check on={met} size={16} />{objectiveText(objective, sys)}
         </div>
       ) : (
@@ -620,7 +619,7 @@ function ExerciseBlock({
       {activeCoach && (
         <div style={{ marginTop: 16 }}>
           <div style={labelStyle}>Coach</div>
-          <div style={{ fontSize: 15, lineHeight: "22px", maxWidth: "34ch", marginTop: 4 }}>
+          <div style={{ fontSize: 16, lineHeight: "24px", maxWidth: "34ch", marginTop: 4 }}>
             <div style={{ fontWeight: 600 }}>{activeCoach.title}</div>
             <div>{activeCoach.body}</div>
             {activeCoach.swap && <div>Or swap the remaining sets to {activeCoach.swap.exerciseName}: same muscles, usually less demanding.</div>}
@@ -656,7 +655,7 @@ function ExerciseBlock({
             aria-label={`${FIELD_LABEL[field]}, set ${i + 1}`} value={st[field]} placeholder={placeholder}
             onChange={(e) => onSetField(st.id, field, e.target.value)}
             style={{
-              ...cellInput, width: CELL_W[field], height: 28, padding: 0, fontSize: 13, borderRadius: radius.sm,
+              ...cellInput, width: CELL_W[field], height: 28, padding: 0, fontSize: 15, borderRadius: radius.sm,
               background: state === "current" ? C.raised : "transparent",
               borderColor: state === "done" ? "transparent" : C.hair,
               color: state === "current" || (state === "done" && field === "reps") ? C.ink : state === "done" ? C.inkDust : C.inkWorn,
@@ -664,14 +663,14 @@ function ExerciseBlock({
           />
         );
         return (
-          <div key={st.id} style={{ ...grid, ...nums, position: "relative", minHeight: 40, fontSize: 13 }}>
+          <div key={st.id} style={{ ...grid, ...nums, position: "relative", minHeight: 40, fontSize: 15 }}>
             {state === "current" && <span style={{ position: "absolute", left: -12, top: 10, bottom: 10, width: 2, borderRadius: 1, background: C.accent }} />}
             <span style={{ color: state === "current" ? C.ink : C.inkWorn }}>{i + 1}</span>
             <span style={{ color: C.inkWorn, whiteSpace: "nowrap" }}>{previousAt(i)}</span>
             <span>{cell("weight", st.done ? (isBw ? "BW" : "–") : hint.w)}</span>
             <span style={{ position: "relative", width: CELL_W.reps }}>
               {cell("reps", hint.reps)}
-              {st.done && isRecord(st) && <span role="img" aria-label="Record" style={{ position: "absolute", left: "100%", marginLeft: -9, top: "50%", transform: "translateY(-50%)", fontSize: 11, color: C.accent, pointerEvents: "none" }}>★</span>}
+              {st.done && isRecord(st) && <span role="img" aria-label="Record" style={{ position: "absolute", left: "100%", marginLeft: -9, top: "50%", transform: "translateY(-50%)", fontSize: 13, color: C.accent, pointerEvents: "none" }}>★</span>}
             </span>
             <span>{cell("rpe", "–")}</span>
             <button
@@ -688,7 +687,7 @@ function ExerciseBlock({
               style={{ width: 32, height: 40, padding: 0, border: "none", background: "none", cursor: "default", display: "flex", alignItems: "center", justifyContent: "center" }}
             >
               <span style={{
-                width: 28, height: 28, borderRadius: radius.sm, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13,
+                width: 28, height: 28, borderRadius: radius.sm, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15,
                 border: `1px solid ${state === "current" ? C.hair : "transparent"}`,
                 background: state === "current" ? C.raised : "transparent",
                 color: st.done ? C.ink : repsOk ? C.inkDust : C.inkWorn,

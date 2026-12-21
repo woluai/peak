@@ -20,12 +20,13 @@ body,
 }
 body {
   font-family: "Archivo", -apple-system, system-ui, sans-serif;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 430;
   /* The Tabular Rule: every number lines up (DESIGN.md → Typography). */
   font-variant-numeric: tabular-nums lining-nums;
-  background: #110f0d;
-  color: #eeebe5;
+  background: #0B212D;
+  color: #F1F6F5;
   overscroll-behavior: none;
 }
 /* Press feedback (DESIGN.md → Buttons): instant down to 0.97, 120ms release. */
@@ -36,8 +37,10 @@ body {
   transform: scale(0.97);
   transition: none;
 }
-.pk-press:focus-visible {
-  outline: 2px solid #5eaceb;
+button:focus-visible,
+[role="button"]:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #DDF0F2;
   outline-offset: 2px;
 }
 ::-webkit-scrollbar {
@@ -106,7 +109,7 @@ input[type="number"] {
   align-items: center;
   justify-content: center;
   padding: 32px 16px;
-  background: radial-gradient(1200px 700px at 50% -10%, #202329 0%, #131417 55%, #0d0e10 100%);
+  background: #050E14;
 }
 
 .device {
@@ -124,7 +127,7 @@ input[type="number"] {
   position: relative;
   width: 390px;
   height: 844px;
-  background: #110f0d;
+  background: #0B212D;
   border-radius: 46px;
   overflow: hidden;
 }
@@ -134,7 +137,7 @@ input[type="number"] {
 @media (max-width: 480px), (max-height: 720px) and (max-width: 900px) {
   .page {
     padding: 0;
-    background: #110f0d;
+    background: #0B212D;
     align-items: stretch;
     /* Anchor to the viewport so the percentage-height children below resolve.
        Without a definite height here, `.device`/`.screen` height:100% collapse to

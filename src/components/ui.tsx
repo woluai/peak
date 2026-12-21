@@ -1,5 +1,5 @@
-// Peak — shared UI primitives + formatting helpers, in "Chalk on Iron" (DESIGN.md):
-// graphite and chalk, one cobalt accent, Archivo, no cards-in-cards, no glows.
+// Peak — shared UI primitives + formatting helpers, (DESIGN.md):
+// dark teal, soft white, coral for buttons and your own data, no cards-in-cards.
 // Tab screens build on the helpers at the bottom (Section, StatusRow, Row, heroNum).
 
 import { useState, type CSSProperties, type ReactNode } from "react";
@@ -46,7 +46,7 @@ export const tierForScore = (score: number | null | undefined): TierId | null =>
   score == null ? null : tierFromPct(score);
 
 // ── Card ──────────────────────────────────────────────────────────────────────
-// A quiet Raised Graphite surface for overlays and sheets. Tab screens separate
+// A quiet raised surface for overlays and sheets. Tab screens separate
 // groups with space and a Section title instead. `glow` is accepted and ignored
 // (the No Glow Rule) so older call sites keep compiling.
 export function Card({ children, style, onClick }: { children: ReactNode; style?: CSSProperties; onClick?: () => void; glow?: string }) {
@@ -70,7 +70,7 @@ export function Card({ children, style, onClick }: { children: ReactNode; style?
 // A plain label with a ramp dot: tier is a capability mark, never a filled pill.
 export function TierBadge({ tier, small }: { tier: TierId | null; small?: boolean }) {
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: small ? 11 : 12, fontWeight: 500, color: tier ? C.inkDust : C.inkWorn, whiteSpace: "nowrap" }}>
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: small ? 13 : 14, fontWeight: 500, color: tier ? C.inkDust : C.inkWorn, whiteSpace: "nowrap" }}>
       {tier === "peak" ? <span style={{ color: C.accent }}>★</span> : <Dot color={tier ? tierColor(tier) : C.ghost} />}
       {tierLabel(tier)}
     </span>
@@ -135,8 +135,8 @@ export function StatTile({
   if (variant === "compact") {
     return (
       <div style={{ flex: wide ? 1.25 : 1, background: C.raised, borderRadius: radius.md, padding: "9px 11px" }}>
-        <div style={{ fontSize: 18, fontWeight: 600, color: valColor, lineHeight: 1.1 }}>{value}</div>
-        <div style={{ fontSize: 11, color: C.inkWorn, marginTop: 4 }}>{label}</div>
+        <div style={{ fontSize: 19, fontWeight: 600, color: valColor, lineHeight: 1.1 }}>{value}</div>
+        <div style={{ fontSize: 13, color: C.inkWorn, marginTop: 4 }}>{label}</div>
       </div>
     );
   }
@@ -144,9 +144,9 @@ export function StatTile({
   // "card" and "totals": no box, the value over a Label (no equal-size tile grids).
   return (
     <div style={{ flex: 1, minWidth: 0 }}>
-      {variant === "totals" && <div style={{ fontSize: 11, color: C.inkWorn, marginBottom: 4 }}>{label}</div>}
+      {variant === "totals" && <div style={{ fontSize: 13, color: C.inkWorn, marginBottom: 4 }}>{label}</div>}
       <div style={{ fontSize: 20, fontWeight: 600, color: valColor, lineHeight: 1.1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{value}</div>
-      {variant !== "totals" && <div style={{ fontSize: 11, color: C.inkWorn, marginTop: 4, lineHeight: 1.3 }}>{label}</div>}
+      {variant !== "totals" && <div style={{ fontSize: 13, color: C.inkWorn, marginTop: 4, lineHeight: 1.3 }}>{label}</div>}
     </div>
   );
 }
@@ -161,15 +161,15 @@ export function StatCard({ children }: { children: ReactNode }) {
 export function SectionTitle({ children, sub }: { children: ReactNode; sub?: string }) {
   return (
     <div style={{ marginBottom: 14 }}>
-      <div style={{ fontSize: 15, fontWeight: 600, color: C.ink }}>{children}</div>
-      {sub && <div style={{ fontSize: 12, lineHeight: "18px", color: C.inkDust, marginTop: 2, maxWidth: "46ch" }}>{sub}</div>}
+      <div style={{ fontSize: 16, fontWeight: 600, color: C.ink }}>{children}</div>
+      {sub && <div style={{ fontSize: 14, lineHeight: "20px", color: C.inkDust, marginTop: 2, maxWidth: "46ch" }}>{sub}</div>}
     </div>
   );
 }
 
 /** Small sentence-case line above a title (no tracked uppercase eyebrows). */
 export function Kicker({ children }: { children: ReactNode }) {
-  return <div style={{ fontSize: 13, color: C.inkDust }}>{children}</div>;
+  return <div style={{ fontSize: 15, color: C.inkDust }}>{children}</div>;
 }
 
 // ── Screen title — the date/context line over a 28px title that heads each tab
@@ -181,7 +181,7 @@ export function ScreenTitle({ kicker, aside, children }: { kicker: ReactNode; as
         <Kicker>{kicker}</Kicker>
         {aside}
       </div>
-      <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 650, letterSpacing: "-0.01em", color: C.ink, margin: "6px 0 0" }}>{children}</h1>
+      <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 600, letterSpacing: "-0.01em", color: C.ink, margin: "6px 0 0" }}>{children}</h1>
     </>
   );
 }
@@ -209,8 +209,8 @@ export function SectionHeader({ kicker, title, sub }: { kicker?: string; title: 
 export function SectionHead({ title, right }: { title: string; right?: string }) {
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "22px 2px 11px" }}>
-      <span style={{ fontSize: 15, fontWeight: 600, color: C.ink }}>{title}</span>
-      {right && <span style={{ fontSize: 12, color: C.inkWorn }}>{right}</span>}
+      <span style={{ fontSize: 16, fontWeight: 600, color: C.ink }}>{title}</span>
+      {right && <span style={{ fontSize: 14, color: C.inkWorn }}>{right}</span>}
     </div>
   );
 }
@@ -222,7 +222,7 @@ export function CircleButton({ children, onClick, ariaLabel }: { children: React
       onClick={onClick}
       aria-label={ariaLabel}
       className="pk-press"
-      style={{ width: 36, height: 36, borderRadius: radius.md, border: "none", background: C.fill, cursor: "default", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+      style={{ width: 36, height: 36, borderRadius: radius.md, border: "none", background: C.fill, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
     >
       {children}
     </button>
@@ -238,13 +238,13 @@ export function StreakBadge({ streak }: { streak: number }) {
       display: "flex", alignItems: "center", justifyContent: "center",
       border: `1.5px solid ${lit ? C.ink : C.ghost}`,
     }}>
-      <span style={{ fontSize: 13, fontWeight: 600, color: lit ? C.ink : C.inkWorn }}>{streak}</span>
+      <span style={{ fontSize: 15, fontWeight: 600, color: lit ? C.ink : C.inkWorn }}>{streak}</span>
     </span>
   );
 }
 
 // Load-type flags share one neutral label style (no category colour, no caps).
-const badgeStyle: CSSProperties = { fontSize: 11, fontWeight: 500, color: C.inkDust, background: C.fill, padding: "1px 6px", borderRadius: radius.sm, whiteSpace: "nowrap" };
+const badgeStyle: CSSProperties = { fontSize: 13, fontWeight: 500, color: C.inkDust, background: C.fill, padding: "1px 6px", borderRadius: radius.sm, whiteSpace: "nowrap" };
 
 // ── "Per arm" badge — flags a per-implement (dumbbell/kettlebell) lift. Canonical
 //    style; the half-dozen call sites used to spell this inline with drifted px. ─
@@ -276,21 +276,20 @@ export function ExerciseHeader({ name, perArm, bodyweight, subtitle }: { name: s
   return (
     <>
       <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 15, fontWeight: 600, color: C.ink }}>{name}</span>
+        <span style={{ fontSize: 16, fontWeight: 600, color: C.ink }}>{name}</span>
         {perArm && <PerArmBadge />}
         {bodyweight && <BodyweightBadge />}
       </div>
       {subtitle != null && (
-        <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>{subtitle}</div>
+        <div style={{ fontSize: 13, color: C.muted, marginTop: 3 }}>{subtitle}</div>
       )}
     </>
   );
 }
 
 // ── Buttons / inputs ────────────────────────────────────────────────────────
-// Primary: Chalk fill, Graphite text, one per screen. Full width (48px, thumb zone)
-// by default; `inline` gives the 40px auto-width form used beside a lead element.
-// Actions use ink, never the accent.
+// Primary: coral, one per screen. Full width by default; `inline` is the small form
+// that sits beside something.
 export function PrimaryButton({ children, onClick, disabled, style, inline }: { children: ReactNode; onClick?: () => void; disabled?: boolean; style?: CSSProperties; inline?: boolean }) {
   return (
     <button
@@ -299,15 +298,15 @@ export function PrimaryButton({ children, onClick, disabled, style, inline }: { 
       disabled={disabled}
       style={{
         width: inline ? "auto" : "100%",
-        height: inline ? 40 : 48,
+        height: inline ? 40 : 52,
         padding: inline ? "0 18px" : "0 16px",
-        fontSize: inline ? 14 : 15,
+        fontSize: inline ? 15 : 16,
         fontWeight: 600,
         borderRadius: radius.md,
         border: "none",
-        cursor: "default",
-        background: disabled ? C.fill : C.ink,
-        color: disabled ? C.inkWorn : C.ground,
+        cursor: "pointer",
+        background: disabled ? C.fill : C.action,
+        color: disabled ? C.inkWorn : C.onAction,
         ...style,
       }}
     >
@@ -316,14 +315,14 @@ export function PrimaryButton({ children, onClick, disabled, style, inline }: { 
   );
 }
 
-// Quiet: Chalk Dust fill, Chalk text, 32px. `color` is accepted and ignored
+// Quiet: a faint fill and white text, 36px. `color` is accepted and ignored
 // (buttons don't carry category colour) so older call sites keep compiling.
 export function GhostButton({ children, onClick, style }: { children: ReactNode; onClick?: () => void; color?: string; style?: CSSProperties }) {
   return (
     <button
       className="pk-press"
       onClick={onClick}
-      style={{ height: 32, fontSize: 13, fontWeight: 500, padding: "0 12px", borderRadius: radius.md, border: "none", cursor: "default", background: C.fill, color: C.ink, whiteSpace: "nowrap", ...style }}
+      style={{ height: 36, fontSize: 15, fontWeight: 600, padding: "0 14px", borderRadius: radius.md, border: "none", cursor: "pointer", background: C.fill, color: C.ink, whiteSpace: "nowrap", ...style }}
     >
       {children}
     </button>
@@ -333,17 +332,17 @@ export function GhostButton({ children, onClick, style }: { children: ReactNode;
 export const inputStyle: CSSProperties = {
   width: "100%",
   boxSizing: "border-box",
-  fontSize: 15,
+  fontSize: 16,
   color: C.ink,
-  background: C.raised,
-  border: `1px solid ${C.hair}`,
+  background: C.field,
+  border: "1px solid transparent",
   borderRadius: radius.md,
   padding: "11px 12px",
   outline: "none",
 };
 
 /** Tiny centered uppercase column header for set-table grids (Set / kg / Reps / RPE). */
-export const colLabel: CSSProperties = { fontSize: 11, color: C.inkWorn, textAlign: "center" };
+export const colLabel: CSSProperties = { fontSize: 13, color: C.inkWorn, textAlign: "center" };
 
 /** Compact centered numeric cell input for set-table grids (mono, tighter padding). */
 export const cellInput: CSSProperties = {
@@ -351,13 +350,13 @@ export const cellInput: CSSProperties = {
   padding: "8px 6px",
   textAlign: "center",
   borderRadius: radius.sm,
-  fontSize: 15,
+  fontSize: 16,
 };
 
 /** The uppercase mono-tracked label style above form inputs. Shared so feature
  *  files don't re-spell it inline (Field consumes it; SessionEditor etc. reuse). */
 export const fieldLabelStyle: CSSProperties = {
-  fontSize: 12,
+  fontSize: 14,
   color: C.inkWorn,
   marginBottom: 6,
   display: "block",
@@ -368,13 +367,13 @@ export function Field({ label, children, hint }: { label: string; children: Reac
     <div style={{ marginBottom: 14 }}>
       <label style={fieldLabelStyle}>{label}</label>
       {children}
-      {hint && <div style={{ fontSize: 11, color: C.muted, marginTop: 5, lineHeight: 1.4 }}>{hint}</div>}
+      {hint && <div style={{ fontSize: 13, color: C.muted, marginTop: 5, lineHeight: 1.4 }}>{hint}</div>}
     </div>
   );
 }
 
-// Segment-style choice: the picked one is Overlay Graphite with Chalk text, the rest
-// Worn Chalk on Chalk Dust. `color` is accepted and ignored (no category colour).
+// Segment-style choice: the picked one is lighter with white text, the rest
+// soft text on a faint fill. `color` is accepted and ignored (no category colour).
 export function Chip({ active, onClick, children }: { active?: boolean; color?: string; onClick?: () => void; children: ReactNode }) {
   return (
     <button
@@ -382,15 +381,15 @@ export function Chip({ active, onClick, children }: { active?: boolean; color?: 
       onClick={onClick}
       aria-pressed={active}
       style={{
-        height: 32,
-        fontSize: 13,
+        height: 36,
+        fontSize: 15,
         fontWeight: 500,
         padding: "0 12px",
         borderRadius: radius.md,
-        cursor: "default",
+        cursor: "pointer",
         border: "none",
-        background: active ? C.overlay : C.fill,
-        color: active ? C.ink : C.inkWorn,
+        background: active ? C.overlay2 : C.fill,
+        color: active ? C.ink : C.inkDust,
       }}
     >
       {children}
@@ -429,7 +428,7 @@ export function DurationInput({
     MozAppearance: "textfield" as CSSProperties["MozAppearance"],
   };
   const colon = (
-    <span style={{ color: C.muted, fontFamily: mono, fontSize: 18, paddingBottom: 2 }}>:</span>
+    <span style={{ color: C.muted, fontFamily: mono, fontSize: 19, paddingBottom: 2 }}>:</span>
   );
 
   return (
@@ -462,7 +461,7 @@ export function DurationInput({
   );
 }
 const segLabel: CSSProperties = {
-  fontSize: 11,
+  fontSize: 13,
   color: C.inkWorn,
   textAlign: "center",
   marginTop: 4,
@@ -492,7 +491,7 @@ export function UnitToggle({ kind, style }: { kind: keyof typeof UNIT_PAIR; styl
         const on = sys === o.value;
         return (
           <span key={o.value} style={{ display: "inline-flex", alignItems: "center" }}>
-            {i === 1 && <span style={{ color: C.line2, fontSize: 10, margin: "0 1px" }}>·</span>}
+            {i === 1 && <span style={{ color: C.line2, fontSize: 13, margin: "0 1px" }}>·</span>}
             <button
               type="button"
               aria-pressed={on}
@@ -502,7 +501,7 @@ export function UnitToggle({ kind, style }: { kind: keyof typeof UNIT_PAIR; styl
                 border: "none",
                 cursor: "pointer",
                 padding: "2px 3px",
-                fontSize: 11,
+                fontSize: 13,
                 fontWeight: on ? 600 : 500,
                 color: on ? C.ink : C.inkWorn,
                 transition: "color .15s",
@@ -560,14 +559,14 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   return (
     <div
       onClick={onClose}
-      style={{ position: "absolute", inset: 0, zIndex: Z_INDEX.sheet, background: "rgba(0,0,0,0.6)", animation: "fadeIn .2s ease", display: "flex", alignItems: "flex-end" }}
+      style={{ position: "absolute", inset: 0, zIndex: Z_INDEX.sheet, background: "rgba(4,14,20,0.6)", animation: "fadeIn .2s ease", display: "flex", alignItems: "flex-end" }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
         style={{ width: "100%", background: C.raised, borderRadius: `${radius.xxl}px ${radius.xxl}px 0 0`, boxShadow: "0 1px 2px rgb(0 0 0 / .24), 0 8px 24px rgb(0 0 0 / .32)", padding: "10px 24px 30px", animation: "sheetUp .26s cubic-bezier(.23,1,.32,1)", maxHeight: "90%", overflowY: "auto" }}
       >
         <div style={{ width: 36, height: 4, borderRadius: 2, background: C.ghost, margin: "0 auto 18px" }} />
-        <div style={{ fontSize: 20, fontWeight: 650, color: C.ink, marginBottom: 16 }}>{title}</div>
+        <div style={{ fontSize: 20, fontWeight: 600, color: C.ink, marginBottom: 16 }}>{title}</div>
         {children}
       </div>
     </div>
@@ -586,7 +585,7 @@ export function SourceTag({ provenance }: { provenance: CurveProvenance }) {
 
 // ── Confidence dot row ────────────────────────────────────────────────────────
 export function ConfidenceMeter({ confidence }: { confidence: number | null }) {
-  if (confidence == null) return <span style={{ fontSize: 11, color: C.inkWorn }}>conf —</span>;
+  if (confidence == null) return <span style={{ fontSize: 13, color: C.inkWorn }}>conf —</span>;
   const dots = 5;
   const lit = Math.round(confidence * dots);
   return (
@@ -598,21 +597,27 @@ export function ConfidenceMeter({ confidence }: { confidence: number | null }) {
   );
 }
 
-// ── Chalk on Iron helpers for the tab screens (DESIGN.md → Components) ─────────
+// ── Helpers for the tab screens (DESIGN.md → Components) ─────────
 /** Tabular lining figures (set globally too; use where an element resets font settings). */
 export const nums: CSSProperties = { fontVariantNumeric: "tabular-nums lining-nums" };
 
-/** Hero numeral: Archivo at its condensed width, used only for the one lead number. */
-export const heroNum = (size: number): CSSProperties => ({ ...nums, fontSize: size, lineHeight: 1, fontWeight: 650, fontStretch: "72%", letterSpacing: "-0.01em", color: C.ink });
+/** A page's own heading. */
+export const h2Style: CSSProperties = { margin: 0, fontSize: 26, lineHeight: "32px", fontWeight: 600, letterSpacing: "-0.018em", color: C.ink };
+
+/** The full-width panel behind a picture: a graph, the lifts, a route. */
+export const panelStyle: CSSProperties = { margin: "0 -24px", padding: "16px 24px", background: C.panel };
+
+/** A big number. */
+export const heroNum = (size: number): CSSProperties => ({ ...nums, fontSize: size, lineHeight: 1, fontWeight: 600, letterSpacing: "-0.022em", color: C.ink });
 
 /** The unit beside a hero numeral ("km", "/ 100"). */
-export const unitStyle: CSSProperties = { fontSize: 15, fontWeight: 500, color: C.inkDust };
+export const unitStyle: CSSProperties = { fontSize: 16, fontWeight: 500, color: C.inkDust };
 
 /** Purpose line or explanation under a lead element. */
-export const proseStyle: CSSProperties = { fontSize: 13, lineHeight: "20px", color: C.inkDust, margin: "10px 0 0", maxWidth: "38ch" };
+export const proseStyle: CSSProperties = { fontSize: 15, lineHeight: "22px", color: C.inkDust, margin: "10px 0 0", maxWidth: "38ch" };
 
-/** Label: 11px Worn Chalk, sentence case (column headers, axis labels, "Coach"). */
-export const labelStyle: CSSProperties = { fontSize: 11, lineHeight: "14px", color: C.inkWorn };
+/** Label: 13px, quiet, sentence case (column headers, axis labels, "Coach"). */
+export const labelStyle: CSSProperties = { fontSize: 13, lineHeight: "18px", color: C.inkWorn };
 
 /** 6px status dot. Always beside a word, never colour alone. */
 export function Dot({ color, size = 6 }: { color: string; size?: number }) {
@@ -624,32 +629,32 @@ export function Section({ name, aside, top = 40, children }: { name: ReactNode; 
   return (
     <section style={{ marginTop: top }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 14 }}>
-        <span style={{ fontSize: 15, fontWeight: 600, color: C.ink }}>{name}</span>
-        {aside != null && <span style={{ ...nums, fontSize: 12, color: C.inkWorn }}>{aside}</span>}
+        <span style={{ fontSize: 16, fontWeight: 600, color: C.ink }}>{name}</span>
+        {aside != null && <span style={{ ...nums, fontSize: 14, color: C.inkWorn }}>{aside}</span>}
       </div>
       {children}
     </section>
   );
 }
 
-/** Status row: label, value in Chalk, then a dot and one word on the right. */
+/** Status row: label, value, then a dot and one word on the right. */
 export function StatusRow({ label, value, tone, word }: { label: ReactNode; value: ReactNode; tone: string; word: string }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", height: 36, fontSize: 13 }}>
+    <div style={{ display: "flex", alignItems: "center", height: 40, fontSize: 15 }}>
       <span style={{ width: 84, flexShrink: 0, color: C.inkDust }}>{label}</span>
       <span style={{ ...nums, flex: 1, minWidth: 0, color: C.ink }}>{value}</span>
-      <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: C.inkDust }}><Dot color={tone} />{word}</span>
+      <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: C.inkDust }}><Dot color={tone} />{word}</span>
     </div>
   );
 }
 
-/** Plain list row (36px). `current` draws the 2px cobalt margin bar that marks "now". */
+/** Plain list row (44px). `current` draws the 2px coral margin bar that marks "now". */
 export function Row({ children, onClick, current, style }: { children: ReactNode; onClick?: () => void; current?: boolean; style?: CSSProperties }) {
   return (
     <div
       onClick={onClick}
       role={onClick ? "button" : undefined}
-      style={{ position: "relative", display: "flex", alignItems: "center", gap: 12, minHeight: 36, fontSize: 13, color: C.ink, cursor: onClick ? "pointer" : undefined, ...style }}
+      style={{ position: "relative", display: "flex", alignItems: "center", gap: 12, minHeight: 44, fontSize: 16, color: C.ink, cursor: onClick ? "pointer" : undefined, ...style }}
     >
       {current && <span style={{ position: "absolute", left: -12, top: 9, bottom: 9, width: 2, borderRadius: 1, background: C.accent }} />}
       {children}

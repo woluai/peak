@@ -156,7 +156,7 @@ export function LogSheet() {
             return (
               <div key={ei} style={{ margin: "8px 0 24px" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span style={{ fontSize: 15, fontWeight: 600, color: C.ink }}>{name}</span>
+                  <span style={{ fontSize: 16, fontWeight: 600, color: C.ink }}>{name}</span>
                   {ex && isPerArm(ex) && <PerArmBadge />}
                   <button className="pk-press" onClick={() => removeEntry(ei)} style={{ ...plainButton, marginLeft: "auto" }} aria-label={`Remove ${name}`}>×</button>
                 </div>
@@ -168,7 +168,7 @@ export function LogSheet() {
                 </div>
                 {entry.sets.map((st, si) => (
                   <div key={si} style={{ ...GRID, minHeight: 44 }}>
-                    <span style={{ ...nums, fontSize: 13, color: C.inkDust }}>{si + 1}</span>
+                    <span style={{ ...nums, fontSize: 15, color: C.inkDust }}>{si + 1}</span>
                     <NumInput value={st.weight} onChange={(v) => setSetField(ei, si, "weight", v)} placeholder={isBw ? "0" : "–"} step="0.5" label={`${name}, set ${si + 1} weight`} style={cellInput} />
                     <NumInput value={st.reps} onChange={(v) => setSetField(ei, si, "reps", v)} placeholder="0" label={`${name}, set ${si + 1} reps`} style={cellInput} />
                     <NumInput value={st.rpe} onChange={(v) => setSetField(ei, si, "rpe", v)} placeholder="–" label={`${name}, set ${si + 1} RPE`} style={cellInput} />

@@ -1,7 +1,7 @@
 import { C, mono, glow, hexA } from "../theme";
 
 // Goal milestone ladder: completed steps show checks, the current one glows,
-// upcoming ones are dim numbered nodes; the track fills lime through completed segments.
+// upcoming ones are dim numbered nodes; the track fills coral through completed segments.
 // When `onPick` is supplied the nodes become tappable so the user can mark
 // progress (tap a node to complete through it; tap a done node to roll back).
 export function Stepper({
@@ -41,7 +41,7 @@ export function Stepper({
             </svg>
           );
         } else {
-          inner = <span style={{ fontFamily: mono, fontSize: 11, fontWeight: 700, color: C.muted2 }}>{i + 1}</span>;
+          inner = <span style={{ fontFamily: mono, fontSize: 13, fontWeight: 600, color: C.muted2 }}>{i + 1}</span>;
         }
 
         return (
@@ -54,7 +54,7 @@ export function Stepper({
                   height: isCur ? 30 : 26,
                   borderRadius: "50%",
                   background: done ? C.accent : C.innerAlt,
-                  border: isCur ? `2.5px solid ${C.accent}` : done ? "none" : "1.5px solid rgba(255,255,255,0.14)",
+                  border: isCur ? `2.5px solid ${C.accent}` : done ? "none" : `1.5px solid ${C.ghost}`,
                   boxShadow: isCur ? glow.box(hexA(C.accent, 0.55)) : "none",
                   display: "flex",
                   alignItems: "center",
@@ -67,13 +67,12 @@ export function Stepper({
               </div>
               <div
                 style={{
-                  fontSize: 9.5,
+                  fontSize: 13,
                   fontWeight: 600,
                   color: done ? C.ink3 : isCur ? C.accent : C.muted2,
                   textAlign: "center",
                   marginTop: 7,
                   lineHeight: 1.15,
-                  letterSpacing: "0.2px",
                 }}
               >
                 {label}
@@ -86,7 +85,7 @@ export function Stepper({
                   height: 3,
                   borderRadius: 2,
                   marginTop: 13,
-                  background: !locked && i < completed ? C.accent : "rgba(255,255,255,0.1)",
+                  background: !locked && i < completed ? C.accent : C.hair,
                 }}
               />
             )}

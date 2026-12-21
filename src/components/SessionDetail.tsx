@@ -37,12 +37,12 @@ export function SessionDetail() {
           className="pk-press"
           onClick={close}
           aria-label="Back"
-          style={{ height: 32, margin: "0 0 0 -4px", padding: "0 4px", display: "flex", alignItems: "center", gap: 8, border: "none", background: "none", color: C.inkDust, fontSize: 13, cursor: "default" }}
+          style={{ height: 32, margin: "0 0 0 -4px", padding: "0 4px", display: "flex", alignItems: "center", gap: 8, border: "none", background: "none", color: C.inkDust, fontSize: 15, cursor: "default" }}
         >
           <svg width="7" height="12" viewBox="0 0 7 12" aria-hidden><path d="M6 1L1 6l5 5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
           {s.tab[0].toUpperCase() + s.tab.slice(1)}
         </button>
-        <span style={{ ...nums, marginLeft: "auto", fontSize: 12, color: C.inkWorn, textAlign: "right" }}>
+        <span style={{ ...nums, marginLeft: "auto", fontSize: 14, color: C.inkWorn, textAlign: "right" }}>
           {item && `${item.type} · ${fmtWhen(item.at)}`}
         </span>
         {item && (
@@ -102,7 +102,7 @@ function Report({ item }: { item: SessionItem }) {
 
   return (
     <div style={{ flex: 1, overflowY: "auto", padding: "4px 24px 48px" }}>
-      <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 650, letterSpacing: "-0.01em", color: C.ink, margin: 0, overflowWrap: "anywhere" }}>{item.title}</h1>
+      <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 600, letterSpacing: "-0.01em", color: C.ink, margin: 0, overflowWrap: "anywhere" }}>{item.title}</h1>
       {hero && (
         <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 14 }}>
           <span style={heroNum(64)}>{hero.value}</span>
@@ -204,7 +204,7 @@ function ExerciseBlock({ ex, sys, prev, starred, onOpen }: {
   return (
     <div>
       <button className="pk-press" onClick={onOpen} style={{ ...linkStyle, minHeight: 32 }}>
-        <span style={{ fontSize: 15, fontWeight: 600 }}>{ex.name}</span>
+        <span style={{ fontSize: 16, fontWeight: 600 }}>{ex.name}</span>
         {ex.perArm && <PerArmBadge />}
         {bodyweight && <BodyweightBadge />}
         <Chevron />
@@ -223,7 +223,7 @@ function ExerciseBlock({ ex, sys, prev, starred, onOpen }: {
         <span />
       </div>
       {ex.sets.map((set, i) => (
-        <div key={i} style={{ ...SET_COLS, minHeight: 26, fontSize: 13, color: C.ink }}>
+        <div key={i} style={{ ...SET_COLS, minHeight: 26, fontSize: 15, color: C.ink }}>
           <span style={{ color: C.inkWorn }}>{i + 1}</span>
           <span>{setLabel({ kg: set.weightKg, reps: set.reps }, set.bodyweight, sys, ex.perArm)}</span>
           <span style={{ color: C.inkDust }}>{set.rpe ?? ""}</span>
@@ -244,7 +244,7 @@ function CardioRow({ c, sys, onOpen }: { c: SessionCardioRow; sys: UnitSystem; o
     c.avgHrBpm != null ? `${c.avgHrBpm} bpm` : "",
   ];
   return (
-    <button className="pk-press" onClick={onOpen} style={{ ...linkStyle, ...nums, minHeight: 36, fontSize: 13 }}>
+    <button className="pk-press" onClick={onOpen} style={{ ...linkStyle, ...nums, minHeight: 36, fontSize: 15 }}>
       <span>{parts.filter(Boolean).join(" · ")}</span>
       <Chevron />
     </button>

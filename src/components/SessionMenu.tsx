@@ -141,7 +141,7 @@ export function EllipsisMenu({
                     border: "none",
                     background: arming ? C.fill : "transparent",
                     cursor: "default",
-                    fontSize: 13,
+                    fontSize: 15,
                     fontWeight: 500,
                     color: a.danger || arming ? C.error : C.ink,
                   }}

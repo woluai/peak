@@ -77,7 +77,7 @@ export function ProjectionChart({
         <line key={`g${i}`} x1={padL} y1={padT + ph * f} x2={W - padR} y2={padT + ph * f} stroke={C.line3} strokeWidth={1} />
       ))}
       {/* "now" divider */}
-      <line x1={X(nowI)} y1={padT - 4} x2={X(nowI)} y2={padT + ph} stroke="rgba(255,255,255,0.18)" strokeWidth={1} strokeDasharray="2 3" />
+      <line x1={X(nowI)} y1={padT - 4} x2={X(nowI)} y2={padT + ph} stroke={C.hair} strokeWidth={1} strokeDasharray="2 3" />
       <path d={area} fill={`url(#${gid})`} />
       <path d={solid} fill="none" stroke={color} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
       {hasProj && (
@@ -167,7 +167,7 @@ export function BellCurve({ pct, color }: { pct: number; color: string }) {
       </defs>
       <path d={fill} fill={`url(#${gid})`} />
       <path d={curve} fill="none" stroke={color} strokeWidth={1.6} opacity={0.92} strokeLinejoin="round" />
-      <line x1={xOf(zmin)} y1={bot} x2={xOf(zmax)} y2={bot} stroke="rgba(255,255,255,0.12)" strokeWidth={1} />
+      <line x1={xOf(zmin)} y1={bot} x2={xOf(zmax)} y2={bot} stroke={C.hair} strokeWidth={1} />
       <line x1={mxp} y1={top - 3} x2={mxp} y2={bot} stroke={color} strokeWidth={1.2} strokeDasharray="3 3" opacity={0.9} />
       <circle cx={mxp} cy={myp} r={3.4} fill={color} stroke={C.inner} strokeWidth={1.6} />
     </svg>

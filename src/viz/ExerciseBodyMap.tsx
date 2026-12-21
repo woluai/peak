@@ -77,7 +77,7 @@ function Side({ body, fills, color, label }: { body: BodySide; fills: Record<str
           );
         })}
       </svg>
-      <div style={{ textAlign: "center", fontFamily: mono, fontSize: 9, letterSpacing: "1px", textTransform: "uppercase", color: C.muted, marginTop: 3 }}>
+      <div style={{ textAlign: "center", fontFamily: mono, fontSize: 13, color: C.muted, marginTop: 3 }}>
         {label}
       </div>
     </div>

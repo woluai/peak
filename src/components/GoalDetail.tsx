@@ -28,20 +28,20 @@ export function GoalDetail() {
         <button
           className="pk-press"
           onClick={close}
-          style={{ display: "flex", alignItems: "center", gap: 6, height: 32, margin: "0 0 0 -4px", padding: "0 4px", border: "none", background: "none", color: C.inkDust, fontSize: 13, cursor: "default" }}
+          style={{ display: "flex", alignItems: "center", gap: 6, height: 32, margin: "0 0 0 -4px", padding: "0 4px", border: "none", background: "none", color: C.inkDust, fontSize: 15, cursor: "default" }}
         >
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden><path d="M10 4L6 8l4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          Plan
+          Train
         </button>
       </div>
 
       <div style={{ flex: 1, overflowY: "auto", padding: "0 24px 40px" }}>
-        <div style={{ fontSize: 13, color: C.inkDust }}>{DIM_META[goal.dimension]?.label}</div>
-        <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 650, letterSpacing: "-0.01em", color: C.ink, margin: "6px 0 0" }}>{goal.name}</h1>
+        <div style={{ fontSize: 15, color: C.inkDust }}>{DIM_META[goal.dimension]?.label}</div>
+        <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 600, letterSpacing: "-0.01em", color: C.ink, margin: "6px 0 0" }}>{goal.name}</h1>
 
         <div style={{ ...nums, display: "flex", alignItems: "baseline", gap: 8, marginTop: 20 }}>
           {ladder.current == null ? (
-            <span style={{ fontSize: 28, fontWeight: 650, color: C.ink }}>Not tested</span>
+            <span style={{ fontSize: 28, fontWeight: 600, color: C.ink }}>Not tested</span>
           ) : (
             <>
               <span style={heroNum(64)}>{ladder.current}</span>
@@ -90,7 +90,7 @@ function Track({ track, gate, now, onTest }: { track: LeafTrack; gate: number | 
 
   if (!current) {
     return (
-      <div style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 40, fontSize: 13 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 40, fontSize: 15 }}>
         <span style={{ flex: 1, minWidth: 0, color: C.ink }}>{leaf.label}</span>
         <span style={{ color: C.inkWorn }}>not tested</span>
         {onTest && <GhostButton onClick={onTest}>Test</GhostButton>}
@@ -106,7 +106,7 @@ function Track({ track, gate, now, onTest }: { track: LeafTrack; gate: number | 
 
   return (
     <div style={{ ...nums, marginBottom: 24 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, color: C.ink }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 15, color: C.ink }}>
         <span style={{ fontWeight: 600 }}>{leaf.label}</span>
         <span style={{ whiteSpace: "nowrap" }}>{current.value}<span style={{ color: C.inkDust }}> / 100</span></span>
       </div>
@@ -149,7 +149,7 @@ function Timeline({ ladder, now }: { ladder: GoalLadder; now: Date }) {
     }[ladder.status];
     return (
       <>
-        <div style={{ fontSize: 15, fontWeight: 600, color: C.ink }}>{etaText(ladder, now)}</div>
+        <div style={{ fontSize: 16, fontWeight: 600, color: C.ink }}>{etaText(ladder, now)}</div>
         <p style={{ ...proseStyle, marginTop: 6 }}>{why}</p>
       </>
     );
@@ -168,7 +168,7 @@ function Timeline({ ladder, now }: { ladder: GoalLadder; now: Date }) {
 
   return (
     <>
-      <div style={{ fontSize: 15, fontWeight: 600, color: C.ink, ...nums }}>{etaText(ladder, now)}</div>
+      <div style={{ fontSize: 16, fontWeight: 600, color: C.ink, ...nums }}>{etaText(ladder, now)}</div>
       <div style={{ ...labelStyle, position: "relative", height: 14, marginTop: 14 }}>
         <span style={{ ...at(x(now.getTime())), color: C.ink, fontWeight: 600 }}>today</span>
       </div>

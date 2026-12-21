@@ -1,7 +1,7 @@
 // Peak — strength on the body: the 3D figure (2D heat map without WebGL2), which
 // replays past snapshots; what improved; the main lifts' curves; then the selected
-// muscle and every muscle as a dot plot. The Strength page leads with it, and the
-// Stats tab reuses the figure. Composition and recovery rows sit below, for Stats.
+// muscle and every muscle as a dot plot. The Strength page leads with it, and
+// the figure lives there. Composition and recovery rows sit below, for You.
 import { useEffect, useMemo, useState } from "react";
 import { usePeak } from "../store";
 import { C, heat, CAPABILITY_RAMP } from "../theme";
@@ -258,7 +258,7 @@ function DotRow({
       onClick={onClick}
       role={onClick ? "button" : undefined}
       aria-pressed={onClick ? !!selected : undefined}
-      style={{ display: "flex", alignItems: "center", height: 26, fontSize: 12, cursor: onClick ? "pointer" : undefined }}
+      style={{ display: "flex", alignItems: "center", height: 26, fontSize: 14, cursor: onClick ? "pointer" : undefined }}
     >
       <span style={{ width: 112, flexShrink: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: selected ? C.ink : C.inkDust, fontWeight: selected ? 600 : 400 }}>{label}</span>
       <div style={{ flex: 1, position: "relative", height: 10 }}>
@@ -275,11 +275,11 @@ function DotRow({
 // The lead number beside the figure. `when` names a past snapshot.
 function SelectedScore({ sel, anyTested, when }: { sel: Region | null; anyTested: boolean; when?: string }) {
   if (!sel) {
-    return <div style={{ ...labelStyle, fontSize: 13, lineHeight: "20px" }}>{when ?? (anyTested ? "Pick a muscle below" : "No muscle tested yet")}</div>;
+    return <div style={{ ...labelStyle, fontSize: 15, lineHeight: "22px" }}>{when ?? (anyTested ? "Pick a muscle below" : "No muscle tested yet")}</div>;
   }
   return (
     <>
-      <div style={{ fontSize: 13, color: C.inkDust }}>{sel.label}</div>
+      <div style={{ fontSize: 15, color: C.inkDust }}>{sel.label}</div>
       {sel.score != null ? (
         <>
           <div style={{ display: "flex", alignItems: "baseline", gap: 4, marginTop: 6 }}>
@@ -290,7 +290,7 @@ function SelectedScore({ sel, anyTested, when }: { sel: Region | null; anyTested
           {when && <div style={{ ...labelStyle, color: C.ink, marginTop: 2 }}>{when}</div>}
         </>
       ) : (
-        <div style={{ fontSize: 13, lineHeight: "20px", color: C.inkWorn, marginTop: 6 }}>{when ? `not tested ${when}` : "not tested yet"}</div>
+        <div style={{ fontSize: 15, lineHeight: "22px", color: C.inkWorn, marginTop: 6 }}>{when ? `not tested ${when}` : "not tested yet"}</div>
       )}
     </>
   );
@@ -327,7 +327,7 @@ function MuscleDetail({ sel, sys }: { sel: Region; sys: ReturnType<typeof usePea
 
   return (
     <div style={{ marginTop: 40 }}>
-      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>{sel.label}</div>
+      <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>{sel.label}</div>
       {tested ? (
         <>
           <Fact label="Tier"><TierBadge tier={tierForScore(est.peakScore)} small /></Fact>
@@ -402,7 +402,7 @@ function MiniMap({ view, regions, on, onClick }: { view: Side; regions: Region[]
   return (
     <button className="pk-press" onClick={onClick} aria-pressed={on} style={{ border: "none", background: "transparent", padding: 0, cursor: "default", display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
       <span style={{ opacity: on ? 1 : 0.55 }}><FlatMap view={view} regions={regions} gl width={36} /></span>
-      <span style={{ fontSize: 11, fontWeight: on ? 600 : 400, color: on ? C.ink : C.inkWorn }}>{view === "front" ? "Front" : "Back"}</span>
+      <span style={{ fontSize: 13, fontWeight: on ? 600 : 400, color: on ? C.ink : C.inkWorn }}>{view === "front" ? "Front" : "Back"}</span>
     </button>
   );
 }
@@ -453,7 +453,7 @@ function MostImproved({ snaps }: { snaps: MuscleSnapshot[] }) {
       )}
     >
       {up.map((r) => (
-        <div key={r.muscleGroup} style={{ display: "flex", alignItems: "center", height: 30, fontSize: 12 }}>
+        <div key={r.muscleGroup} style={{ display: "flex", alignItems: "center", height: 30, fontSize: 14 }}>
           <span style={{ width: 92, flexShrink: 0, color: C.inkDust }}>{muscleName(r.muscleGroup)}</span>
           <div style={{ flex: 1, position: "relative", height: 12 }} role="img" aria-label={`${r.from} to ${r.to}`}>
             <div style={{ position: "absolute", top: 5.5, left: 0, right: 0, height: 1, background: C.ghost }} />
@@ -488,7 +488,7 @@ function ticksFor(min: number, max: number): number[] {
 }
 
 const shortDate = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-const axisText: React.CSSProperties = { ...nums, fontSize: 11, fill: C.inkWorn };
+const axisText: React.CSSProperties = { ...nums, fontSize: 13, fill: C.inkWorn };
 
 // Per-session dots on a smoothed line; the projection is a ghost dashed line.
 function LiftChart({ curve, sys, onOpen }: { curve: LiftCurve; sys: UnitSystem; onOpen: () => void }) {
@@ -517,9 +517,9 @@ function LiftChart({ curve, sys, onOpen }: { curve: LiftCurve; sys: UnitSystem; 
   return (
     <button className="pk-press" onClick={onOpen} style={{ ...bare, display: "block", width: "100%", textAlign: "left" }}>
       <span style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
-        <span style={{ fontSize: 13, fontWeight: 600 }}>{curve.name} <span aria-hidden style={{ color: C.inkWorn, fontWeight: 400 }}>›</span></span>
-        <span style={{ ...nums, whiteSpace: "nowrap", fontSize: 17, fontWeight: 650 }}>
-          {best}<span style={{ fontSize: 12, fontWeight: 500, color: C.inkDust }}>&nbsp;{unit}</span>
+        <span style={{ fontSize: 15, fontWeight: 600 }}>{curve.name} <span aria-hidden style={{ color: C.inkWorn, fontWeight: 400 }}>›</span></span>
+        <span style={{ ...nums, whiteSpace: "nowrap", fontSize: 17, fontWeight: 600 }}>
+          {best}<span style={{ fontSize: 14, fontWeight: 500, color: C.inkDust }}>&nbsp;{unit}</span>
         </span>
       </span>
       <span style={{ ...labelStyle, ...nums, display: "block", marginTop: 2 }}>
@@ -556,13 +556,13 @@ export function CompositionSection() {
   const edit = () => s.set({ benchOpen: true, benchLeaf: "body_composition.ffmi" });
   const known = !!comp?.ffmi && !!comp.bodyFatPct;
   return (
-    <Section name="Composition" aside={known ? <GhostButton onClick={edit} style={{ margin: "-6px 0" }}>Update</GhostButton> : "not graded"}>
+    <Section name="Composition" aside={known ? <GhostButton onClick={edit} style={{ margin: "-6px 0" }}>Update</GhostButton> : "not ranked"}>
       {known ? (
         <Composition comp={comp} sys={s.data.unitSystem} />
       ) : (
         <>
           <p style={{ ...proseStyle, margin: "0 0 12px" }}>
-            Add your weight and body fat to see your lean mass and a healthy weight range. It never changes a grade.
+            Add your weight and body fat to see your lean mass and a healthy weight range. It never changes a rank.
           </p>
           <GhostButton onClick={edit}>Add weight and body fat</GhostButton>
         </>
@@ -621,8 +621,8 @@ function Composition({ comp, sys }: { comp: CompositionSnapshot; sys: ReturnType
   );
 }
 
-// Body-fat bands on one track: your band reads brighter, the chalk tick is the
-// essential floor, the cobalt tick is you.
+// Body-fat bands on one track: your band reads brighter, the white tick is the
+// essential floor, the coral tick is you.
 function BfBandBar({ band, bf, current }: { band: BandDefinition; bf: number; current: BfBand }) {
   const order: BfBand[] = ["essential", "athletic", "fitness", "average", "high"];
   const lo = band.edges.essential[0];
@@ -678,7 +678,7 @@ export function RecoveryRow({ snap, onOpen }: { snap: RecoverySnapshot; onOpen: 
       {snap.anyRecentTraining && (
         recovering.length > 0 ? (
           recovering.map((m) => (
-            <Row key={m.group} style={{ minHeight: 26, fontSize: 12 }}>
+            <Row key={m.group} style={{ minHeight: 26, fontSize: 14 }}>
               <Dot color={m.color} />
               <span style={{ flex: 1, color: C.inkDust }}>{m.label}</span>
               <span style={labelStyle}>ready {m.readyIn}</span>

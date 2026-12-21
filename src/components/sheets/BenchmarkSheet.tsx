@@ -1,5 +1,5 @@
 // Peak — the sheet that records a test result (§4.1, §4.2), and weight with body fat.
-// Gated on the store's benchOpen flag. The instructions live on the grade test page.
+// Gated on the store's benchOpen flag. The instructions live on the rank test page.
 import { useEffect, useState } from "react";
 import { usePeak } from "../../store";
 import { Sheet, Field, Chip, PrimaryButton, UnitToggle, DurationInput } from "../ui";

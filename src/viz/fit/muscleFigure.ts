@@ -1,5 +1,5 @@
 // Peak's MuscleGroup → the 3D fit figure's muscle names (fit.js MUSCLE_NAMES), plus the
-// figure's chalk-body colours. The figure's serratus and adductors have no Peak data
+// figure's pale-body colours. The figure's serratus and adductors have no Peak data
 // and stay plain body.
 import type { MuscleGroup } from "../../types";
 
@@ -23,10 +23,10 @@ export const FIG_MUSCLES: Record<MuscleGroup, string[]> = {
   tibialis: ["tibialis"],
 };
 
-// On the white body blue deepens with strength (light = starting, deep = your ceiling).
-export const FIG_RAMP: [string, string, string] = ["#a5d7ff", "#5eaceb", "#2f6fae"];
-export const FIG_BODY = "#f1eee8";
-export const FIG_UNTESTED = "#bdb8b0";
+// On the white body coral deepens with strength (light = starting, deep = your ceiling).
+export const FIG_RAMP: [string, string, string] = ["#F6D3C5", "#FF9C78", "#E0663D"];
+export const FIG_BODY = "#E9F0EF";
+export const FIG_UNTESTED = "#8FA6AC";
 export const FIG_LOOK = { body: FIG_BODY, ramp: FIG_RAMP, glow: 0, rim: 0.04, ghostColor: FIG_UNTESTED };
 
 const mixHex = (a: string, b: string, t: number) =>

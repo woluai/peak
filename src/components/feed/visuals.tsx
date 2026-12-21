@@ -1,6 +1,6 @@
 // Peak — the feed's pictures (DESIGN.md → Feed entry, Week strip): set ladder,
-// session-load body map, recent cardio efforts, score track, day columns. Chalk
-// is what you did, ghost is before or planned, clay is load, cobalt is now.
+// session-load body map, recent cardio efforts, score track, day columns. Solid
+// is what you did, ghost is before or planned, coral is load.
 
 import type { ReactNode } from "react";
 import { C, FATIGUE_RAMP } from "../../theme";
@@ -10,17 +10,17 @@ import { MUSCLE_TO_SVG } from "../../data/muscleMap";
 import type { Effort, LadderSet } from "../../engine/feed";
 import type { SessionMuscleShare } from "../../engine/sessionDetail";
 import type { UnitSystem } from "../../types";
-import { figKm, figPace, type Figure } from "./format";
+import { figKm, figPace, type StatFigure } from "./format";
 
-export function Stats({ items, size = 24 }: { items: (Figure & { label: string })[]; size?: number }) {
+export function Stats({ items, size = 24 }: { items: (StatFigure & { label: string })[]; size?: number }) {
   return (
     <div style={{ display: "flex", gap: 28, flexWrap: "wrap" }}>
       {items.map((s) => (
         <div key={s.label}>
           <div style={labelStyle}>{s.label}</div>
-          <div style={{ ...nums, fontSize: size, lineHeight: "30px", fontWeight: 650, color: C.ink, whiteSpace: "nowrap" }}>
+          <div style={{ ...nums, fontSize: size, lineHeight: "30px", fontWeight: 600, color: C.ink, whiteSpace: "nowrap" }}>
             {s.value}
-            {s.unit && <span style={{ fontSize: 12, fontWeight: 500, color: C.inkDust }}>{"\u00a0"}{s.unit}</span>}
+            {s.unit && <span style={{ fontSize: 14, fontWeight: 500, color: C.inkDust }}>{"\u00a0"}{s.unit}</span>}
           </div>
         </div>
       ))}
@@ -32,7 +32,7 @@ export const Star = () => <span style={{ color: C.accent }}>★</span>;
 
 export function BestLine({ children }: { children: ReactNode }) {
   return (
-    <div style={{ ...nums, display: "flex", gap: 6, marginTop: 14, fontSize: 13, color: C.ink }}>
+    <div style={{ ...nums, display: "flex", gap: 6, marginTop: 14, fontSize: 15, color: C.ink }}>
       <Star />
       <span style={{ minWidth: 0 }}>{children}</span>
     </div>
@@ -43,12 +43,12 @@ export function CoachLine({ children, top = 14 }: { children: ReactNode; top?: n
   return (
     <div style={{ marginTop: top }}>
       <div style={{ ...labelStyle, marginBottom: 3 }}>Coach</div>
-      <div style={{ ...nums, fontSize: 15, lineHeight: "22px", color: C.ink, maxWidth: "38ch" }}>{children}</div>
+      <div style={{ ...nums, fontSize: 16, lineHeight: "24px", color: C.ink, maxWidth: "38ch" }}>{children}</div>
     </div>
   );
 }
 
-/** One chalk bar per set (load × reps, or reps), last session's as thin ghost outlines. */
+/** One bar per set (load × reps, or reps), last session's as thin outlines. */
 export function SetLadder({ sets, prev, bodyweight, h = 92 }: { sets: LadderSet[]; prev?: LadderSet[] | null; bodyweight: boolean; h?: number }) {
   const all = [...sets, ...(prev ?? [])];
   const byReps = bodyweight || all.some((s) => !s.kg);
@@ -64,7 +64,7 @@ export function SetLadder({ sets, prev, bodyweight, h = 92 }: { sets: LadderSet[
         return (
           <div key={i} style={{ flex: 1, maxWidth: 46, minWidth: 0, height: "100%", display: "flex", alignItems: "flex-end", gap: 2 }}>
             {prev && <div style={{ width: n > 8 ? 4 : 8, flexShrink: 0, height: was ? pct(was) : 0, borderRadius: 3, border: was ? `1.5px solid ${C.inkWorn}` : "none" }} />}
-            <div style={{ ...nums, flex: 1, minWidth: 0, height: now ? pct(now) : 0, minHeight: now ? 18 : 0, borderRadius: 3, background: C.ink, display: "flex", alignItems: "flex-end", justifyContent: "center", paddingBottom: 2, fontSize: 11, lineHeight: "14px", fontWeight: 600, color: C.ground }}>
+            <div style={{ ...nums, flex: 1, minWidth: 0, height: now ? pct(now) : 0, minHeight: now ? 18 : 0, borderRadius: 3, background: C.ink, display: "flex", alignItems: "flex-end", justifyContent: "center", paddingBottom: 2, fontSize: 13, lineHeight: "18px", fontWeight: 600, color: C.ground }}>
               {now?.reps}
             </div>
           </div>
@@ -77,7 +77,7 @@ export function SetLadder({ sets, prev, bodyweight, h = 92 }: { sets: LadderSet[
 const RAMP_TOP = FATIGUE_RAMP.length - 1;
 
 /** Small front and back maps tinted by each muscle's share of this session's work. */
-export function BodyLoad({ muscles, w }: { muscles: SessionMuscleShare[]; w: number }) {
+export function BodyLoad({ muscles, w, edge = C.panel }: { muscles: SessionMuscleShare[]; w: number; edge?: string }) {
   const load: Record<string, number> = {};
   for (const m of muscles) for (const k of MUSCLE_TO_SVG[m.group].svgKeys) load[k] = (load[k] ?? 0) + m.share;
   const max = Math.max(...Object.values(load), 1e-4);
@@ -85,9 +85,9 @@ export function BodyLoad({ muscles, w }: { muscles: SessionMuscleShare[]; w: num
     <div style={{ display: "flex", gap: w / 8, flexShrink: 0 }}>
       {[FRONT, BACK].map((g, i) => (
         <svg key={i} viewBox={g.viewBox} style={{ width: w, display: "block" }} role="img" aria-label={`${i ? "Back" : "Front"} muscles by session load`}>
-          <path d={g.silhouette} fill={C.overlay} />
+          <path d={g.silhouette} fill={C.body} />
           {Object.entries(g.muscles).map(([id, d]) => (
-            <path key={id} d={d} fill={load[id] ? loadColor(load[id] / max) : C.overlay} stroke={C.ground} strokeWidth={3} />
+            <path key={id} d={d} fill={load[id] ? loadColor(load[id] / max) : C.body} stroke={edge} strokeWidth={3} />
           ))}
         </svg>
       ))}
@@ -108,7 +108,7 @@ export function ClayKey() {
   );
 }
 
-/** This effort (chalk) against earlier ones of the same activity (ghost), with pace. */
+/** This effort against earlier ones of the same activity, with pace. */
 export function EffortBars({ efforts, sys, h = 56 }: { efforts: Effort[]; sys: UnitSystem; h?: number }) {
   const byKm = efforts[efforts.length - 1].km != null;
   const val = (e: Effort) => (byKm ? e.km! : e.min);
@@ -119,9 +119,9 @@ export function EffortBars({ efforts, sys, h = 56 }: { efforts: Effort[]; sys: U
         const now = i === efforts.length - 1;
         const top = byKm ? figKm(e.km!, sys).value : String(Math.round(e.min));
         return (
-          <div key={e.id} style={{ ...nums, flex: 1, maxWidth: 44, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+          <div key={e.id} style={{ ...nums, flex: 1, maxWidth: 64, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 5 }}>
             <span style={{ ...labelStyle, color: now ? C.ink : C.inkWorn }}>{top}</span>
-            <div style={{ width: "100%", maxWidth: 24, height: Math.max(3, (val(e) / max) * h), borderRadius: 3, background: now ? C.ink : C.ghost }} />
+            <div style={{ width: "100%", height: Math.max(3, (val(e) / max) * h), borderRadius: 3, background: now ? C.accent : C.easy }} />
             {byKm && <span style={{ ...labelStyle, color: now ? C.ink : C.inkWorn }}>{figPace((e.min * 60) / e.km!, sys).value}</span>}
           </div>
         );
@@ -130,7 +130,7 @@ export function EffortBars({ efforts, sys, h = 56 }: { efforts: Effort[]; sys: U
   );
 }
 
-/** A rating on 0–100: chalk dot now, ghost dot for the previous test. */
+/** A rating on 0–100: solid dot now, open dot for the previous test. */
 export function ScoreTrack({ score, prev }: { score: number; prev: number | null }) {
   const dot = (at: number, style: React.CSSProperties) => (
     <span style={{ position: "absolute", top: 2, left: `calc(${at}% - 6px)`, width: 12, height: 12, borderRadius: 6, ...style }} />
@@ -146,35 +146,6 @@ export function ScoreTrack({ score, prev }: { score: number; prev: number | null
         <span>0</span>
         <span>100</span>
       </div>
-    </div>
-  );
-}
-
-export type DayColumn = { letter: string; state: "done" | "planned" | "today" | "rest"; minutes: number; isToday?: boolean };
-
-/** Seven days: chalk bar sized by minutes, ghost outline planned, cobalt outline today, dash rest. */
-export function DayColumns({ days, h = 48 }: { days: DayColumn[]; h?: number }) {
-  const max = Math.max(...days.map((d) => d.minutes), 60);
-  const planned = Math.round(h * 0.6);
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)" }}>
-      {days.map((d, i) => (
-        <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
-          <div style={{ height: h + 16, display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center", gap: 3 }}>
-            {d.state === "done" ? (
-              <>
-                <span style={{ ...labelStyle, ...nums }}>{d.minutes || "✓"}</span>
-                <div style={{ width: 20, height: d.minutes ? Math.max(6, (d.minutes / max) * h) : planned, borderRadius: 3, background: C.ink }} />
-              </>
-            ) : d.state === "rest" ? (
-              <div style={{ width: 14, height: 2, borderRadius: 1, background: C.ghost }} />
-            ) : (
-              <div style={{ width: 20, height: planned, borderRadius: 3, border: `1.5px solid ${d.state === "today" ? C.accent : C.ghost}` }} />
-            )}
-          </div>
-          <span style={{ ...labelStyle, fontWeight: d.isToday ? 600 : 400, color: d.isToday ? C.ink : C.inkWorn }}>{d.letter}</span>
-        </div>
-      ))}
     </div>
   );
 }

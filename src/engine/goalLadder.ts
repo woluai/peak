@@ -6,7 +6,10 @@
 import type { CapabilityLeaf, GoalV3, PeakData, ScorePoint, TierId } from "../types";
 import { PROJ, TIER_BANDS } from "../constants";
 import { DIM_META, LEAF_BY_ID, isDimensionEnabled, leavesForDimension, leavesForSubcategory } from "../data/capabilityTree";
-import { peakScoreFromPercentile } from "./score";
+import { lookupCohortDist } from "../data/distributions";
+import { buildCohort } from "./cohort";
+import { testStanding } from "./game";
+import { peakScoreFromPercentile, rawAtPercentile } from "./score";
 import { rollupDimension } from "./rollup";
 import { projectToTarget } from "./projection";
 import { localDayKey } from "../utils/date";
@@ -132,6 +135,30 @@ export function goalLadder(goal: GoalV3, data: PeakData, now: Date): GoalLadder 
   return { leaf, current, target, rungs, leaves, window, status };
 }
 
+export type GoalCourse = {
+  leafId: string;
+  points: { at: Date; value: number }[]; // real results in the test's own unit, oldest first
+  current: number;
+  target: number;
+  progress: number; // 0..1 from nothing to the target
+};
+/** A one-test goal in real numbers ("25:40, going for 24:00"); null when it hasn't been measured. */
+export function goalCourse(goal: GoalV3, data: PeakData, now: Date): GoalCourse | null {
+  const leafId = goal.target?.nodeId;
+  const pct = goal.target?.targetPercentileRaw;
+  const build = data.biometric?.build;
+  const at = leafId && LEAF_BY_ID[leafId] ? testStanding(leafId, data, now.toISOString()) : null;
+  const dist = leafId && build ? lookupCohortDist(leafId, buildCohort(build)) : null;
+  if (!leafId || pct == null || !at || !dist) return null;
+  const history = dailyPoints(data.leafScores[leafId]?.history ?? []);
+  const points = history
+    .map((p) => ({ at: new Date(p.at), value: rawAtPercentile(p.percentileRaw!, dist) }))
+    .filter((p, i, all) => i === 0 || i === all.length - 1 || Math.round(p.value) !== Math.round(all[i - 1].value));
+  const target = rawAtPercentile(pct, dist);
+  if (points.length) points[points.length - 1].value = at.value;
+  return { leafId, points, current: at.value, target, progress: Math.max(0, Math.min(1, at.score / Math.max(1, scoreOf(pct)!))) };
+}
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "Dec 14"; adds the year once a month name alone would be ambiguous. */
@@ -147,4 +174,11 @@ export function etaText(l: GoalLadder, now: Date): string {
   const low = shortDate(l.window.low, now);
   const high = shortDate(l.window.high, now);
   return low === high ? `Expected around ${low}` : `Expected ${low} – ${high}`;
+}
+
+/** "late January": when a window is centred, said the way a person would. */
+export function aboutWhen(w: { low: Date; high: Date }): string {
+  const mid = new Date((w.low.getTime() + w.high.getTime()) / 2);
+  const part = mid.getDate() <= 10 ? "early" : mid.getDate() <= 20 ? "mid" : "late";
+  return `${part}${part === "mid" ? "-" : " "}${mid.toLocaleDateString("en-US", { month: "long" })}`;
 }

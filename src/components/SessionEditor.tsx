@@ -182,11 +182,11 @@ export function SessionEditor() {
             onChange={(e) => patch({ title: e.target.value })}
             placeholder="Workout"
             aria-label="Session title"
-            style={{ flex: 1, minWidth: 0, background: "transparent", border: "none", outline: "none", color: C.ink, fontSize: 19, fontWeight: 700, letterSpacing: "-0.4px", padding: "4px 2px" }}
+            style={{ flex: 1, minWidth: 0, background: "transparent", border: "none", outline: "none", color: C.ink, fontSize: 19, fontWeight: 600, letterSpacing: "-0.4px", padding: "4px 2px" }}
           />
-          <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.6px", padding: "3px 9px", borderRadius: 6, color: theme.color, background: theme.tagBg }}>{session.type}</span>
+          <span style={{ flexShrink: 0, fontSize: 13, fontWeight: 600, padding: "3px 9px", borderRadius: 6, color: theme.color, background: theme.tagBg }}>{session.type}</span>
         </div>
-        <div style={{ fontFamily: mono, fontSize: 10, letterSpacing: "1px", color: C.muted, textTransform: "uppercase", marginTop: 6, paddingLeft: 2 }}>Editing logged session</div>
+        <div style={{ fontFamily: mono, fontSize: 13, color: C.muted, marginTop: 6, paddingLeft: 2 }}>Editing logged session</div>
       </div>
 
       {/* ── Body ── */}
@@ -208,7 +208,7 @@ export function SessionEditor() {
                 />
               ))}
               <button onClick={() => setPicker({ mode: "add" })}
-                style={{ fontSize: 13.5, fontWeight: 700, padding: "12px", borderRadius: 14, cursor: "pointer", border: `1px dashed ${C.line2}`, background: "transparent", color: C.accent }}>
+                style={{ fontSize: 15, fontWeight: 600, padding: "12px", borderRadius: 14, cursor: "pointer", border: `1px dashed ${C.line2}`, background: "transparent", color: C.accent }}>
                 ＋ Add exercise
               </button>
             </div>
@@ -231,7 +231,7 @@ export function SessionEditor() {
                 />
               ))}
               <button onClick={() => setDraft((d) => (d ? { ...d, cardio: [...d.cardio, newCardio()] } : d))}
-                style={{ fontSize: 13.5, fontWeight: 700, padding: "12px", borderRadius: 14, cursor: "pointer", border: `1px dashed ${C.line2}`, background: "transparent", color: theme.color }}>
+                style={{ fontSize: 15, fontWeight: 600, padding: "12px", borderRadius: 14, cursor: "pointer", border: `1px dashed ${C.line2}`, background: "transparent", color: theme.color }}>
                 ＋ Add cardio effort
               </button>
             </div>
@@ -260,10 +260,10 @@ export function SessionEditor() {
           onClick={onSave}
           disabled={!canSave}
           style={{
-            width: "100%", fontSize: 15.5, fontWeight: 700, padding: 15, borderRadius: 15, border: "none",
+            width: "100%", fontSize: 16, fontWeight: 600, padding: 15, borderRadius: 15, border: "none",
             cursor: canSave ? "pointer" : "default",
             background: canSave ? C.accent : C.lockCard,
-            color: canSave ? "#110f0d" : C.muted,
+            color: canSave ? C.onAction : C.muted,
             transition: "background .15s",
           }}
         >
@@ -291,7 +291,7 @@ export function SessionEditor() {
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 function Heading({ children }: { children: React.ReactNode }) {
-  return <div style={{ fontSize: 13, fontWeight: 700, color: C.ink, letterSpacing: "-0.2px", margin: "20px 2px 11px" }}>{children}</div>;
+  return <div style={{ fontSize: 15, fontWeight: 600, color: C.ink, letterSpacing: "-0.2px", margin: "20px 2px 11px" }}>{children}</div>;
 }
 
 function EditExerciseCard({
@@ -317,7 +317,7 @@ function EditExerciseCard({
           <ExerciseHeader name={def?.name ?? ex.exerciseId} perArm={perArm} bodyweight={isBw} />
         </div>
         <button onClick={onSwap} aria-label="Swap exercise"
-          style={{ fontSize: 11.5, fontWeight: 700, padding: "6px 10px", borderRadius: 9, cursor: "pointer", border: `1px solid ${C.line2}`, background: C.inner, color: C.blue }}>
+          style={{ fontSize: 13, fontWeight: 600, padding: "6px 10px", borderRadius: 9, cursor: "pointer", border: `1px solid ${C.line2}`, background: C.inner, color: C.blue }}>
           Swap
         </button>
         <button onClick={onRemove} aria-label="Remove exercise"
@@ -337,7 +337,7 @@ function EditExerciseCard({
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {ex.sets.map((st, i) => (
           <div key={st.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <span style={{ width: 24, textAlign: "center", fontFamily: mono, fontSize: 13, fontWeight: 700, color: C.sub }}>{i + 1}</span>
+            <span style={{ width: 24, textAlign: "center", fontFamily: mono, fontSize: 15, fontWeight: 600, color: C.sub }}>{i + 1}</span>
             <input style={{ ...cellInput, flex: 1.1 }} type="number" inputMode="decimal" step="0.5" value={st.weight} placeholder={isBw ? "+0" : "—"}
               onChange={(e) => onSetField(st.id, "weight", e.target.value)} aria-label={`Set ${i + 1} ${isBw ? "added weight" : "weight"}`} />
             <input style={{ ...cellInput, flex: 0.85 }} type="number" inputMode="numeric" value={st.reps} placeholder="0"
@@ -345,13 +345,13 @@ function EditExerciseCard({
             <input style={{ ...cellInput, flex: 0.7 }} type="number" inputMode="decimal" step="0.5" value={st.rpe} placeholder="—"
               onChange={(e) => onSetField(st.id, "rpe", e.target.value)} aria-label={`Set ${i + 1} RPE`} />
             <button onClick={() => onRemoveSet(st.id)} aria-label="Remove set"
-              style={{ width: 18, background: "none", border: "none", color: C.muted2, cursor: "pointer", fontSize: 15, flexShrink: 0 }}>−</button>
+              style={{ width: 18, background: "none", border: "none", color: C.muted2, cursor: "pointer", fontSize: 16, flexShrink: 0 }}>−</button>
           </div>
         ))}
       </div>
 
       <button onClick={onAddSet}
-        style={{ marginTop: 8, width: "100%", fontSize: 12.5, fontWeight: 700, padding: "8px", borderRadius: 10, cursor: "pointer", border: `1px solid ${C.line2}`, background: C.inner, color: C.ink3 }}>
+        style={{ marginTop: 8, width: "100%", fontSize: 14, fontWeight: 600, padding: "8px", borderRadius: 10, cursor: "pointer", border: `1px solid ${C.line2}`, background: C.inner, color: C.ink3 }}>
         ＋ Add set
       </button>
     </div>
@@ -371,7 +371,7 @@ function EditCardioCard({
   return (
     <div style={{ background: C.card, border: `1px solid ${C.line2}`, borderRadius: radius.xl, padding: 14 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-        <span style={{ fontSize: 14, fontWeight: 700, color: C.ink }}>Cardio effort</span>
+        <span style={{ fontSize: 15, fontWeight: 600, color: C.ink }}>Cardio effort</span>
         <button onClick={onRemove} aria-label="Remove cardio effort"
           style={{ background: "none", border: "none", color: C.muted, cursor: "pointer", fontSize: 19, lineHeight: 1, padding: "2px 2px" }}>×</button>
       </div>

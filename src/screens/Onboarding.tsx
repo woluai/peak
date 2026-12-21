@@ -121,13 +121,13 @@ export function Onboarding() {
           ))}
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 10 }}>
-          <div style={{ fontFamily: mono, fontSize: 11, color: C.muted, letterSpacing: "1.5px", textTransform: "uppercase" }}>
+          <div style={{ fontFamily: mono, fontSize: 13, color: C.muted }}>
             Step {step + 1} / {STEPS.length}
           </div>
           {step > 0 && (
             <button
               onClick={back}
-              style={{ background: "none", border: "none", color: C.sub, fontSize: 13, fontWeight: 600, cursor: "pointer", padding: "4px 0" }}
+              style={{ background: "none", border: "none", color: C.sub, fontSize: 15, fontWeight: 600, cursor: "pointer", padding: "4px 0" }}
             >
               ← Back
             </button>
@@ -174,12 +174,12 @@ export function Onboarding() {
             ? "Begin"
             : stepName === "Baseline"
               ? enteredBenchmarks.length > 0
-                ? `See my grades · ${enteredBenchmarks.length} logged`
+                ? `See my ranks · ${enteredBenchmarks.length} logged`
                 : "Skip for now"
               : "Continue"}
         </PrimaryButton>
         {stepName === "Baseline" && (
-          <div style={{ textAlign: "center", fontSize: 11, color: C.muted, marginTop: 12, lineHeight: 1.5 }}>
+          <div style={{ textAlign: "center", fontSize: 13, color: C.muted, marginTop: 12, lineHeight: 1.5 }}>
             Coverage is shown as opportunity, never a penalty. Your picture sharpens over time.
           </div>
         )}
@@ -204,7 +204,7 @@ function WelcomeStep() {
         style={{
           fontFamily: sans,
           fontSize: 56,
-          fontWeight: 800,
+          fontWeight: 600,
           letterSpacing: "-2.5px",
           lineHeight: 0.95,
           color: C.ink,
@@ -213,7 +213,7 @@ function WelcomeStep() {
       >
         PEAK
       </div>
-      <div style={{ fontSize: 18, lineHeight: 1.4, color: C.ink2, fontWeight: 500, marginBottom: 26 }}>
+      <div style={{ fontSize: 19, lineHeight: 1.4, color: C.ink2, fontWeight: 500, marginBottom: 26 }}>
         Measure how close you are to your full physical potential — and how to close the gap.
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -221,8 +221,8 @@ function WelcomeStep() {
           <Card key={x.t} style={{ padding: 14, display: "flex", gap: 12, alignItems: "flex-start" }}>
             <div style={{ width: 8, height: 8, borderRadius: 4, background: C.accent, marginTop: 5, flexShrink: 0 }} />
             <div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: C.ink }}>{x.t}</div>
-              <div style={{ fontSize: 12.5, color: C.sub, marginTop: 2, lineHeight: 1.45 }}>{x.d}</div>
+              <div style={{ fontSize: 15, fontWeight: 600, color: C.ink }}>{x.t}</div>
+              <div style={{ fontSize: 14, color: C.sub, marginTop: 2, lineHeight: 1.45 }}>{x.d}</div>
             </div>
           </Card>
         ))}
@@ -246,8 +246,8 @@ function HealthStep({ connected, onConnect, onManual }: { connected: boolean | n
           border: connected === true ? `1.5px solid ${C.accent}` : `1px solid ${C.line2}`,
           background: connected === true ? `${C.accent}1a` : C.card,
           color: C.ink,
-          fontSize: 15,
-          fontWeight: 700,
+          fontSize: 16,
+          fontWeight: 600,
           cursor: "pointer",
           display: "flex",
           alignItems: "center",
@@ -267,14 +267,14 @@ function HealthStep({ connected, onConnect, onManual }: { connected: boolean | n
           border: connected === false ? `1.5px solid ${C.blue}` : `1px solid ${C.line2}`,
           background: connected === false ? `${C.blue}14` : "transparent",
           color: connected === false ? C.blue : C.sub,
-          fontSize: 14,
+          fontSize: 15,
           fontWeight: 600,
           cursor: "pointer",
         }}
       >
         {connected === false ? "✓ Entering manually" : "Enter manually instead"}
       </button>
-      <div style={{ fontSize: 11.5, color: C.muted, marginTop: 18, lineHeight: 1.5, textAlign: "center" }}>
+      <div style={{ fontSize: 13, color: C.muted, marginTop: 18, lineHeight: 1.5, textAlign: "center" }}>
         Auto-ingestion is what lets your score recalibrate as your build changes. You can connect later to upgrade accuracy.
       </div>
     </div>
@@ -289,7 +289,7 @@ const unitSuffix: CSSProperties = {
   position: "absolute",
   right: 14,
   top: 13,
-  fontSize: 13,
+  fontSize: 15,
   color: C.muted,
   fontFamily: mono,
   pointerEvents: "none",
@@ -420,7 +420,7 @@ function BuildStep({
         />
       </Field>
 
-      <div style={{ fontSize: 11.5, color: C.muted, marginTop: 4, lineHeight: 1.55, background: C.inner, border: `1px solid ${C.line2}`, borderRadius: radius.lg, padding: "12px 14px" }}>
+      <div style={{ fontSize: 13, color: C.muted, marginTop: 4, lineHeight: 1.55, background: C.inner, border: `1px solid ${C.line2}`, borderRadius: radius.lg, padding: "12px 14px" }}>
         These define who you're compared against. They're <strong style={{ color: C.sub }}>immutable</strong> — getting fitter never changes your frame, so your score reflects real capability, not just losing weight.
       </div>
     </div>
@@ -514,7 +514,7 @@ function CompositionStep({
           <span style={unitSuffix}>%</span>
         </div>
       </Field>
-      <div style={{ fontSize: 11.5, color: C.muted, marginTop: 4, lineHeight: 1.55, background: C.inner, border: `1px solid ${C.line2}`, borderRadius: radius.lg, padding: "12px 14px" }}>
+      <div style={{ fontSize: 13, color: C.muted, marginTop: 4, lineHeight: 1.55, background: C.inner, border: `1px solid ${C.line2}`, borderRadius: radius.lg, padding: "12px 14px" }}>
         Bodyweight is <strong style={{ color: C.sub }}>never</strong> used to score your strength — only to derive body composition (lean mass + fat band). This is the immutable-build principle.
       </div>
     </div>
@@ -554,7 +554,7 @@ function BaselineStep({
             <div key={dim}>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
                 <span style={{ width: 8, height: 8, borderRadius: 4, background: meta?.color ?? C.accent }} />
-                <span style={{ fontSize: 12, fontWeight: 700, color: C.sub, textTransform: "uppercase", letterSpacing: "0.6px" }}>
+                <span style={{ fontSize: 14, fontWeight: 600, color: C.sub }}>
                   {meta?.label ?? dim}
                 </span>
               </div>
@@ -568,8 +568,8 @@ function BaselineStep({
         })}
       </div>
       {enteredCount >= 3 && (
-        <div style={{ marginTop: 16, padding: "12px 14px", borderRadius: radius.lg, background: `${C.accent}12`, border: `1px solid ${C.accent}33`, fontSize: 12.5, color: C.ink2, fontWeight: 600 }}>
-          {enteredCount} tested, enough for an overall grade.
+        <div style={{ marginTop: 16, padding: "12px 14px", borderRadius: radius.lg, background: `${C.accent}12`, border: `1px solid ${C.accent}33`, fontSize: 14, color: C.ink2, fontWeight: 600 }}>
+          {enteredCount} tested, enough for an overall rank.
         </div>
       )}
     </div>
@@ -582,7 +582,7 @@ function BenchCard({ p, entry, onChange }: { p: BenchmarkProtocol; entry: BenchE
   const filled = buildRaw(p, entry, sys) != null;
   const small: CSSProperties = {
     ...inputStyle,
-    fontSize: 15,
+    fontSize: 16,
     padding: "9px 10px",
     textAlign: "center",
   };
@@ -604,11 +604,11 @@ function BenchCard({ p, entry, onChange }: { p: BenchmarkProtocol; entry: BenchE
     <Card style={{ padding: 13 }} glow={filled ? meta?.color : undefined}>
       <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: C.ink }}>{LEAF_BY_ID[p.leafId]?.label ?? p.leafId}</div>
-          <div style={{ fontSize: 11, color: C.muted, marginTop: 1 }}>{p.category}</div>
+          <div style={{ fontSize: 15, fontWeight: 600, color: C.ink }}>{LEAF_BY_ID[p.leafId]?.label ?? p.leafId}</div>
+          <div style={{ fontSize: 13, color: C.muted, marginTop: 1 }}>{p.category}</div>
         </div>
         {filled && (
-          <button onClick={clear} style={{ background: "none", border: "none", color: C.muted, fontSize: 12, cursor: "pointer", fontWeight: 600 }}>
+          <button onClick={clear} style={{ background: "none", border: "none", color: C.muted, fontSize: 14, cursor: "pointer", fontWeight: 600 }}>
             Skip
           </button>
         )}
@@ -635,21 +635,21 @@ function BenchCard({ p, entry, onChange }: { p: BenchmarkProtocol; entry: BenchE
         <div style={{ display: "flex", gap: 8, marginTop: 11, alignItems: "flex-end" }}>
           <div style={{ flex: 1.4 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-              <span style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.5px" }}>{perHand ? "Per DB" : "Load"} ({weightUnit(sys)})</span>
+              <span style={{ fontSize: 13, color: C.muted }}>{perHand ? "Per DB" : "Load"} ({weightUnit(sys)})</span>
               <UnitToggle kind="weight" />
             </div>
             <input style={small} type="number" inputMode="decimal" placeholder={perHand ? "20" : "100"} value={entry.a ?? ""} onChange={(e) => onChange({ a: e.target.value })} />
           </div>
           <div style={{ paddingBottom: 9, color: C.muted, fontSize: 16, fontFamily: mono }}>×</div>
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 10, color: C.muted, marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.5px" }}>Reps</div>
+            <div style={{ fontSize: 13, color: C.muted, marginBottom: 4 }}>Reps</div>
             <input style={small} type="number" inputMode="numeric" placeholder="1" value={entry.b ?? ""} onChange={(e) => onChange({ b: e.target.value })} />
           </div>
         </div>
       ) : (
         <div style={{ marginTop: 11 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-            <span style={{ fontSize: 10, color: C.muted, textTransform: "uppercase", letterSpacing: "0.5px" }}>{vf.label}</span>
+            <span style={{ fontSize: 13, color: C.muted }}>{vf.label}</span>
             {vf.unitKind && <UnitToggle kind={vf.unitKind} />}
           </div>
           <input style={small} type="number" inputMode="decimal" placeholder={vf.ph} value={entry.a ?? ""} onChange={(e) => onChange({ a: e.target.value })} />
@@ -663,8 +663,8 @@ function BenchCard({ p, entry, onChange }: { p: BenchmarkProtocol; entry: BenchE
 function StepHead({ title, sub }: { title: string; sub: string }) {
   return (
     <div style={{ marginBottom: 18 }}>
-      <div style={{ fontSize: 26, fontWeight: 800, color: C.ink, letterSpacing: "-0.8px", lineHeight: 1.1 }}>{title}</div>
-      <div style={{ fontSize: 14, color: C.sub, marginTop: 7, lineHeight: 1.45 }}>{sub}</div>
+      <div style={{ fontSize: 26, fontWeight: 600, color: C.ink, letterSpacing: "-0.8px", lineHeight: 1.1 }}>{title}</div>
+      <div style={{ fontSize: 15, color: C.sub, marginTop: 7, lineHeight: 1.45 }}>{sub}</div>
     </div>
   );
 }

@@ -8,8 +8,8 @@ import type { CapabilityLeaf, DimensionId, DimensionMeta, LeafId, MuscleGroup, W
 import { DIM_WEIGHT, STALE_DAYS } from "../constants";
 
 // Dimensions no longer own colours (DESIGN.md: no category colour); every dimension
-// draws in Chalk. The field stays so callers keep working.
-const DIM_INK = "#eeebe5";
+// draws in ink. The field stays so callers keep working.
+const DIM_INK = "#F1F6F5";
 
 export const DIMENSIONS: DimensionMeta[] = [
   { id: "strength", label: "Strength", blurb: "The largest capability surface — per-muscle strength inferred from your lifts plus benchmark 1RMs, conditioned on your frame.", weight: DIM_WEIGHT.strength, color: DIM_INK, performed: true },
@@ -20,7 +20,7 @@ export const DIMENSIONS: DimensionMeta[] = [
   { id: "mobility", label: "Mobility", blurb: "Range of motion per joint, conditioned on your build.", weight: DIM_WEIGHT.mobility, color: DIM_INK, performed: true },
   { id: "balance", label: "Balance & stability", blurb: "Postural and dynamic stability. Launches low-confidence — population norms are thin.", weight: DIM_WEIGHT.balance, color: DIM_INK, performed: true, lowConfidence: true },
   { id: "agility", label: "Agility & coordination", blurb: "Change of direction and coordination. Lowest-confidence — coming in a later release.", weight: DIM_WEIGHT.agility, color: DIM_INK, performed: true, lowConfidence: true },
-  { id: "body_composition", label: "Body composition", blurb: "Fat-vs-lean (FFMI + body-fat band), never BMI. Tracked, not graded: it isn't an ability.", weight: DIM_WEIGHT.body_composition, color: DIM_INK, performed: true },
+  { id: "body_composition", label: "Body composition", blurb: "Fat-vs-lean (FFMI + body-fat band), never BMI. Tracked, not ranked: it isn't an ability.", weight: DIM_WEIGHT.body_composition, color: DIM_INK, performed: true },
   { id: "consistency", label: "Consistency", blurb: "Momentum — did you show up. Scored on its own track, never blended into the Peak Score.", weight: 0, color: DIM_INK, performed: false },
 ];
 
@@ -30,7 +30,7 @@ export const DIM_META: Record<DimensionId, DimensionMeta> = Object.fromEntries(
 
 // ── Product cut: active dimensions & workout types ───────────────────────────
 // THE reversible product dial. Stamina, Speed and Mobility came back on 2026-12-21 with
-// stats and grades; balance and agility stay off while their norms are thin. Disabled dimensions are STORED AWAY,
+// stats and ranks; balance and agility stay off while their norms are thin. Disabled dimensions are STORED AWAY,
 // not deleted — their leaves, distributions, benchmarks and scoring code all stay
 // intact; they're simply excluded from the headline, the Score tree/radar, the
 // benchmark + goal pickers, onboarding, and the Improve lists. Flip a flag back to

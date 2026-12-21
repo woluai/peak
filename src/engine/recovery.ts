@@ -30,24 +30,24 @@ export const RECOVERY = {
   maxProjectionH: 24 * 7, // cap the ready-in forward scan at one week
 } as const;
 
-// ── Fresh → fatigued color ramp: the clay fatigue ramp, separate from the cobalt capability ramp.
+// ── Fresh → fatigued color ramp: the coral work ramp.
 //    Input is FATIGUE (0 = fresh, 100 = fully fatigued).
 export function recoveryColor(fatigue: number): string {
   const f = Math.max(0, Math.min(100, fatigue));
   // Clay fatigue ramp (DESIGN.md: one hue, never red); recovered muscles barely tint.
-  if (f >= 78) return "#d77e49";
-  if (f >= 60) return "#b56a3e";
-  if (f >= 42) return "#8a5634";
-  if (f >= 26) return "#5c3f2c";
-  return "#3d2f25";
+  if (f >= 78) return "#FF9C78";
+  if (f >= 60) return "#D38C71";
+  if (f >= 42) return "#A77B6A";
+  if (f >= 26) return "#7B6B64";
+  return "#4F5A5D";
 }
 
 export type Soreness = "None" | "Mild" | "Moderate" | "High";
 export function soreness(fatigue: number): { label: Soreness; color: string } {
-  if (fatigue >= 70) return { label: "High", color: "#d77e49" };
-  if (fatigue >= 46) return { label: "Moderate", color: "#b56a3e" };
-  if (fatigue >= 28) return { label: "Mild", color: "#8a5634" };
-  return { label: "None", color: "#6fb880" };
+  if (fatigue >= 70) return { label: "High", color: "#FF9C78" };
+  if (fatigue >= 46) return { label: "Moderate", color: "#D38C71" };
+  if (fatigue >= 28) return { label: "Mild", color: "#A77B6A" };
+  return { label: "None", color: "#5CC79E" };
 }
 
 // A single muscle group's recovery state.

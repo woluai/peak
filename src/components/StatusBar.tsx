@@ -20,19 +20,19 @@ export function StatusBar() {
           pointerEvents: "none",
         }}
       >
-        <div style={{ fontFamily: mono, fontSize: 15, fontWeight: 700, color: "#eeebe5", letterSpacing: "-0.5px" }}>9:41</div>
+        <div style={{ fontFamily: mono, fontSize: 15, fontWeight: 700, color: C.ink, letterSpacing: "-0.5px" }}>9:41</div>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <div style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 11 }}>
             {[5, 7, 9, 11].map((h) => (
-              <div key={h} style={{ width: 3, height: h, background: "#eeebe5", borderRadius: 1 }} />
+              <div key={h} style={{ width: 3, height: h, background: C.ink, borderRadius: 1 }} />
             ))}
           </div>
-          <div style={{ fontFamily: mono, fontSize: 11, fontWeight: 700, color: "#eeebe5" }}>5G</div>
+          <div style={{ fontFamily: mono, fontSize: 11, fontWeight: 700, color: C.ink }}>5G</div>
           <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
-            <div style={{ width: 22, height: 11, border: "1.5px solid rgba(244,245,243,0.6)", borderRadius: 3, padding: 1.5 }}>
-              <div style={{ width: "100%", height: "100%", background: "#eeebe5", borderRadius: 1 }} />
+            <div style={{ width: 22, height: 11, border: "1.5px solid rgba(241,246,245,0.6)", borderRadius: 3, padding: 1.5 }}>
+              <div style={{ width: "100%", height: "100%", background: C.ink, borderRadius: 1 }} />
             </div>
-            <div style={{ width: 1.5, height: 4, background: "rgba(244,245,243,0.6)", borderRadius: 1 }} />
+            <div style={{ width: 1.5, height: 4, background: "rgba(241,246,245,0.6)", borderRadius: 1 }} />
           </div>
         </div>
       </div>

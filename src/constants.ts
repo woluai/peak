@@ -69,13 +69,13 @@ export const TIER_LABEL: Record<TierId, string> = {
 };
 
 export const TIER_COLOR: Record<TierId, string> = {
-  // One cobalt ramp, readable as text on graphite (DESIGN.md: colour carries capability).
-  foundation: "#807d77",
-  developing: "#4086bd",
-  proficient: "#5eaceb",
-  advanced: "#82c1f2",
-  elite: "#a5d7ff",
-  peak: "#d4ecff",
+  // The rank colours, E to S (theme.ts).
+  foundation: "#A9BACB",
+  developing: "#5CC79E",
+  proficient: "#6BAEF5",
+  advanced: "#B39AF5",
+  elite: "#F47C9B",
+  peak: "#F2CE5C",
 };
 
 // §2.6 — dimWeight (weights/2). body_composition is 0: it isn't an ability, so it is

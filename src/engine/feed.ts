@@ -74,6 +74,9 @@ export type RecapItem = WeekTotals & {
   planned: number | null;
 };
 
+/** Someone else's session, as Home shows it. */
+export type Post = { id: string; name: string; caption?: string; likes: number; comments: number; item: SessionItem };
+
 export type FeedItem = SessionItem | TestItem | RecapItem;
 
 export const sessionMinutes = (s: Session): number =>

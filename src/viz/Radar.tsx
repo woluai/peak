@@ -1,48 +1,55 @@
-import { C, mono, hexA } from "../theme";
+// Peak — the spider graph: six stats from E (centre) to S (edge). One outline in the
+// overall rank's colour; the dotted line is four weeks ago. A stat with no result leaves a gap.
+import { C } from "../theme";
+import { GRADES, stepOf } from "../engine/game";
 
-// One axis of the capability radar: a short label + a 0–100 value.
-export type RadarAxis = { abbr: string; val: number };
+export type RadarAxis = { name: string; score: number | null; was: number | null };
 
-// Multi-axis capability radar. Driven by the dimension rollups (build-relative
-// percentiles ×100), not a hard-coded constant.
-export function Radar({ metrics }: { metrics: RadarAxis[] }) {
-  const labels = metrics.map((m) => m.abbr);
-  const vals = metrics.map((m) => m.val);
-  const cx = 130;
-  const cy = 128;
-  const rad = 84;
-  const n = vals.length || 1;
-  const ang = (i: number) => ((-90 + i * (360 / n)) * Math.PI) / 180;
-  const pt = (i: number, r: number): [number, number] => [cx + Math.cos(ang(i)) * r, cy + Math.sin(ang(i)) * r];
-  const ring = (f: number) => vals.map((_, i) => pt(i, rad * f).join(",")).join(" ");
-  const dataPts = vals.map((v, i) => pt(i, (rad * v) / 100).join(",")).join(" ");
+const CX = 171, CY = 150, INNER = 34.8, STEP = 13.53; // each rank is one ring wide
 
+export function Radar({ axes, color }: { axes: RadarAxis[]; color: string }) {
+  const radius = (score: number) => {
+    const k = stepOf(score);
+    const to = GRADES[k + 1]?.from ?? 100;
+    return INNER + (k + (score - GRADES[k].from) / (to - GRADES[k].from)) * STEP;
+  };
+  const at = (i: number, r: number) => {
+    const a = (-90 + (i * 360) / axes.length) * (Math.PI / 180);
+    return [CX + Math.cos(a) * r, CY + Math.sin(a) * r] as const;
+  };
+  const edge = INNER + GRADES.length * STEP;
+  /** Joins neighbouring tested stats only, so a missing one is a visible gap. */
+  const outline = (key: "score" | "was") => {
+    const n = axes.length;
+    return axes.map((a, i) => {
+      const next = axes[(i + 1) % n];
+      if (a[key] == null || next[key] == null) return "";
+      return `M${at(i, radius(a[key]!)).join(" ")}L${at((i + 1) % n, radius(next[key]!)).join(" ")}`;
+    }).join("");
+  };
+  const scored = axes.flatMap((a, i) => (a.score == null ? [] : [at(i, radius(a.score))]));
+  const far = Math.max(1, ...axes.map((a) => (a.score == null ? 0 : radius(a.score))));
+  const said = axes.map((a) => `${a.name} ${a.score == null ? "not tested" : `${GRADES[stepOf(a.score)].g}, ${a.score}`}`).join("; ");
   return (
-    <svg viewBox="0 0 260 256" style={{ width: "100%", maxWidth: 280, display: "block", margin: "0 auto" }}>
-      {[1, 0.66, 0.33].map((f, k) => (
-        <polygon key={"g" + k} points={ring(f)} fill="none" stroke="rgba(255,255,255,0.09)" strokeWidth={1} />
-      ))}
-      {vals.map((_, i) => {
-        const p = pt(i, rad);
-        return <line key={"ax" + i} x1={cx} y1={cy} x2={p[0]} y2={p[1]} stroke={C.line} strokeWidth={1} />;
-      })}
-      <polygon points={dataPts} fill={hexA(C.accent, 0.16)} stroke={C.accent} strokeWidth={2} strokeLinejoin="round" />
-      {vals.map((v, i) => {
-        const p = pt(i, (rad * v) / 100);
-        return <circle key={"dot" + i} cx={p[0]} cy={p[1]} r={3.5} fill={C.accent} />;
-      })}
-      {labels.map((l, i) => {
-        const p = pt(i, rad + 18);
-        return (
-          <g key={"l" + i}>
-            <text x={p[0]} y={p[1] - 2} fill={C.muted} fontSize={10} fontFamily={mono} fontWeight={700} textAnchor="middle" dominantBaseline="middle">
-              {l}
-            </text>
-            <text x={p[0]} y={p[1] + 11} fill={C.ink} fontSize={11} fontFamily={mono} fontWeight={700} textAnchor="middle" dominantBaseline="middle">
-              {vals[i]}
-            </text>
-          </g>
-        );
+    <svg viewBox="0 0 342 304" width="100%" role="img" aria-label={`Your stats: ${said}`} style={{ display: "block", overflow: "visible" }}>
+      <defs>
+        <radialGradient id="pk-web" gradientUnits="userSpaceOnUse" cx={CX} cy={CY} r={far}>
+          <stop stopColor={color} stopOpacity={0.1} />
+          <stop offset="1" stopColor={color} stopOpacity={0.5} />
+        </radialGradient>
+      </defs>
+      <g fill="none" stroke={C.focus}>
+        {GRADES.map((g, i) => <circle key={g.g} cx={CX} cy={CY} r={INNER + (i + 1) * STEP} strokeOpacity={i === GRADES.length - 1 ? 0.26 : 0.09} />)}
+        {axes.map((a, i) => <path key={a.name} d={`M${CX} ${CY}L${at(i, edge).join(" ")}`} strokeOpacity={0.12} />)}
+      </g>
+      {scored.length > 2 && <path d={`M${scored.map((p) => p.join(" ")).join("L")}Z`} fill="url(#pk-web)" />}
+      <path d={outline("was")} fill="none" stroke={C.focus} strokeOpacity={0.55} strokeWidth={1.2} strokeDasharray=".1 4" strokeLinecap="round" />
+      <path d={outline("score")} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+      {scored.map((p) => <circle key={p.join()} cx={p[0]} cy={p[1]} r={2.5} fill="#fff" />)}
+      {axes.map((a, i) => {
+        const [x, y] = at(i, edge + 8);
+        const side = Math.abs(x - CX) < 2 ? "middle" : x > CX ? "start" : "end";
+        return <text key={a.name} x={x} y={side === "middle" ? (y < CY ? y - 6 : y + 15) : y < CY ? y + 4 : y + 4} textAnchor={side} fontSize={13} fontWeight={500} fill={a.score == null ? C.inkDust : C.ink}>{a.name}</text>;
       })}
     </svg>
   );
