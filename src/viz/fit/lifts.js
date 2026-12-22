@@ -54,7 +54,7 @@ function press(put, { fit, J, ANKLE, ARM }, bench, deg, hips, touch) {
   }
 }
 
-// exercise id -> { view: [where from, looking at], build(put, measures) -> pose(k) }
+// exercise id -> { view: [where from, looking at], hands: 'open' if they lie flat, build(put, measures) -> pose(k) }
 export const LIFTS = {
   'barbell-bench-press': { view: [[2.05, 1.5, 2.25], [0, 0.4, 0.1]],
     build: (put, m) => press(put, m, 'bench_flat', 0, b => spot(b, 'seat').add(v(0, BACK, 0.15)), [m.J.LeftArm.y - 0.07, 0.122]) },
@@ -97,13 +97,13 @@ export const LIFTS = {
       return { ...body, feet, hands }
     }
   } },
-  pushup: { view: [[2.5, 0.9, 2.0], [0, 0.26, 0.05]], build(put, { fit, J, ANKLE }) {
+  pushup: { hands: 'open', view: [[2.5, 0.9, 2.0], [0, 0.26, 0.05]], build(put, { fit, J, ANKLE }) {
     put('mat')
-    const toes = v(0, 0.145, -0.55), heel = v(0, ANKLE, J.LeftFoot.z) // the ankles: in the room, and on the figure
+    const toes = v(0, 0.185, -0.55), heel = v(0, ANKLE, J.LeftFoot.z) // the ankles: in the room, and on the figure
     const plank = deg => ({ hips: toes.clone().add(J.Hips.clone().sub(heel).applyQuaternion(tilt(deg))), pelvis: tilt(deg), head: tilt(deg - 35),
       feet: both(s => toes.clone().setX(s * 0.07)), soles: both(() => tilt(deg - 25)) })
-    const hands = both(s => hold(v(s * 0.22, 0.012, fit.ribs(plank(74), J.LeftArm).z + 0.02), AHEAD, DOWN)), elbows = both(s => v(s, 0.2, -0.7))
-    return k => ({ ...plank(lerp(86, 74, k)), hands, elbows })
+    const hands = both(s => hold(v(s * 0.22, 0.012, fit.ribs(plank(78), J.LeftArm).z + 0.02), AHEAD, DOWN)), elbows = both(s => v(s, 0.2, -0.7))
+    return k => ({ ...plank(lerp(90, 78, k)), hands, elbows })
   } },
   pullup: { view: [[2.2, 1.5, -4.2], [0, 1.0, 0.1]], build(put, { J }) {
     const grip = spot(put('pullup_bar'), 'grip'), hands = both(s => hold(side(grip, s), UP, AHEAD)), elbows = both(s => v(s, -0.6, -0.2))
@@ -163,6 +163,7 @@ export const hasLift = id => id in LIFTS
 // Stand one lift up: its equipment goes into `room`; -> pose(k).
 export function buildLift(id, fit, gym, room) {
   const put = (piece, x = 0, y = 0, z = 0) => { const o = gym.get(piece); o.position.set(x, y, z); room.add(o); return o }
+  fit.hands(LIFTS[id].hands ?? 'fist')
   return LIFTS[id].build(put, measure(fit))
 }
 

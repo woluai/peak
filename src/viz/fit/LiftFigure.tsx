@@ -6,7 +6,7 @@ import { EXERCISE_BY_ID } from "../../data/exercises";
 import { labelStyle } from "../../components/ui";
 import { Icon } from "../../components/Icon";
 import { C } from "../../theme";
-import { loadFit } from "./fit";
+import { LIGHT, SHADE, loadFit } from "./fit";
 import { loadGym } from "./gym";
 import { LIFTS, buildLift, rep } from "./lifts";
 import { FIG_LOOK, liftHeat } from "./muscleFigure";
@@ -33,8 +33,8 @@ export default function LiftFigure({ exerciseId, onFail }: { exerciseId: string;
     box.append(canvas);
 
     const scene = new THREE.Scene();
-    scene.add(new THREE.AmbientLight("#ffffff", 1.5));
-    const sun = new THREE.DirectionalLight("#ffffff", 1.8);
+    scene.add(new THREE.AmbientLight(...SHADE));
+    const sun = new THREE.DirectionalLight(...LIGHT);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
     Object.assign(sun.shadow.camera, { left: -1.8, right: 1.8, top: 1.8, bottom: -1.8, near: 0.5, far: 9 });
@@ -58,7 +58,7 @@ export default function LiftFigure({ exerciseId, onFail }: { exerciseId: string;
       const off = from.clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, yaw);
       camera.position.copy(at).addScaledVector(off, Math.max(1, WIDE / camera.aspect));
       camera.lookAt(at);
-      off.setY(0).normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP, 0.6); // the light stays over the viewer's shoulder
+      off.setY(0).normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP, 0.95); // the light stays over the viewer's shoulder
       sun.target.position.copy(at);
       sun.position.copy(at).addScaledVector(off, 3).add(new THREE.Vector3(0, 2.8, 0));
       show(time);

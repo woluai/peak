@@ -25,17 +25,10 @@ export const FIG_MUSCLES: Record<MuscleGroup, string[]> = {
 };
 
 // On the white body coral deepens with strength (light = starting, deep = your ceiling).
-export const FIG_RAMP: [string, string, string] = ["#F6D3C5", "#FF9C78", "#E0663D"];
+export const FIG_RAMP: [string, string, string] = ["#FBCDBB", "#FF9C78", "#EB6236"];
 export const FIG_BODY = "#E9F0EF";
 export const FIG_UNTESTED = "#8FA6AC";
-export const FIG_LOOK = { body: FIG_BODY, ramp: FIG_RAMP, glow: 0, rim: 0.04, ghostColor: FIG_UNTESTED };
-
-const mixHex = (a: string, b: string, t: number) =>
-  "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("");
-
-/** The colour the figure's shader paints at this score (0–100): three stops blended by score. */
-export const figColor = (s: number) =>
-  s < 50 ? mixHex(FIG_RAMP[0], FIG_RAMP[1], s / 50) : mixHex(FIG_RAMP[1], FIG_RAMP[2], (s - 50) / 50);
+export const FIG_LOOK = { body: FIG_BODY, plate: "#FBFEFD", ramp: FIG_RAMP, ghostColor: FIG_UNTESTED };
 
 // Peak's muscle regions → the figure's muscles. Heads the figure doesn't draw apart share one; deep muscles
 // (triceps medial head, deep core) have no skin to light.

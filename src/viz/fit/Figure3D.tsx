@@ -2,7 +2,7 @@
 // Drag turns it around the vertical axis, directly, with no inertia, zoom, pan or autorotate (DESIGN.md motion rules).
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import { loadFit, type Fit, type FitOpts } from "./fit";
+import { LIGHT, SHADE, loadFit, type Fit, type FitOpts } from "./fit";
 
 export type Side = "front" | "back";
 type Props = {
@@ -38,8 +38,8 @@ export function Figure3D(props: Props) {
     host.current!.append(canvas);
 
     const scene = new THREE.Scene();
-    scene.add(new THREE.AmbientLight("#ffffff", 1.5));
-    const sun = new THREE.DirectionalLight("#ffffff", 1.8);
+    scene.add(new THREE.AmbientLight(...SHADE));
+    const sun = new THREE.DirectionalLight(...LIGHT);
     sun.position.set(2.4, 2.6, 2.2);
     scene.add(sun);
     const camera = new THREE.PerspectiveCamera(28, width / height, 0.1, 50);

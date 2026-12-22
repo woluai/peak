@@ -52,14 +52,12 @@ import type { Post } from "./engine/feed";
 
 // ── Ephemeral view state (not persisted) ─────────────────────────────────────
 export type Tab = "home" | "train" | "you";
-export type BodyView = "front" | "back";
 
 export type UIState = {
   tab: Tab;
   youTab: "stats" | "workouts";
   coachOpen: boolean;                // the coach chat
   coachSeen: boolean;                // opened since the app started, so no dot
-  bodyView: BodyView;
   selDimension: DimensionId | null;
   selLeaf: LeafId | null;
   selMuscle: string | null;          // SVG muscle key, for the body map
@@ -90,7 +88,6 @@ const INITIAL_UI: UIState = {
   youTab: "stats",
   coachOpen: false,
   coachSeen: false,
-  bodyView: "front",
   selDimension: null,
   selLeaf: null,
   selMuscle: null,

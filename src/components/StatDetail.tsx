@@ -1,6 +1,6 @@
 // Peak — one stat's full page: its letter and score, the line rising toward the next
 // rank, then what each rank takes on each of its tests, and what moved it lately.
-// Strength adds the body: figure, snapshots, lift curves and every muscle.
+// Strength adds the body: map, snapshots, lift curves and every muscle.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { usePeak } from "../store";
 import { C } from "../theme";
@@ -33,7 +33,8 @@ function StatPage({ stat }: { stat: StatDef }) {
   const muscles = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!s.statMuscles) return;
-    muscles.current?.scrollIntoView();
+    const el = muscles.current, page = el?.parentElement;
+    if (el && page) page.scrollTop = el.offsetTop - page.offsetTop; // only this page, not the ones around it
     s.set({ statMuscles: false });
   }, []);
 
@@ -73,7 +74,7 @@ function StatPage({ stat }: { stat: StatDef }) {
         {stat.id === "strength" && (
           <div ref={muscles}>
             <Section name="Strength by muscle" aside="against your own ceiling" top={48}>
-              <div style={{ marginTop: -20 }}><BodyStrength /></div>
+              <BodyStrength />
             </Section>
           </div>
         )}

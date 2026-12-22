@@ -1,11 +1,11 @@
-// Peak — strength on the body: the 3D figure (2D heat map without WebGL2), which
+// Peak — strength on the body: the flat front and back map in rank colours, which
 // replays past snapshots; what improved; the main lifts' curves; then the selected
-// muscle and every muscle as a dot plot. The Strength page leads with it, and
-// the figure lives there. The flat strong and weak points map, composition and
+// muscle and every muscle as a dot plot. It sits on the
+// Strength page. The strong and weak points map, composition and
 // recovery rows sit below, for You.
 import { useEffect, useMemo, useState } from "react";
 import { usePeak } from "../store";
-import { C, heat, CAPABILITY_RAMP } from "../theme";
+import { C, heat, RANK_COLORS } from "../theme";
 import {
   TierBadge, Section, Row, Dot, GhostButton, ConfidenceMeter,
   heroNum, unitStyle, labelStyle, proseStyle, nums, pctLabel, pct100, score100, tierForScore,
@@ -15,11 +15,8 @@ import { R } from "./game";
 import { gradeOf } from "../engine/game";
 import { peakScoreFromPercentile, regionTrainingForGroup, soreness, type RegionTrainingResult, type RecoverySnapshot } from "../engine";
 import { nowISO } from "../utils/date";
-import { BodyMap, type BodyMuscle } from "../viz/BodyMap";
-import { Figure3D, type Side } from "../viz/fit/Figure3D";
-import { FIG_MUSCLES, FIG_LOOK, FIG_BODY, FIG_UNTESTED, figColor } from "../viz/fit/muscleFigure";
 import { FRONT, BACK } from "../data/bodyGeometry";
-import { MUSCLE_TO_SVG, SVG_TO_MUSCLE } from "../data/muscleMap";
+import { MUSCLE_TO_SVG } from "../data/muscleMap";
 import { groupHasSubRegions, REGION_BY_ID } from "../data/muscleRegions";
 import { ALL_MUSCLES } from "../data/capabilityTree";
 import { EXERCISE_BY_ID } from "../data/exercises";
@@ -69,37 +66,18 @@ export function toRegions(estimates: PeakData["muscleEstimates"]): Region[] {
   return [...byKey.values()].sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
 }
 
-// Figure input: every group with an estimate is heated, the rest are greyed.
-export function figureInput(estimates: PeakData["muscleEstimates"]) {
-  const heatMap: Record<string, number> = {};
-  const untested: string[] = [];
-  for (const mg of ALL_MUSCLES) {
-    const est = estimates[mg];
-    for (const name of FIG_MUSCLES[mg]) {
-      if (est && est.percentileRaw != null) heatMap[name] = est.peakScore ?? 0;
-      else untested.push(name);
-    }
-  }
-  return { heat: heatMap, untested };
-}
-
-/** Selects a muscle and turns the body to the side it's on. */
-const selecting = (r: Region) => ({ selMuscle: r.id, ...(r.view === "both" ? {} : { bodyView: r.view }) });
-
 const PLAY_MS = 700;
 
 export function BodyStrength() {
   const s = usePeak();
   const { data } = s;
   const sys = data.unitSystem;
-  const gl = hasWebGL2();
-  const color = gl ? figColor : heat;
 
   // ── history ────────────────────────────────────────────────────────────────
   const snaps = useMemo(() => muscleSnapshots(data, nowISO()), [data]);
   const curves = useMemo(() => liftCurves(data, nowISO()), [data]);
   const hasHistory = snaps.length >= 2;
-  const [at, setAt] = useState<number | null>(null); // snapshot on the figure; null = now
+  const [at, setAt] = useState<number | null>(null); // snapshot on the map; null = now
   const [playing, setPlaying] = useState(false);
   const past = hasHistory && at != null ? snaps[at] : undefined;
   const show = (i: number) => setAt(i < snaps.length - 1 ? i : null);
@@ -118,77 +96,26 @@ export function BodyStrength() {
   const regions = useMemo(() => toRegions(data.muscleEstimates), [data.muscleEstimates]);
   const shownRegions = useMemo(() => toRegions(shown), [shown]);
   const sel = regions.find((r) => r.id === s.selMuscle) ?? null;
-  const pick = (r: Region) => s.set(selecting(r));
-  const figure = useMemo(() => figureInput(shown), [shown]);
-  const lead = (
-    <SelectedScore
-      sel={shownRegions.find((r) => r.id === s.selMuscle) ?? null}
-      anyTested={shownRegions.some((r) => r.score != null)}
-      when={past?.label}
-    />
-  );
-  const play = hasHistory && (
-    <GhostButton onClick={() => { setAt(0); setPlaying(true); }} style={{ marginTop: 16, whiteSpace: "nowrap", pointerEvents: "auto" }}>
-      Play {snaps[0].weeksAgo} weeks
-    </GhostButton>
-  );
-  const selected = useMemo(() => {
-    const key = s.selMuscle && SVG_TO_MUSCLE[s.selMuscle] ? s.selMuscle : null;
-    return key ? ALL_MUSCLES.filter((mg) => MUSCLE_TO_SVG[mg].svgKeys.includes(key)).flatMap((mg) => FIG_MUSCLES[mg]) : [];
-  }, [s.selMuscle]);
 
   return (
     <div>
-      {/* ── Figure ── */}
-      {gl ? (
-        <div style={{ position: "relative", height: 400, marginTop: 32 }}>
-          <Figure3D
-            heat={figure.heat}
-            untested={figure.untested}
-            selected={selected}
-            side={s.bodyView}
-            onSide={(side) => s.set({ bodyView: side })}
-            look={FIG_LOOK}
-            width={342}
-            height={400}
-            shiftX={40}
+      {/* ── The body, and the selected muscle's score ── */}
+      <BodyPair regions={shownRegions} selected={s.selMuscle} onPick={(r) => s.selectMuscle(r.id)} />
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, marginTop: 20 }}>
+        <div>
+          <SelectedScore
+            sel={shownRegions.find((r) => r.id === s.selMuscle) ?? null}
+            anyTested={shownRegions.some((r) => r.score != null)}
+            when={past?.label}
           />
-          <div style={{ position: "absolute", top: 34, right: 0, width: 112, pointerEvents: "none" }}>
-            {lead}
-            {play}
-          </div>
-          <div style={{ position: "absolute", right: 0, bottom: 6, display: "flex", gap: 14 }}>
-            <MiniMap view="front" regions={shownRegions} on={s.bodyView === "front"} onClick={() => s.set({ bodyView: "front" })} />
-            <MiniMap view="back" regions={shownRegions} on={s.bodyView === "back"} onClick={() => s.set({ bodyView: "back" })} />
-          </div>
-          <div style={{ ...labelStyle, position: "absolute", left: 0, bottom: 6 }}>Drag to turn</div>
         </div>
-      ) : (
-        <div style={{ marginTop: 32 }}>
-          <div style={{ display: "flex", justifyContent: "center", gap: 8, marginBottom: 12 }}>
-            {(["front", "back"] as const).map((v) => (
-              <GhostButton key={v} onClick={() => s.set({ bodyView: v })} style={s.bodyView === v ? { background: C.overlay } : { color: C.inkWorn }}>
-                {v === "front" ? "Front" : "Back"}
-              </GhostButton>
-            ))}
-          </div>
-          <BodyMap
-            muscles={shownRegions.map((r): BodyMuscle => ({ id: r.id, score: r.score ?? 0, untested: r.score == null }))}
-            selected={s.selMuscle}
-            onSelect={s.selectMuscle}
-            view={s.bodyView}
-          />
-          <div style={{ marginTop: 16 }}>
-            {lead}
-            {play}
-          </div>
-        </div>
-      )}
+        {hasHistory && <GhostButton onClick={() => { setAt(0); setPlaying(true); }}>Play {snaps[0].weeksAgo} weeks</GhostButton>}
+      </div>
 
       {/* ── Snapshots and what moved ── */}
       {hasHistory ? (
         <>
-          <Snapshots snaps={snaps} on={past ? at! : snaps.length - 1} gl={gl} onPick={(i) => { setPlaying(false); show(i); }} />
+          <Snapshots snaps={snaps} on={past ? at! : snaps.length - 1} onPick={(i) => { setPlaying(false); show(i); }} />
           <MostImproved snaps={snaps} />
         </>
       ) : (
@@ -212,12 +139,12 @@ export function BodyStrength() {
       {/* ── Legend ── */}
       <div style={{ marginTop: 24 }}>
         <div style={{ display: "flex", height: 6, borderRadius: 3, overflow: "hidden" }}>
-          {(gl ? [0, 20, 40, 60, 80, 100].map(figColor) : CAPABILITY_RAMP).map((c) => <div key={c} style={{ flex: 1, background: c }} />)}
+          {RANK_COLORS.map((c) => <div key={c} style={{ flex: 1, background: c }} />)}
         </div>
         <div style={{ ...labelStyle, display: "flex", justifyContent: "space-between", marginTop: 6 }}>
           <span>Starting</span>
           <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ width: 8, height: 8, borderRadius: 2, background: gl ? FIG_UNTESTED : C.ghost }} />not tested
+            <Unscored />not tested
           </span>
           <span>Your ceiling</span>
         </div>
@@ -229,10 +156,10 @@ export function BodyStrength() {
             key={r.id}
             label={r.label}
             score={r.score}
-            color={r.score == null ? undefined : color(r.score)}
+            color={r.score == null ? undefined : heat(r.score)}
             value={r.score == null ? "not tested" : String(r.score)}
             selected={r.id === s.selMuscle}
-            onClick={() => pick(r)}
+            onClick={() => s.selectMuscle(r.id)}
           />
         ))}
       </Section>
@@ -270,7 +197,7 @@ function DotRow({
       <div style={{ flex: 1, position: "relative", height: 10 }}>
         <div style={{ position: "absolute", top: 4.5, left: 0, right: 0, height: 1, background: C.ghost }} />
         {score != null && (
-          <div style={{ position: "absolute", top: (10 - size) / 2, left: `calc(${score}% - ${size / 2}px)`, width: size, height: size, borderRadius: "50%", background: color ?? figColor(score), boxShadow: selected ? `0 0 0 2px ${C.ground}, 0 0 0 3px ${C.ink}` : "none" }} />
+          <div style={{ position: "absolute", top: (10 - size) / 2, left: `calc(${score}% - ${size / 2}px)`, width: size, height: size, borderRadius: "50%", background: color ?? heat(score), boxShadow: selected ? `0 0 0 2px ${C.ground}, 0 0 0 3px ${C.ink}` : "none" }} />
         )}
       </div>
       <span style={{ ...nums, width: valueWidth, flexShrink: 0, textAlign: "right", color: score == null ? C.inkWorn : C.inkDust }}>{value}</span>
@@ -281,7 +208,7 @@ function DotRow({
 // The lead number beside the figure. `when` names a past snapshot.
 function SelectedScore({ sel, anyTested, when }: { sel: Region | null; anyTested: boolean; when?: string }) {
   if (!sel) {
-    return <div style={{ ...labelStyle, fontSize: 15, lineHeight: "22px" }}>{when ?? (anyTested ? "Pick a muscle below" : "No muscle tested yet")}</div>;
+    return <div style={{ ...labelStyle, fontSize: 15, lineHeight: "22px" }}>{when ?? (anyTested ? "Tap a muscle" : "No muscle tested yet")}</div>;
   }
   return (
     <>
@@ -390,58 +317,57 @@ function RegionEmphasis({ rt, muscle }: { rt: RegionTrainingResult; muscle: stri
   );
 }
 
-export function FlatMap({ view, regions, gl, width, onPick }: { view: Side; regions: Region[]; gl: boolean; width: number | string; onPick?: (r: Region) => void }) {
+/** One side of the body in rank colours. A muscle with no score is an outline, so it can't pass for a weak one. */
+function FlatMap({ view, regions, width, selected, onPick }: { view: "front" | "back"; regions: Region[]; width: number | string; selected?: string | null; onPick?: (r: Region) => void }) {
   const g = view === "front" ? FRONT : BACK;
-  const base = gl ? FIG_BODY : C.overlay;
   return (
     <svg viewBox={g.viewBox} style={{ width, display: "block" }} aria-hidden={!onPick}>
-      <path d={g.silhouette} fill={base} />
+      <path d={g.silhouette} fill={C.overlay} />
       {regions.map((r) => g.muscles[r.id] && (
         <path
-          key={r.id} d={g.muscles[r.id]} fill={r.score == null ? (gl ? FIG_UNTESTED : C.ghost) : (gl ? figColor : heat)(r.score)} stroke={base} strokeWidth={4}
+          key={r.id} d={g.muscles[r.id]} fill={r.score == null ? C.overlay : heat(r.score)} stroke={r.score == null ? C.ghost : C.overlay} strokeWidth={4}
           {...(onPick && {
-            // Outline only, so a muscle with no score can't pass for a weak one.
-            ...(r.score == null && { fill: base, stroke: C.ghost }),
-            role: "button", tabIndex: 0, style: { cursor: "pointer" },
+            role: "button", tabIndex: 0, style: { cursor: "pointer" }, "aria-pressed": selected === undefined ? undefined : r.id === selected,
             "aria-label": `${r.label}, ${r.score == null ? "no score yet" : `rank ${gradeOf(r.score)}, ${r.score}`}`,
             onClick: () => onPick(r),
             onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(r); } },
           })}
         />
       ))}
+      {selected && g.muscles[selected] && <path d={g.muscles[selected]} fill="none" stroke={C.ink} strokeWidth={7} strokeLinejoin="round" pointerEvents="none" />}
     </svg>
   );
 }
 
-// Small flat map: the overview of one side, and the switch to it.
-function MiniMap({ view, regions, on, onClick }: { view: Side; regions: Region[]; on: boolean; onClick: () => void }) {
+/** Front and back side by side on a full-width panel. The selected muscle gets a white outline. */
+function BodyPair({ regions, selected, onPick }: { regions: Region[]; selected?: string | null; onPick: (r: Region) => void }) {
   return (
-    <button className="pk-press" onClick={onClick} aria-pressed={on} style={{ border: "none", background: "transparent", padding: 0, cursor: "default", display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-      <span style={{ opacity: on ? 1 : 0.55 }}><FlatMap view={view} regions={regions} gl width={36} /></span>
-      <span style={{ fontSize: 13, fontWeight: on ? 600 : 400, color: on ? C.ink : C.inkWorn }}>{view === "front" ? "Front" : "Back"}</span>
-    </button>
+    <div style={{ display: "flex", justifyContent: "center", gap: 20, margin: "0 -24px", padding: "20px 24px 16px", background: C.panel }}>
+      {(["front", "back"] as const).map((view) => (
+        <div key={view} style={{ width: 150 }}>
+          <FlatMap view={view} regions={regions} width="100%" selected={selected} onPick={onPick} />
+          <div style={{ ...labelStyle, textAlign: "center", marginTop: 8 }}>{view === "front" ? "Front" : "Back"}</div>
+        </div>
+      ))}
+    </div>
   );
 }
+
+/** The legend swatch for a muscle with no score. */
+const Unscored = () => <span aria-hidden style={{ width: 9, height: 9, boxSizing: "border-box", flexShrink: 0, borderRadius: 2, border: `1.5px solid ${C.ghost}` }} />;
 
 /** Strong and weak points on You: both sides in rank colours, then the ends of the list.
  *  Any muscle opens the Strength page at that muscle. */
 export function MuscleMap() {
   const s = usePeak();
   const regions = useMemo(() => toRegions(s.data.muscleEstimates), [s.data.muscleEstimates]);
-  const open = (r: Region) => s.set({ ...selecting(r), statOpen: "strength", statMuscles: true });
+  const open = (r: Region) => s.set({ selMuscle: r.id, statOpen: "strength", statMuscles: true });
   const tested = regions.filter((r) => r.score != null);
   const missing = regions.length - tested.length;
   const { strongest, weakest } = strongestWeakest(tested);
   return (
     <Section name="Strong and weak points">
-      <div style={{ display: "flex", justifyContent: "center", gap: 20, margin: "0 -24px", padding: "20px 24px 16px", background: C.panel }}>
-        {(["front", "back"] as const).map((view) => (
-          <div key={view} style={{ width: 150 }}>
-            <FlatMap view={view} regions={regions} gl={false} width="100%" onPick={open} />
-            <div style={{ ...labelStyle, textAlign: "center", marginTop: 8 }}>{view === "front" ? "Front" : "Back"}</div>
-          </div>
-        ))}
-      </div>
+      <BodyPair regions={regions} onPick={open} />
       {strongest.length > 0 && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 32, marginTop: 16 }}>
           {([["Strongest", strongest], ["Weakest", weakest]] as const).map(([name, list]) => (
@@ -460,7 +386,7 @@ export function MuscleMap() {
       )}
       {missing > 0 && (
         <p style={{ ...labelStyle, display: "flex", alignItems: "baseline", gap: 8, margin: "12px 0 0" }}>
-          <span aria-hidden style={{ width: 9, height: 9, boxSizing: "border-box", flexShrink: 0, borderRadius: 2, border: `1.5px solid ${C.ghost}` }} />
+          <Unscored />
           {tested.length === 0 ? "No muscle has a score yet. Log a few gym sets and they fill in here."
             : `${missing} ${missing === 1 ? "muscle has" : "muscles have"} no score yet. Log sets that train ${missing === 1 ? "it" : "them"}.`}
         </p>
@@ -472,16 +398,16 @@ export function MuscleMap() {
 // ── History: small multiples, what moved, lift curves ─────────────────────────
 const bare: React.CSSProperties = { border: "none", background: "transparent", padding: 0, cursor: "pointer", fontFamily: "inherit", color: C.ink };
 
-function Snapshots({ snaps, on, gl, onPick }: { snaps: MuscleSnapshot[]; on: number; gl: boolean; onPick: (i: number) => void }) {
+function Snapshots({ snaps, on, onPick }: { snaps: MuscleSnapshot[]; on: number; onPick: (i: number) => void }) {
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 4, marginTop: 16 }}>
       {snaps.map((n, i) => {
         const regions = toRegions(n.estimates);
         return (
-          <button key={n.date} className="pk-press" onClick={() => onPick(i)} aria-pressed={i === on} style={{ ...bare, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "8px 0", borderRadius: 6, background: i === on ? (gl ? C.overlay : C.raised) : "transparent" }}>
+          <button key={n.date} className="pk-press" onClick={() => onPick(i)} aria-pressed={i === on} style={{ ...bare, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "8px 0", borderRadius: 6, background: i === on ? C.raised : "transparent" }}>
             <span style={{ display: "flex", gap: 4 }}>
-              <FlatMap view="front" regions={regions} gl={gl} width={34} />
-              <FlatMap view="back" regions={regions} gl={gl} width={34} />
+              <FlatMap view="front" regions={regions} width={34} />
+              <FlatMap view="back" regions={regions} width={34} />
             </span>
             <span style={{ ...labelStyle, ...nums, color: n.weeksAgo === 0 ? C.accent : i === on ? C.ink : C.inkWorn, fontWeight: i === on ? 600 : 400 }}>{n.label}</span>
           </button>

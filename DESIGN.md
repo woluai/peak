@@ -99,7 +99,7 @@ Every screen of the app, running live: `/views.html`. The approved mock is "Thre
 
 ## Overview
 
-Flat dark teal, soft white text, and one warm coral. The app should feel like a good game for adults: colourful where it earns it (your rank, your data, what you've done), plain everywhere else. Never bland, and never cartoonish: the coach's head is the one character, and it stays flat and minimal.
+Flat dark teal, soft white text, and one warm coral. The app should feel like a good game for adults: colourful where it earns it (your rank, your data, what you've done), plain everywhere else. Never bland, and never cartoonish: the coach's head is the one character with something to say, and it stays flat and minimal; the figure that demonstrates lifts has eyes and nothing more.
 
 - One background colour, edge to edge. No gradients behind content, no glow, no scenery.
 - One full-width picture per thing: the goal graph, the lifts and the muscles they work, a run. It sits on a slightly lighter panel that runs to both edges.
@@ -273,11 +273,14 @@ Not built yet: Peak has no hold timer and records no GPS. This is the design for
 - Later milestones are ghosts, never padlocks. Nothing is being withheld: someone who can run 10 km today may log it today, and the ladder catches up.
 
 ### Body map (signature)
-- Large and left-aligned with the selected muscle beside it: name, a 56px score "/ 100", "of your ceiling", what builds it and its rank among tested muscles. Fills use the rank colours; the silhouette is the disc colour; the selected muscle gets a white outline; untested muscles are ghost. Under it, the ramp as a 6px bar labelled "Starting" to "Your ceiling" with the "not tested" swatch, then a sorted dot plot of every muscle.
-- **On You:** front and back side by side on a panel, in rank colours, with the three strongest and three weakest muscles listed under it. A muscle with no score is an outline with no fill, so it can't pass for a weak one. Tapping a muscle opens the Strength page at that muscle.
+- Flat, front and back side by side on a panel. Fills use the rank colours and the silhouette is the disc colour. A muscle with no score is an outline with no fill, so it can't pass for a weak one. The selected muscle gets a white outline.
+- **On the Strength page:** tapping a muscle selects it. Under the map: its name, a 56px score "/ 100", "of your ceiling", and a button that replays past weeks. Further down, what builds it, the rank colours as a 6px bar labelled "Starting" to "Your ceiling" with the "not tested" swatch, then a sorted dot plot of every muscle.
+- **On You:** the same map with the three strongest and three weakest muscles listed under it. Tapping a muscle opens the Strength page at that muscle.
 
 ### Lift figure
-- The 3D figure doing the exercise on its equipment, rep after rep, for the exercises that have one (`src/viz/fit/lifts.js`). The muscles it works are coral, shaded by the same split the "Muscles worked" list shows; the equipment is pale teal. Each lift is seen from the side its main muscles face.
+- The 3D figure doing the exercise on its equipment, rep after rep, for the exercises that have one (`src/viz/fit/lifts.js`). The muscles it works are coral, shaded by the same split the "Muscles worked" list shows; the equipment is pale teal. Muscles are flat plates with clean edges and a thin even gap, paler where they only assist; ones it doesn't work stay a faint outline on the white body.
+- **Look:** a toy, not a scan. Bold build: broad shoulders over a narrow waist, thick limbs, a big squared-off head and chunky trainers. Hands are one simple shape each, a fist that closes on the bar or a flat hand on the floor, never separate fingers. A lit side and a teal shaded side with a short step between, a thin dark line round the limbs, two tall eyes that show which way it faces, and plain teal trainers. No other expression or clothing: it demonstrates, and the coach does the talking.
+- Each lift is seen from the side its main muscles face.
 - **Exercise page:** leads the page on a full-width panel. **Picker:** a play disc beside the name opens it inside the row, one at a time, without choosing the exercise.
 - It has a Pause button, starts paused under reduced motion, and stops when scrolled away. Drag turns it. An exercise without one shows nothing in its place.
 

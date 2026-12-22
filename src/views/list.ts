@@ -51,7 +51,8 @@ export const GROUPS: Group[] = [
     name: "One stat", note: "A rank turned into a goal: what the next one takes, in real numbers for your build.",
     views: [
       { id: "stat-stamina", title: "Stamina", note: "The line toward the next rank with a date from your real pace, then what every rank takes.", from: "Tap a stat on You", demo: on({ tab: "train", statOpen: "stamina" }) },
-      { id: "stat-strength", title: "Strength", note: "The same page plus the body: replayable figure, what improved, lift curves and every muscle.", from: "Tap Strength on You", demo: on({ tab: "train", statOpen: "strength" }) },
+      { id: "stat-strength", title: "Strength", note: "The same page plus the body: a map you can replay, what improved, lift curves and every muscle.", from: "Tap Strength on You", demo: on({ tab: "train", statOpen: "strength" }) },
+      { id: "stat-muscle", title: "Strength, one muscle", note: "The same page, opened at the muscle you tapped.", from: "Tap a muscle on You", demo: on({ tab: "you", statOpen: "strength", statMuscles: true, selMuscle: "quads" }) },
       { id: "stat-mobility", title: "Not tested yet", note: "No rank, but the targets are already there.", from: "Tap a stat without a rank", demo: on({ tab: "train", statOpen: "mobility" }) },
       { id: "recovery", title: "Recovery", old: true, note: "How fresh each muscle is, from what you logged.", from: "Recovery, under your stats", demo: on({ tab: "train", recoveryOpen: true }) },
       { id: "composition", title: "Weight and body fat", note: "Shown on You, never ranked.", from: "Update, under Composition", demo: on({ tab: "you", benchOpen: true, benchLeaf: "body_composition.ffmi" }) },
