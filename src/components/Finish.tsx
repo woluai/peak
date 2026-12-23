@@ -5,9 +5,10 @@ import { usePeak } from "../store";
 import { C } from "../theme";
 import { FullScreenOverlay, PrimaryButton, Section, heroNum, nums, proseStyle, unitStyle } from "./ui";
 import { Check, GradeBar, GradeUp, aGrade, objectiveText, points } from "./game";
-import { bestLine, figMin, joinFig } from "./feed/format";
+import { BestLine } from "./feed/visuals";
+import { bestLine, count, figStat, joinFig } from "./feed/format";
 import { STATS, gradeOf, nextGrade, stepOf, whatMoved, type StatDef } from "../engine/game";
-import { buildFeed, sessionMinutes, type SessionItem } from "../engine/feed";
+import { buildFeed, type SessionItem } from "../engine/feed";
 import { computeWeekStatus } from "../engine";
 import { EXERCISE_BY_ID } from "../data/exercises";
 import { Z_INDEX } from "../constants/ui";
@@ -27,7 +28,7 @@ function Result({ session }: { session: Session }) {
   const { data } = s;
   const sys = data.unitSystem;
   const { before, after } = useMemo(() => whatMoved(data, session.id, nowISO()), [data, session.id]);
-  const best = useMemo(() => buildFeed(data, new Date()).find((i): i is SessionItem => i.kind === "session" && i.id === session.id)?.best, [data, session.id]);
+  const item = useMemo(() => buildFeed(data, new Date()).find((i): i is SessionItem => i.kind === "session" && i.id === session.id)!, [data, session.id]);
   const week = computeWeekStatus(data.weeklyPlan, data.sessions, new Date());
 
   // Biggest news first: a new letter, then the largest rise.
@@ -43,7 +44,6 @@ function Result({ session }: { session: Session }) {
   const next = lead && nextGrade(lead.after);
   const award = session.award;
   const met = award?.objectives.filter((o) => o.met).length ?? 0;
-  const minutes = sessionMinutes(session);
 
   return (
     <FullScreenOverlay z={Z_INDEX.finish}>
@@ -57,7 +57,7 @@ function Result({ session }: { session: Session }) {
         />
       )}
       <div style={{ flex: 1, overflowY: "auto", padding: "68px 24px 40px" }}>
-        <div style={{ ...nums, fontSize: 15, color: C.inkDust }}>{[session.title, minutes > 0 && joinFig(figMin(minutes))].filter(Boolean).join(" · ")}</div>
+        <div style={{ ...nums, fontSize: 15, lineHeight: "22px", color: C.inkDust }}>{[session.title, ...item.stats.map((x) => (x.unit === "count" ? count(x.value, x.label.toLowerCase().slice(0, -1)) : joinFig(figStat(x, sys))))].join(" · ")}</div>
         <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 600, letterSpacing: "-0.01em", color: C.ink, margin: "6px 0 0" }}>
           {!lead ? "Session done" : lead.before == null ? `Your first ${lead.stat.name} rank` : `${lead.stat.name} went up`}
         </h1>
@@ -69,10 +69,7 @@ function Result({ session }: { session: Session }) {
               <span style={heroNum(112)}>{lead.after}</span><span style={unitStyle}>/ 100</span>
             </div>
             <div style={{ marginTop: 24 }}><GradeBar score={lead.after} was={lead.before} h={8} letters /></div>
-            <p style={{ ...proseStyle, ...nums, marginTop: 12 }}>
-              {best && `${bestLine(best, sys)}. `}
-              {next ? `${next.g} is ${points(next.from - lead.after)} away.` : "That's the top rank."}
-            </p>
+            <p style={{ ...proseStyle, ...nums, marginTop: 12 }}>{next ? `${next.g} is ${points(next.from - lead.after)} away.` : "That's the top rank."}</p>
           </>
         ) : (
           <>
@@ -82,19 +79,25 @@ function Result({ session }: { session: Session }) {
               </div>
             )}
             <p style={{ ...proseStyle, marginTop: 16 }}>
-              No rank moved today, and that's normal. Most sessions build toward a change rather than show one.{best ? ` ${bestLine(best, sys)}.` : ""}
+              No rank moved today, and that's normal. Most sessions build toward a change rather than show one.
             </p>
           </>
         )}
 
-        <Section name="Objectives" aside={award?.objectives.length ? `${met} of ${award.objectives.length} met` : undefined} top={34}>
+        {item.records.length > 0 && (
+          <Section name="Records" aside={item.records.length > 1 ? item.records.length : undefined} top={34}>
+            <div style={{ marginTop: -14 }}>{item.records.map((b, i) => <BestLine key={i}>{bestLine(b, sys)}</BestLine>)}</div>
+          </Section>
+        )}
+
+        {(data.weeklyPlan != null || !!award?.objectives.length) && <Section name="Objectives" aside={award?.objectives.length ? `${met} of ${award.objectives.length} met` : undefined} top={34}>
           {award?.objectives.map((o) => (
             <Line key={o.exerciseId} on={o.met} text={`${EXERCISE_BY_ID[o.exerciseId]?.name ?? o.exerciseId}: ${objectiveText(o, sys)}`} right={o.met ? undefined : "next time"} />
           ))}
           {award?.planned
             ? <Line on text={award.planned === "makeup" ? "Made up a missed session" : "Finished the planned session"} />
-            : <p style={{ ...proseStyle, margin: "6px 0 0" }}>{data.weeklyPlan ? "This one wasn't on your plan." : "You haven't planned a week yet."} It still counts toward your ranks.</p>}
-        </Section>
+            : data.weeklyPlan && <p style={{ ...proseStyle, margin: "6px 0 0" }}>This one wasn't on your plan. It still counts toward your ranks.</p>}
+        </Section>}
 
         {rest.length > 0 && (
           <Section name="Also up" top={32}>

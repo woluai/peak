@@ -16,11 +16,15 @@ import {
   Chip,
   DurationInput,
   Field,
+  GhostButton,
   Kicker,
   PrimaryButton,
   UnitToggle,
   inputStyle,
+  proseStyle,
 } from "../components/ui";
+import { readBackup } from "../data/migration";
+import { pickText } from "../utils/file";
 import {
   cmToFtIn,
   ftInToCm,
@@ -58,6 +62,13 @@ export function Onboarding() {
   const [bench, setBench] = useState<Record<LeafId, BenchEntry>>({});
 
   const stepName: StepName = STEPS[step];
+  const [notBackup, setNotBackup] = useState(false);
+  const restore = async () => {
+    const text = await pickText(".json,application/json");
+    const backup = text == null ? null : readBackup(text);
+    setNotBackup(text != null && !backup);
+    if (backup) s.replaceData(backup, "Backup restored");
+  };
 
   const buildValid = !!sex && Number(heightCm) > 50 && !!birthDate;
 
@@ -178,6 +189,12 @@ export function Onboarding() {
                 : "Skip for now"
               : "Continue"}
         </PrimaryButton>
+        {stepName === "Welcome" && (
+          <div style={{ marginTop: 14, textAlign: "center" }}>
+            <GhostButton onClick={() => void restore()}>Restore a backup</GhostButton>
+            {notBackup && <p role="alert" style={{ ...proseStyle, maxWidth: "none", color: C.error }}>That file isn't a backup from Peak.</p>}
+          </div>
+        )}
         {stepName === "Baseline" && (
           <div style={{ textAlign: "center", fontSize: 13, color: C.muted, marginTop: 12, lineHeight: 1.5 }}>
             Coverage is shown as opportunity, never a penalty. Your picture sharpens over time.

@@ -14,18 +14,21 @@ export const Z_INDEX = {
   miniBar: 48,         // minimized "resume workout" bar (ActiveSession)
   coach: 65,           // the coach chat (Coach); under every page it can open
   statDetail: 66,      // one stat's page (StatDetail)
+  goalDetail: 67,      // goal page (GoalDetail); under the rank test its "Test" button opens
   planEditor: 68,      // the week editor (WeeklyPlanEditor)
   gradeTest: 69,       // a rank test, before and after (GradeTest); under the sheet that records it
-  goalDetail: 67,      // goal page (GoalDetail); under the rank test its "Test" button opens
   sheet: 70,           // bottom Sheet scrim (ui.tsx)
+  page: 72,            // pages opened from a tab: start a workout, history, body, settings
   recovery: 75,        // full-page muscle recovery / readiness view (Recovery)
-  sessionDetail: 76,   // logged-session detail page (SessionDetail)
   finish: 77,          // what a finished session moved (Finish)
-  exerciseDetail: 78,  // exercise/effort detail page (ExerciseDetail)
   activeSession: 80,   // full-screen live workout (ActiveSession)
-  sessionEditor: 82,   // logged-session editor (SessionEditor)
-  picker: 90,          // exercise picker modal (ExercisePickerModal)
-  modal: 95,           // confirm/save modal above the live workout (ActiveSession)
+  sessionDetail: 81,   // logged-session page (SessionDetail); above a live workout, whose exercises lead to it
+  sessionEditor: 82,   // a past workout being written or corrected (SessionEditor)
+  routineEditor: 83,   // the routine builder (RoutineBuilder)
+  exerciseDetail: 84,  // exercise/effort page (ExerciseDetail); every list of exercises can open it
+  picker: 90,          // exercise picker and the other sheets over a page
+  exerciseForm: 92,    // your own exercise (ExerciseForm), from the picker or its page
+  modal: 95,           // the clock on a timed set, and the undo bar
 } as const;
 
 /**
@@ -37,7 +40,8 @@ export const ANIMATIONS = {
   overlayIn: ".26s ease",
 } as const;
 
-/** Misc UI timings (seconds unless noted). */
-export const TIMINGS = {
-  restDefaultSec: 90,
-} as const;
+/** Rest between sets: how far it goes and how much a tap moves it, in seconds. */
+export const MAX_REST = 600, REST_STEP = 15;
+
+/** The shadow under anything that floats: menus, sheets, a lifted row, the undo bar (DESIGN.md). */
+export const FLOATING = "0 1px 2px rgb(0 0 0 / .24), 0 8px 24px rgb(0 0 0 / .32)";

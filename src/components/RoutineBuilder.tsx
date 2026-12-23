@@ -1,201 +1,84 @@
-// Peak — routine builder (§6.4 program scaffolding). Create a reusable Gym
-// template from scratch or edit an existing one: name it, add exercises, set the
-// suggested working sets + rep range. Saves to PeakData.routines via the store.
+// Peak — building a routine: its exercises in order, with the sets, reps and rest you're going for.
 
-import { useEffect, useState } from "react";
-import { usePeak } from "../store";
-import { C, mono } from "../theme";
-import { Sheet, Field, PrimaryButton, inputStyle, PerArmBadge } from "./ui";
-import { ExercisePickerModal } from "./ExercisePickerModal";
-import { EXERCISE_BY_ID } from "../data/exercises";
-import { isPerArm, exerciseSubtitle } from "../data/exerciseCatalog";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { usePeak, type LiveExercise } from "../store";
+import { C } from "../theme";
+import { PrimaryButton, TitleInput, inputStyle, nums, proseStyle } from "./ui";
+import { Choice, MenuItem } from "./Menu";
+import { Page } from "./Page";
+import { ExerciseList } from "./workout/ExerciseList";
+import { figMin, joinFig } from "./feed/format";
+import { cellsToTargets, fromRoutine, targetsToCells, toRoutine } from "../engine/workoutDraft";
+import { routineMuscles } from "../engine/sessionDetail";
+import { Z_INDEX } from "../constants/ui";
 import type { RoutineExercise } from "../types";
 
-const intOr = (v: string): number | undefined => {
-  const n = parseInt(v, 10);
-  return Number.isFinite(n) && n > 0 ? n : undefined;
-};
+type Draft = { name: string; folder: string; list: LiveExercise[] };
+
+const SET_SEC = 40;
+/** "5 exercises, 17 sets, about 55 min". */
+function sizeOf(list: RoutineExercise[]): string {
+  const sets = list.reduce((n, e) => n + e.sets, 0);
+  // ponytail: 40 s a set plus its rest, whatever the exercise, and a superset's rest counted twice.
+  const min = Math.max(5, Math.round(list.reduce((n, e) => n + e.sets * (SET_SEC + (e.restSec ?? 0)), 0) / 300) * 5);
+  return `${list.length} exercise${list.length === 1 ? "" : "s"}, ${sets} set${sets === 1 ? "" : "s"}, about ${joinFig(figMin(min))}`;
+}
+/** "Chest and triceps", from what it works, until you name it. */
+function nameFor(exercises: RoutineExercise[]): string {
+  const [a, b] = routineMuscles({ exercises }).map((m) => m.label);
+  return a ? (b ? `${a} and ${b.toLowerCase()}` : a) : "My routine";
+}
 
 export function RoutineBuilder() {
   const s = usePeak();
-  const [name, setName] = useState("");
-  const [focus, setFocus] = useState("");
-  const [exs, setExs] = useState<RoutineExercise[]>([]);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const kept = useRef<Draft | null>(null); // closed unsaved: Undo opens the form on it again
+  return s.routineEditorOpen ? <Form key={s.routineEditId ?? "new"} kept={kept} /> : null;
+}
 
-  // Seed from the routine being edited (or blank for a new one) each time it opens.
-  useEffect(() => {
-    if (!s.routineEditorOpen) return;
-    const r = s.routineEditId ? s.data.routines.find((x) => x.id === s.routineEditId) : null;
-    setName(r?.name ?? "");
-    setFocus(r?.focus ?? "");
-    setExs(r ? r.exercises.map((e) => ({ ...e })) : []);
-    setPickerOpen(false);
-  }, [s.routineEditorOpen, s.routineEditId, s.data.routines]);
+function Form({ kept }: { kept: MutableRefObject<Draft | null> }) {
+  const s = usePeak();
+  const { routines, unitSystem: sys } = s.data;
+  const own = routines.find((r) => r.id === s.routineEditId);
+  const from = own ?? s.routineSeed;
+  const [draft, setDraft] = useState<Draft>(() => kept.current ?? {
+    name: from?.name ?? "", folder: own?.folder ?? "",
+    list: (from?.exercises ?? []).map((r) => targetsToCells(fromRoutine(r, r.restSec ?? s.restFor(r.exerciseId)), sys)),
+  });
+  const first = useRef(kept.current ? null : draft);
+  useEffect(() => { kept.current = null; }, []);
+  const [naming, setNaming] = useState(false); // a folder that doesn't exist yet
+  const { name, folder, list } = draft;
+  const edit = (over: Partial<Draft>) => setDraft((d) => ({ ...d, ...over }));
 
-  if (!s.routineEditorOpen) return null;
+  const exercises = list.map((e) => toRoutine(cellsToTargets(e, sys), sys));
+  const usual = list.length ? nameFor(exercises) : "New routine";
+  const folders = [...new Set(routines.map((r) => r.folder).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
 
-  const editing = s.routineEditId != null;
-  const addExercises = (ids: string[]) =>
-    setExs((cur) => [...cur, ...ids.map((id) => ({ exerciseId: id, sets: 3 }))]);
-  const removeAt = (i: number) => setExs((cur) => cur.filter((_, j) => j !== i));
-  const patchAt = (i: number, patch: Partial<RoutineExercise>) =>
-    setExs((cur) => cur.map((e, j) => (j === i ? { ...e, ...patch } : e)));
-  const move = (i: number, dir: -1 | 1) =>
-    setExs((cur) => {
-      const j = i + dir;
-      if (j < 0 || j >= cur.length) return cur;
-      const next = [...cur];
-      [next[i], next[j]] = [next[j], next[i]];
-      return next;
-    });
-
-  const canSave = name.trim().length > 0 && exs.length > 0;
   const save = () => {
-    if (!canSave) return;
-    s.upsertRoutine({ id: s.routineEditId ?? undefined, name, focus, exercises: exs });
+    s.saveRoutine({ id: own?.id, name: name.trim() || usual, focus: own?.focus, folder, exercises });
     s.closeRoutineEditor();
   };
-
-  return (
-    <Sheet title={editing ? "Edit routine" : "New routine"} onClose={() => s.closeRoutineEditor()}>
-      <Field label="Name">
-        <input value={name} placeholder="e.g. Push Day A" onChange={(e) => setName(e.target.value)} style={inputStyle} />
-      </Field>
-      <Field label="Focus (optional)" hint="A short tag shown on the card, e.g. Push, Legs, Full Body.">
-        <input value={focus} placeholder="Push" onChange={(e) => setFocus(e.target.value)} style={inputStyle} />
-      </Field>
-
-      <div style={{ fontSize: 13, color: C.muted, margin: "4px 0 10px" }}>
-        Exercises{exs.length ? ` · ${exs.length}` : ""}
-      </div>
-
-      {exs.length === 0 ? (
-        <div style={{ textAlign: "center", padding: "22px 16px", borderRadius: 14, border: `1px dashed ${C.line2}`, color: C.muted, fontSize: 15, marginBottom: 12 }}>
-          No exercises yet. Add a few to build your routine.
-        </div>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 12 }}>
-          {exs.map((re, i) => (
-            <RoutineExRow
-              key={`${re.exerciseId}-${i}`}
-              re={re}
-              first={i === 0}
-              last={i === exs.length - 1}
-              onSets={(n) => patchAt(i, { sets: n })}
-              onReps={(low, high) => patchAt(i, { repLow: low, repHigh: high })}
-              onUp={() => move(i, -1)}
-              onDown={() => move(i, 1)}
-              onRemove={() => removeAt(i)}
-            />
-          ))}
-        </div>
-      )}
-
-      <button
-        onClick={() => setPickerOpen(true)}
-        style={{ width: "100%", fontSize: 15, fontWeight: 600, padding: "12px", borderRadius: 13, cursor: "pointer", border: `1px dashed ${C.line2}`, background: "transparent", color: C.accent, marginBottom: 16 }}
-      >
-        ＋ Add exercise
-      </button>
-
-      <PrimaryButton disabled={!canSave} onClick={save}>
-        {editing ? "Save changes" : "Save routine"}
-      </PrimaryButton>
-
-      <ExercisePickerModal
-        open={pickerOpen}
-        mode="add"
-        existingExerciseIds={exs.map((e) => e.exerciseId)}
-        onClose={() => setPickerOpen(false)}
-        onAdd={addExercises}
-      />
-    </Sheet>
-  );
-}
-
-function RoutineExRow({
-  re, first, last, onSets, onReps, onUp, onDown, onRemove,
-}: {
-  re: RoutineExercise;
-  first: boolean;
-  last: boolean;
-  onSets: (n: number) => void;
-  onReps: (low: number | undefined, high: number | undefined) => void;
-  onUp: () => void;
-  onDown: () => void;
-  onRemove: () => void;
-}) {
-  const ex = EXERCISE_BY_ID[re.exerciseId];
-  const perArm = ex ? isPerArm(ex) : false;
-  const clampSets = (n: number) => Math.max(1, Math.min(12, n));
-
-  return (
-    <div style={{ background: C.inner, border: `1px solid ${C.line2}`, borderRadius: 14, padding: 12 }}>
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 10 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 15, fontWeight: 600, color: C.ink }}>{ex?.name ?? re.exerciseId}</span>
-            {perArm && <PerArmBadge />}
-          </div>
-          <div style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{ex ? exerciseSubtitle(ex) : ""}</div>
-        </div>
-        <div style={{ display: "flex", gap: 2 }}>
-          <IconBtn label="Move up" disabled={first} onClick={onUp}>▲</IconBtn>
-          <IconBtn label="Move down" disabled={last} onClick={onDown}>▼</IconBtn>
-        </div>
-        <button onClick={onRemove} aria-label="Remove exercise" style={{ background: "none", border: "none", color: C.muted, cursor: "pointer", fontSize: 19, lineHeight: 1, padding: "0 2px" }}>×</button>
-      </div>
-
-      <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-        {/* sets stepper */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 13, color: C.muted }}>Sets</span>
-          <Stepper value={re.sets} onChange={(n) => onSets(clampSets(n))} />
-        </div>
-        {/* rep range (optional) */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 13, color: C.muted }}>Reps</span>
-          <input
-            type="number" inputMode="numeric" value={re.repLow ?? ""} placeholder="–"
-            onChange={(e) => onReps(intOr(e.target.value), re.repHigh)}
-            style={{ ...inputStyle, width: 46, padding: "7px 6px", textAlign: "center", fontFamily: mono, fontSize: 15 }}
-          />
-          <span style={{ color: C.muted }}>–</span>
-          <input
-            type="number" inputMode="numeric" value={re.repHigh ?? ""} placeholder="–"
-            onChange={(e) => onReps(re.repLow, intOr(e.target.value))}
-            style={{ ...inputStyle, width: 46, padding: "7px 6px", textAlign: "center", fontFamily: mono, fontSize: 15 }}
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Stepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
-  const btn: React.CSSProperties = {
-    width: 30, height: 30, borderRadius: 9, cursor: "pointer", border: `1px solid ${C.line2}`,
-    background: C.card, color: C.ink2, fontSize: 17, lineHeight: 1, fontWeight: 600,
+  const close = () => {
+    s.closeRoutineEditor();
+    if (draft !== first.current) s.offerUndo("Routine not saved", () => { kept.current = draft; s.openRoutineEditor(own?.id ?? null); });
   };
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      <button aria-label="Fewer sets" onClick={() => onChange(value - 1)} style={btn}>−</button>
-      <span style={{ fontFamily: mono, fontSize: 16, fontWeight: 600, color: C.ink, width: 16, textAlign: "center" }}>{value}</span>
-      <button aria-label="More sets" onClick={() => onChange(value + 1)} style={btn}>＋</button>
-    </div>
-  );
-}
 
-function IconBtn({ children, label, onClick, disabled }: { children: React.ReactNode; label: string; onClick: () => void; disabled?: boolean }) {
   return (
-    <button
-      onClick={disabled ? undefined : onClick}
-      disabled={disabled}
-      aria-label={label}
-      style={{ width: 26, height: 26, borderRadius: 7, cursor: disabled ? "default" : "pointer", border: `1px solid ${C.line2}`, background: C.card, color: disabled ? C.muted2 : C.sub, fontSize: 13, lineHeight: 1, opacity: disabled ? 0.4 : 1 }}
-    >
-      {children}
-    </button>
+    <Page z={Z_INDEX.routineEditor} back="Cancel" onBack={close} foot={<PrimaryButton onClick={save} disabled={!list.length}>Save routine</PrimaryButton>}>
+      <TitleInput value={name} onChange={(x) => edit({ name: x })} placeholder={usual} label="Routine name" />
+      <div aria-live="polite" style={{ ...nums, marginTop: 4, fontSize: 15, lineHeight: "22px", color: C.inkDust }}>{list.length ? sizeOf(exercises) : "A routine is a workout you can start again and again."}</div>
+
+      <ExerciseList mode="plan" list={list} edit={(fn) => setDraft((d) => ({ ...d, list: fn(d.list) }))} />
+      {list.length > 0 && <p style={{ ...proseStyle, marginTop: 24 }}>Leave a number blank and it uses what you did last time.</p>}
+
+      <div style={{ marginTop: 24 }}>
+        <Choice label="Folder" value={folder || "None"}>
+          <MenuItem checked={!folder} onClick={() => { setNaming(false); edit({ folder: "" }); }}>None</MenuItem>
+          {folders.map((x) => <MenuItem key={x} checked={x === folder} onClick={() => { setNaming(false); edit({ folder: x }); }}>{x}</MenuItem>)}
+          <MenuItem onClick={() => { setNaming(true); edit({ folder: "" }); }}>New folder…</MenuItem>
+        </Choice>
+        {naming && <input className="pk-cell" autoFocus value={folder} onChange={(e) => edit({ folder: e.target.value })} placeholder="Folder name" aria-label="Folder name" maxLength={40} style={inputStyle} />}
+      </div>
+    </Page>
   );
 }

@@ -2,7 +2,7 @@
 // dark teal, soft white, coral for buttons and your own data, no cards-in-cards.
 // Tab screens build on the helpers at the bottom (Section, StatusRow, Row, heroNum).
 
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { C, mono, radius } from "../theme";
 import { TIER_LABEL, TIER_COLOR, TIER_BANDS } from "../constants";
 import { Z_INDEX, ANIMATIONS } from "../constants/ui";
@@ -151,12 +151,6 @@ export function StatTile({
   );
 }
 
-// ── Stat card — a flexible container that wraps arbitrary stat content. Used by
-//    the exercise-detail stat row, where each box holds custom value/sub markup. ─
-export function StatCard({ children }: { children: ReactNode }) {
-  return <div style={{ flex: 1, background: C.raised, borderRadius: radius.lg, padding: 13, minWidth: 0 }}>{children}</div>;
-}
-
 // ── Section header ────────────────────────────────────────────────────────────
 export function SectionTitle({ children, sub }: { children: ReactNode; sub?: string }) {
   return (
@@ -201,17 +195,6 @@ export function SectionHeader({ kicker, title, sub }: { kicker?: string; title: 
       )}
       <SectionTitle sub={sub}>{title}</SectionTitle>
     </>
-  );
-}
-
-// ── Section head — a title + optional right-aligned mono label row. Distinct from
-//    SectionTitle (which carries a sub-line); used by the detail overlays. ───────
-export function SectionHead({ title, right }: { title: string; right?: string }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "22px 2px 11px" }}>
-      <span style={{ fontSize: 16, fontWeight: 600, color: C.ink }}>{title}</span>
-      {right && <span style={{ fontSize: 14, color: C.inkWorn }}>{right}</span>}
-    </div>
   );
 }
 
@@ -263,27 +246,6 @@ export function BodyweightBadge() {
     <span style={badgeStyle}>
       Bodyweight
     </span>
-  );
-}
-
-// ── Exercise header — name + optional "Per arm" / "Bodyweight" badge + subtitle ──
-// The exercise-card title block the live session and the logged-session editor
-// share: the name (15px/700) and the load-type flags on one flex-wrap row, with an
-// optional muted subtitle line beneath. Renders the exact markup those sites
-// inlined, so it's a drop-in. (The Log sheet row and the session-detail block use
-// a materially different layout — span-wrapped / button-embedded — and keep theirs.)
-export function ExerciseHeader({ name, perArm, bodyweight, subtitle }: { name: string; perArm?: boolean; bodyweight?: boolean; subtitle?: string }) {
-  return (
-    <>
-      <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 16, fontWeight: 600, color: C.ink }}>{name}</span>
-        {perArm && <PerArmBadge />}
-        {bodyweight && <BodyweightBadge />}
-      </div>
-      {subtitle != null && (
-        <div style={{ fontSize: 13, color: C.muted, marginTop: 3 }}>{subtitle}</div>
-      )}
-    </>
   );
 }
 
@@ -341,8 +303,37 @@ export const inputStyle: CSSProperties = {
   outline: "none",
 };
 
-/** Tiny centered uppercase column header for set-table grids (Set / kg / Reps / RPE). */
-export const colLabel: CSSProperties = { fontSize: 13, color: C.inkWorn, textAlign: "center" };
+/** A text box as tall as its text. */
+export function TextBox({ value, onChange, style, ...rest }: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "value"> & { value: string; onChange: (v: string) => void }) {
+  const box = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current!;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, [value]);
+  return <textarea ref={box} className="pk-cell" rows={1} value={value} onChange={(e) => onChange(e.target.value)} style={{ ...inputStyle, display: "block", resize: "none", overflow: "hidden", lineHeight: "22px", ...style }} {...rest} />;
+}
+
+/** A page's heading that you can type in. */
+export const TitleInput = ({ value, onChange, placeholder, label }: { value: string; onChange: (v: string) => void; placeholder: string; label: string }) => (
+  <input className="pk-cell" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={label} autoComplete="off" enterKeyHint="done" maxLength={80}
+    onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+    style={{ ...h2Style, display: "block", width: "100%", padding: 0, border: "none", outline: "none", background: "none" }} />
+);
+
+/** − value +, for a small exact count (DESIGN.md → Sliders and steppers). */
+export function Stepper({ label, value, onStep, w = 44 }: { label: string; value: ReactNode; onStep: (by: 1 | -1) => void; w?: number }) {
+  const button = (by: 1 | -1, sign: string, said: string) => (
+    <button type="button" className="pk-press" aria-label={`${said} ${label}`} onClick={() => onStep(by)} style={{ width: 32, height: 32, padding: 0, border: "none", borderRadius: radius.md, background: C.fill, color: C.ink, fontSize: 19, lineHeight: 1, cursor: "pointer", flexShrink: 0 }}>{sign}</button>
+  );
+  return (
+    <span role="group" aria-label={label} style={{ ...nums, display: "inline-flex", alignItems: "center" }}>
+      {button(-1, "−", "Less")}
+      <span aria-live="polite" style={{ minWidth: w, padding: "0 4px", textAlign: "center", fontSize: 15, lineHeight: "20px", color: C.ink, whiteSpace: "nowrap" }}>{value}</span>
+      {button(1, "+", "More")}
+    </span>
+  );
+}
 
 /** Compact centered numeric cell input for set-table grids (mono, tighter padding). */
 export const cellInput: CSSProperties = {
@@ -555,13 +546,29 @@ export function FullScreenOverlay({
 }
 
 // ── Bottom sheet shell ──────────────────────────────────────────────────────
+const openSheets: object[] = [];
+/** Esc closes the sheet on top. */
+export function useEscape(onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const me = {};
+    openSheets.push(me);
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && openSheets[openSheets.length - 1] === me) close.current(); };
+    addEventListener("keydown", key);
+    return () => { openSheets.splice(openSheets.indexOf(me), 1); removeEventListener("keydown", key); };
+  }, []);
+}
+
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEscape(onClose);
   return (
     <div
       onClick={onClose}
       style={{ position: "absolute", inset: 0, zIndex: Z_INDEX.sheet, background: "rgba(4,14,20,0.6)", animation: "fadeIn .2s ease", display: "flex", alignItems: "flex-end" }}
     >
       <div
+        role="dialog" aria-label={title}
         onClick={(e) => e.stopPropagation()}
         style={{ width: "100%", background: C.raised, borderRadius: `${radius.xxl}px ${radius.xxl}px 0 0`, boxShadow: "0 1px 2px rgb(0 0 0 / .24), 0 8px 24px rgb(0 0 0 / .32)", padding: "10px 24px 30px", animation: "sheetUp .26s cubic-bezier(.23,1,.32,1)", maxHeight: "90%", overflowY: "auto" }}
       >

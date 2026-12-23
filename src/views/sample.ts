@@ -4,10 +4,11 @@ import { emptyPeakData } from "../defaults";
 import { recomputeAll, scoreBenchmark, cohortTuple, cohortKeyString, compositionSnapshotFrom, mondayIndex } from "../engine";
 import { withAwards } from "../engine/game";
 import { buildFeed, type Post, type SessionItem } from "../engine/feed";
+import { fromRoutine, toRecords } from "../engine/workoutDraft";
 import { localDayKey } from "../utils/date";
 import { mockMap } from "./mockMap";
 import type { ActiveSession } from "../store";
-import type { BuildSnapshot, GoalV3, LeafId, PeakData, RawMeasurement, RunMap, Session, WeeklyPlan, WeeklyPlanItem } from "../types";
+import type { BuildSnapshot, GoalV3, LeafId, Measurement, PeakData, RawMeasurement, RoutineDef, RunMap, Session, WeeklyPlan, WeeklyPlanItem } from "../types";
 
 const now = new Date();
 const WEEKS = 9;
@@ -99,12 +100,32 @@ export const NEW_USER: PeakData = {
   biometric: { build, latestComposition: null, healthSources: { healthKit: false, googleFit: false }, cohort: cohortTuple(build), cohortKey: cohortKeyString(build) },
 };
 
+/** Every kind of set in one routine: warm-ups, a superset, a drop set, a hold and a note. */
+const HEAVY: RoutineDef = {
+  id: "r.heavy", name: "Upper, heavy", folder: "Winter block", exercises: [
+    { exerciseId: "barbell-bench-press", sets: 3, repLow: 4, repHigh: 6, restSec: 150, note: "Pause on the chest.", plan: [{ kind: "warmup", kg: 40, repHigh: 8 }, { kind: "warmup", kg: 60, repHigh: 5 }, { repLow: 4, repHigh: 6 }, { repLow: 4, repHigh: 6 }, { kind: "drop", repHigh: 12 }] },
+    { exerciseId: "barbell-row", sets: 3, repLow: 6, repHigh: 8, restSec: 90, superset: 1 },
+    { exerciseId: "face-pull", sets: 3, repLow: 12, repHigh: 15, restSec: 90, superset: 1 },
+    { exerciseId: "plank", sets: 2, restSec: 60, plan: [{ sec: 75 }, { sec: 75 }] },
+  ],
+};
+const ROUTINES: RoutineDef[] = [
+  { id: "r.hotel", name: "Hotel gym", exercises: [["dumbbell-bench-press", 3], ["goblet-squat", 3], ["dumbbell-row", 3]].map(([exerciseId, sets]) => ({ exerciseId: exerciseId as string, sets: sets as number, repLow: 8, repHigh: 12 })) },
+  HEAVY,
+  { id: "r.legs", name: "Legs, heavy", folder: "Winter block", exercises: [["barbell-back-squat", 5], ["romanian-deadlift", 3], ["leg-curl", 3], ["seated-calf-raise", 4]].map(([exerciseId, sets]) => ({ exerciseId: exerciseId as string, sets: sets as number, repLow: 5, repHigh: 8 })) },
+];
+/** Weighed most Mondays, and a tape round the waist and arms once a month. */
+const MEASURED: Measurement[] = Array.from({ length: WEEKS + 1 }, (_, w): Measurement => ({
+  id: id("m"), at: on(w, 0, 7).toISOString(),
+  values: { weight: Math.round((78 - 0.22 * w + [0.3, -0.2, 0.1, 0.4, -0.3][w % 5]) * 10) / 10, ...(w % 4 === 0 ? { fat: 17 + w / 4 * 0.5, waist: 83 + w / 4 * 0.5, armRight: 35.5 - w / 4 * 0.5, chest: 101 - w / 4 * 0.5 } : {}) },
+})).filter((m) => m.at < now.toISOString());
+
 export const SAMPLE: PeakData = lived({
   ...NEW_USER, name: "Alex Rivera",
   biometric: { ...NEW_USER.biometric!, latestComposition: compositionSnapshotFrom(78, 17, build, { asOf: now.toISOString(), method: "bia" }) },
   sessions: history(),
   benchmarkResults: [pushups(27, on(8, 5, 11)), jump(33, on(7, 2)), m400(113, on(6, 2)), pushups(34, on(2, 5, 11))],
-  weeklyPlan: week(DAYS),
+  weeklyPlan: week(DAYS), routines: ROUTINES, measurements: MEASURED,
   goals: [goal("5 km in 24:00", "aerobic", "aerobic.5k", 0.7135), goal("Bench press 100 kg", "strength", "strength.bench_1rm", 0.92)],
 });
 
@@ -120,7 +141,7 @@ export const UNPLANNED = finished(todayIs(SAMPLE, []), pushToday(LIGHT, { title:
 export const withTests = (d: PeakData, ...results: ReturnType<typeof km5>[]): PeakData => settle({ ...d, benchmarkResults: [...d.benchmarkResults, ...results] });
 /** A live Push Day: just started, and two sets in with the rest running. */
 const live = (done: number, restSec = 0): ActiveSession => ({
-  startedAt: new Date(now.getTime() - (done ? 8.5 : 0.2) * 60_000).toISOString(), title: "Push Day", routineId: "routine.push", restEndsAt: restSec ? now.getTime() + restSec * 1000 : null,
+  startedAt: new Date(now.getTime() - (done ? 8.5 : 0.2) * 60_000).toISOString(), title: "Push Day", routineId: "routine.push", restEndsAt: restSec ? now.getTime() + restSec * 1000 : null, restSec: 90,
   exercises: ([["barbell-bench-press", 4, 5, 8], ["incline-dumbbell-press", 3, 8, 12], ["dumbbell-shoulder-press", 3, 8, 12], ["triceps-pushdown", 3, 10, 15]] as const).map(([exerciseId, sets, low, high], i) => ({
     id: id("l"), exerciseId, restSec: 90,
     sets: Array.from({ length: sets }, (_, k) => ({ id: id("ls"), weight: i === 0 && k < done ? "75" : "", reps: i === 0 && k < done ? ["8", "7"][k] : "", rpe: i === 0 && k < done ? ["8", "8.5"][k] : "", done: i === 0 && k < done, targetRepLow: low, targetReps: high })),
@@ -128,6 +149,27 @@ const live = (done: number, restSec = 0): ActiveSession => ({
 });
 export const LIVE_START = live(0);
 export const LIVE = live(2, 72);
+const heavy = HEAVY.exercises.map((r) => fromRoutine(r, r.restSec!));
+/** The heavy day under way. `HOLD` has the plank on the clock; `LAST_SET` is one set from done. */
+const heavyLive = (over: Partial<ActiveSession> = {}, done = 0): ActiveSession => ({
+  startedAt: new Date(now.getTime() - (4 + done * 2.6) * 60_000).toISOString(), title: "Upper, heavy", routineId: HEAVY.id, restSec: 150, ...over,
+  exercises: heavy.map((e, i) => ({ ...e, sets: e.sets.map((st, k) => {
+    const at = heavy.slice(0, i).reduce((n, x) => n + x.sets.length, 0) + k;
+    return at < done ? { ...st, weight: st.kind === "warmup" ? ["40", "60"][k] : ["80", "60", "20", ""][i], reps: st.kind === "warmup" ? ["8", "5"][k] : ["6", "8", "14", ""][i], time: i === 3 ? "1:15" : undefined, done: true } : st;
+  }) })),
+});
+export const HEAVY_LIVE = heavyLive({}, 3);
+export const LAST_SET = heavyLive({}, 12);
+export const HOLD = heavyLive({ timing: { exId: heavy[3].id, setId: heavy[3].sets[1].id, from: now.getTime() - 52_000, target: 75 } }, 12);
+export const HEAVY_DONE = finished(SAMPLE, {
+  ...session(now, { title: "Upper, heavy", programId: HEAVY.id, durationMin: 58, notes: "Slept badly, but the bar moved well. Try 82.5 next week." }),
+  entries: toRecords([
+    { exerciseId: "barbell-bench-press", note: "Pause on the chest.", sets: [{ kind: "warmup", weightKg: 40, reps: 8 }, { kind: "warmup", weightKg: 60, reps: 5 }, { weightKg: 80, reps: 6, rpe: 8 }, { weightKg: 80, reps: 5, rpe: 9 }, { kind: "drop", weightKg: 60, reps: 12, rpe: 9.5 }] },
+    { exerciseId: "barbell-row", superset: 1, sets: [{ weightKg: 62.5, reps: 8, rpe: 8 }, { weightKg: 62.5, reps: 8, rpe: 8 }, { weightKg: 62.5, reps: 7, rpe: 9 }] },
+    { exerciseId: "face-pull", superset: 1, sets: [{ weightKg: 20, reps: 15 }, { weightKg: 20, reps: 14 }, { weightKg: 20, reps: 12 }] },
+    { exerciseId: "plank", sets: [{ reps: 0, durationSec: 80 }, { reps: 0, durationSec: 75 }] },
+  ]),
+});
 
 /** People to follow, invented like everything here. Each post is a real feed entry built from made-up sessions. */
 const latest = (sessions: Session[]): SessionItem => buildFeed({ ...NEW_USER, sessions: [...sessions].reverse() }, now).find((x): x is SessionItem => x.kind === "session")!;
@@ -141,3 +183,17 @@ export const FOLLOWING: Post[] = [
   { id: "p3", name: "Sam Okafor", caption: "First ride since the knee.", likes: 22, likedBy: ["Theo", "Maya", "Lena"], comments: 6,
     item: latest([session(ago(30), { type: "Cardio", title: "Ride", activity: "ride", durationMin: 60, cardio: [{ id: id("c"), seq: 0, distance: { value: 24, unit: "km" }, duration: { value: 60, unit: "min" }, avgHr: null, targetHit: null }] }), session(ago(2), { type: "Cardio", title: "Easy ride", activity: "ride", durationMin: 48, cardio: [{ id: id("c"), seq: 0, distance: { value: 18.2, unit: "km" }, duration: { value: 48, unit: "min" }, avgHr: null, targetHit: null }] })]) },
 ];
+
+// ── Files from Hevy ──────────────────────────────────────────────────────────
+const HEVY_DAYS: [string, string[]][] = [
+  ["Upper", ["Bench Press (Barbell)", "Bent Over Row (Barbell)", "Overhead Press (Dumbbell)", "Lat Pulldown (Cable)", "Bicep Curl (Dumbbell)", "Triceps Rope Pushdown"]],
+  ["Lower", ["Squat (Barbell)", "Romanian Deadlift (Dumbbell)", "Leg Press Horizontal (Machine)", "Seated Leg Curl (Machine)", "Standing Calf Raise (Machine)", "Hip Adduction (Machine)"]],
+];
+/** Two workouts a week for the 40 weeks before the sample's own log begins. */
+export const HEVY_FILE = ["title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,distance_km,duration_seconds,rpe",
+  ...Array.from({ length: 80 }, (_, i) => {
+    const d = new Date(now.getTime() - (110 + i * 3.5) * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    const [title, lifts] = HEVY_DAYS[i % 2];
+    return lifts.flatMap((x) => [0, 1, 2].map((j) => `"${title}","${d}, 18:00","${d}, 19:05","","${x}",,"",${j},"normal",${60 - (i >> 2)},${10 - j},,,`));
+  }).flat()].join("\n");
+export const HEVY_BODY = `date,weight_kg,fat_percent,waist_cm\n${Array.from({ length: 12 }, (_, i) => `"${i + 1} Mar 2026, 07:00",${(82 - i / 8).toFixed(1)},${i % 4 ? "" : 19},${i % 6 ? "" : 86}`).join("\n")}`;

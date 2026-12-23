@@ -136,7 +136,7 @@ function ResultSheet() {
   let equivNote: string | null = null;
   if (raw?.kind === "max_load" && activeVariant && !activeVariant.isStandard) {
     const std = variants.find((v) => v.isStandard) ?? variants[0];
-    const equivKg = (raw.reps > 1 ? est1RM(raw.load.value, raw.reps) : raw.load.value) * activeVariant.toStandardFactor;
+    const equivKg = est1RM(raw.load.value, raw.reps) * activeVariant.toStandardFactor;
     equivNote = `≈ ${kgToDisplay(equivKg, sys, 0)} ${weightUnit(sys)} ${std?.label?.toLowerCase() ?? "standard"}-equivalent 1RM`;
   }
 

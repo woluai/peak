@@ -6,8 +6,12 @@ import { Home } from "./screens/Home";
 import { Train } from "./screens/Train";
 import { You } from "./screens/You";
 import { Coach } from "./screens/Coach";
-import { LogSheet, BenchmarkSheet, GoalSheet } from "./components/Sheets";
-import { StartSheet } from "./components/SessionStart";
+import { BenchmarkSheet, GoalSheet } from "./components/Sheets";
+import { StartWorkout } from "./components/SessionStart";
+import { Library } from "./components/ExercisePickerModal";
+import { History } from "./components/History";
+import { Body } from "./components/Body";
+import { Settings } from "./components/Settings";
 import { RoutineBuilder } from "./components/RoutineBuilder";
 import { WeeklyPlanEditor } from "./components/WeeklyPlanEditor";
 import { ActiveSession, MiniSessionBar } from "./components/ActiveSession";
@@ -19,6 +23,8 @@ import { GradeTest } from "./components/GradeTest";
 import { StatDetail } from "./components/StatDetail";
 import { SessionEditor } from "./components/SessionEditor";
 import { Recovery } from "./components/Recovery";
+import { UndoBar } from "./components/list";
+import { Z_INDEX } from "./constants/ui";
 
 function Screens() {
   const { tab, data } = usePeak();
@@ -39,10 +45,13 @@ export function Screen() {
     <div className="screen">
       <StatusBar />
       <Screens />
-      <LogSheet />
       <BenchmarkSheet />
       <GoalSheet />
-      <StartSheet />
+      <StartWorkout />
+      <Library />
+      <History />
+      <Body />
+      <Settings />
       <RoutineBuilder />
       <WeeklyPlanEditor />
       <MiniSessionBar />
@@ -57,8 +66,18 @@ export function Screen() {
       <ExerciseDetail />
       <SessionEditor />
       <Recovery />
+      <Bars />
     </div>
   );
+}
+
+/** Over everything: a way to take back the last change, and a warning when nothing can be saved. */
+function Bars() {
+  const s = usePeak();
+  const bottom = s.activeSession && !s.activeOpen ? 152 : 104;
+  if (s.saveFailed && s.undo) return <UndoBar text={`${s.undo.text}, but not saved: storage here is full.`} onUndo={s.undoLast} bottom={bottom} z={Z_INDEX.modal} />;
+  if (s.saveFailed && !s.settingsOpen) return <UndoBar text="Your latest changes aren't saved: storage here is full." action="Back up" onUndo={() => s.set({ settingsOpen: true })} bottom={bottom} z={Z_INDEX.modal} />;
+  return <UndoBar key={s.undo?.text} text={s.undo?.text ?? null} onUndo={s.undoLast} onGone={s.clearUndo} bottom={bottom} z={Z_INDEX.modal} />;
 }
 
 export default function App() {

@@ -2,20 +2,27 @@
 
 import type { RawMeasurement, UnitSystem } from "../../types";
 import { topOf, type Best, type FeedStat, type LadderSet, type Note, type SessionItem } from "../../engine/feed";
-import { distanceUnit, fmtClock, kgToDisplay, kmToDisplay, metersToLengthDisplay, lengthUnit, weightUnit, KM_PER_MI } from "../../units";
+import { carryUnit, cmToDisplay, distanceUnit, fmtClock, kgToDisplay, KM_PER_MI, kmToDisplay, lengthUnit, loadToDisplay, metersToLengthDisplay, mToCarry, weightUnit } from "../../units";
+import type { SessionSetRow } from "../../engine/sessionDetail";
 
 import type { ReactNode } from "react";
 export type Figure = { value: string; unit?: string };
 /** A figure whose value can be a drawn mark, like a rank letter. */
 export type StatFigure = { value: ReactNode; unit?: string };
 
-const month = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-/** "Dec 8" */
-export const fmtShort = (at: string | Date): string => month(new Date(at));
+/** "1 set", "1,204 sets" */
+export const count = (n: number, word: string): string => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+
+const LONG_AGO = 300 * 86_400_000;
+/** "Dec 8", with its year once that could be mistaken for a nearer one. */
+export const fmtShort = (at: string | number | Date): string => {
+  const d = new Date(at);
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(Math.abs(Date.now() - d.getTime()) > LONG_AGO ? { year: "numeric" } : {}) });
+};
 /** "Thu Dec 17" */
-export const fmtDay = (at: string): string => `${new Date(at).toLocaleDateString(undefined, { weekday: "short" })} ${fmtShort(at)}`;
+export const fmtDay = (at: string | number): string => `${new Date(at).toLocaleDateString(undefined, { weekday: "short" })} ${fmtShort(at)}`;
 /** "Thu Dec 17 · 07:00" */
-export const fmtWhen = (at: string): string =>
+export const fmtWhen = (at: string | number): string =>
   `${fmtDay(at)} · ${new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
 
 /** "40 min", "1 h 20" — durations are written for humans. */
@@ -32,7 +39,25 @@ export const figPace = (secPerKm: number, sys: UnitSystem): Figure => ({ value: 
 
 export const figKg = (kg: number, sys: UnitSystem, dp = 0): Figure => ({ value: kgToDisplay(kg, sys, dp).toLocaleString(), unit: weightUnit(sys) });
 
-export const joinFig = (f: Figure): string => (f.unit ? `${f.value}\u00a0${f.unit}` : f.value);
+export const figLoad = (kg: number, sys: UnitSystem): Figure => ({ value: loadToDisplay(kg, sys).toLocaleString(), unit: weightUnit(sys) });
+
+/** A charted number in the unit on screen: where it sits on the axis, and how it's written. */
+export type Axis = { of: (v: number) => number; fig: (shown: number) => Figure; clock?: boolean; lower?: boolean /* less is better */ };
+export function axisOf(unit: "kg" | "reps" | "sec" | "m" | "km" | "pace" | "cm" | "%", sys: UnitSystem): Axis {
+  const plain = (unit: string, dp = 1) => (v: number): Figure => ({ value: (Math.round(v * 10 ** dp) / 10 ** dp).toLocaleString(), unit });
+  switch (unit) {
+    case "kg": return { of: (v) => kgToDisplay(v, sys, 1), fig: plain(weightUnit(sys)) };
+    case "reps": return { of: (v) => v, fig: (v) => ({ value: String(Math.round(v)), unit: Math.round(v) === 1 ? "rep" : "reps" }) };
+    case "sec": return { of: (v) => v, fig: (v) => ({ value: fmtClock(v) }), clock: true };
+    case "m": return { of: (v) => mToCarry(v, sys), fig: plain(carryUnit(sys)) };
+    case "km": return { of: (v) => kmToDisplay(v, sys, 1), fig: plain(distanceUnit(sys)) };
+    case "pace": return { of: (v) => perUnit(v, sys), fig: (v) => ({ value: fmtClock(v), unit: `/${distanceUnit(sys)}` }), clock: true, lower: true };
+    case "cm": return { of: (v) => cmToDisplay(v, sys, 1), fig: plain(lengthUnit(sys)) };
+    case "%": return { of: (v) => v, fig: plain("%") };
+  }
+}
+
+export const joinFig = (f: Figure): string => (f.unit ? `${f.value}${f.unit === "%" ? "" : "\u00a0"}${f.unit}` : f.value);
 
 export function figStat(s: FeedStat, sys: UnitSystem): Figure {
   switch (s.unit) {
@@ -45,11 +70,29 @@ export function figStat(s: FeedStat, sys: UnitSystem): Figure {
   }
 }
 
-/** "80 kg × 6", "BW × 8", "BW+10 kg × 5", "12 reps". */
-export function setLabel(set: LadderSet, bodyweight: boolean, sys: UnitSystem, perArm = false): string {
-  const load = set.kg != null && set.kg > 0 ? joinFig(figKg(set.kg, sys, 1)) : null;
-  if (bodyweight) return `${load ? `BW+${load}` : "BW"} × ${set.reps}`;
-  return load ? `${load}${perArm ? "/arm" : ""} × ${set.reps}` : `${set.reps} reps`;
+/** What one set was, whatever kind it is. `m` and `sec` belong to carries, holds and cardio. */
+export type AnySet = LadderSet & { sec?: number; m?: number };
+/** "80 kg × 6", "BW × 8", "BW+10 kg × 5", "BW−20 kg × 8", "12 reps", "1:30", "20 kg for 0:45", "40 kg over 50 m", "5.0 km in 24:30". */
+export function setLabel(set: AnySet, bodyweight: boolean, sys: UnitSystem, perArm = false): string {
+  const w = set.kg ? joinFig(figLoad(Math.abs(set.kg), sys)) : null;
+  const load = !w ? null : `${set.kg! < 0 ? "BW−" : bodyweight ? "BW+" : ""}${w}${perArm ? "/arm" : ""}`;
+  if (set.reps > 0) return load ? `${load} × ${set.reps}` : bodyweight ? `BW × ${set.reps}` : count(set.reps, "rep");
+  const far = !set.m ? null : set.sec ? joinFig(figKm(set.m / 1000, sys)) : `${mToCarry(set.m, sys)}\u00a0${carryUnit(sys)}`;
+  if (far) return set.sec ? `${far} in ${fmtClock(set.sec)}` : load ? `${load} over ${far}` : far;
+  return set.sec ? (load ? `${load} for ${fmtClock(set.sec)}` : fmtClock(set.sec)) : load ?? "–";
+}
+
+/** Every set of an exercise in one line, a repeated load written once: "75 kg × 8, 7, 7 · 60 kg × 12". */
+export function setsLine(sets: SessionSetRow[], sys: UnitSystem, perArm = false): string {
+  const label = (s: SessionSetRow) => setLabel({ kg: s.weightKg, reps: s.reps, sec: s.sec, m: s.m }, s.bodyweight, sys, perArm);
+  const runs: SessionSetRow[][] = [];
+  for (const s of sets) {
+    const run = runs[runs.length - 1];
+    if (run && s.reps > 0 && run[0].reps > 0 && (run[0].weightKg ?? 0) === (s.weightKg ?? 0)) run.push(s);
+    else runs.push([s]);
+  }
+  // Without a load the word comes last: "12, 10, 9 reps".
+  return runs.map(([a, ...more]) => (more.length && / reps?$/.test(label(a)) ? `${[a, ...more].map((s) => s.reps).join(", ")} reps` : [label(a), ...more.map((s) => s.reps)].join(", "))).join(" · ");
 }
 
 const kg = (v: number, sys: UnitSystem) => joinFig(figKg(v, sys, 1));
@@ -60,6 +103,7 @@ export function bestLine(b: Best, sys: UnitSystem): string {
   switch (b.kind) {
     case "est1rm": return `${b.name}: best est. 1RM ${kg(b.kg, sys)}, up from ${kg(b.prevKg, sys)}`;
     case "reps": return `${b.name}: best set ${b.reps} reps, up from ${b.prevReps}`;
+    case "hold": return `${b.name}: longest hold ${fmtClock(b.sec)}, up from ${fmtClock(b.prevSec)}`;
     case "longest": return `Longest ${b.noun} so far: ${km(b.km, sys)}, up from ${km(b.prevKm, sys)}`;
     case "longestTime": return `Longest ${b.noun} so far: ${joinFig(figMin(b.min))}, up from ${joinFig(figMin(b.prevMin))}`;
     case "fastest": return `Fastest ${b.noun} so far: ${pace(b.secPerKm, sys)}, was ${pace(b.prevSecPerKm, sys)}`;
@@ -71,12 +115,13 @@ export function heroOf(item: SessionItem, sys: UnitSystem): { fig: Figure; label
   const { stats, best, summary: { exercises } } = item;
   if (item.visual?.kind === "gym") {
     // The lift that set the record, else the first one done. An exercise can be entered twice.
-    const lift = exercises.find((e) => best && "name" in best && e.name === best.name) ?? exercises[0];
+    const lifts = exercises.filter((e) => e.log === "reps" && e.sets.length);
+    const lift = lifts.find((e) => best && "name" in best && e.name === best.name) ?? lifts[0];
     const sets = exercises.filter((e) => e.exerciseId === lift.exerciseId).flatMap((e) => e.sets);
     const bodyweight = lift.sets[0]?.bodyweight ?? false;
     const top = topOf(sets.map((s) => ({ kg: s.weightKg, reps: s.reps })), bodyweight);
-    const load = top.kg ? figKg(top.kg, sys, 1) : null;
-    const fig = load ? { value: `${bodyweight ? "+" : ""}${load.value}`, unit: `${load.unit} × ${top.reps}` } : { value: String(top.reps), unit: "reps" };
+    const load = top.kg ? figLoad(Math.abs(top.kg), sys) : null;
+    const fig = load ? { value: `${top.kg! < 0 ? "−" : bodyweight ? "+" : ""}${load.value}`, unit: `${load.unit} × ${top.reps}` } : { value: String(top.reps), unit: "reps" };
     return { fig, label: `${lift.name}, best set`, rest: stats };
   }
   const lead = stats.find((s) => s.unit === "km") ?? stats[0];
@@ -88,6 +133,7 @@ export function recordOf(b: Best, sys: UnitSystem): { title: string; by: string 
   switch (b.kind) {
     case "est1rm": return { title: `Best ${b.name} so far`, by: `est. 1RM up ${kg(b.kg - b.prevKg, sys)}` };
     case "reps": { const n = b.reps - b.prevReps; return { title: `Best ${b.name} set so far`, by: `${n} more ${n === 1 ? "rep" : "reps"}` }; }
+    case "hold": return { title: `Longest ${b.name} so far`, by: `${fmtClock(b.sec - b.prevSec)} longer` };
     case "longest": { const f = figKm(b.km - b.prevKm, sys); return { title: `Longest ${b.noun} so far`, by: Number(f.value) ? `${joinFig(f)} farther` : null }; }
     case "longestTime": return { title: `Longest ${b.noun} so far`, by: `${joinFig(figMin(b.min - b.prevMin))} longer` };
     case "fastest": return { title: `Fastest ${b.noun} so far`, by: `${Math.round(perUnit(b.prevSecPerKm - b.secPerKm, sys))}\u00a0s/${distanceUnit(sys)} faster` };
@@ -108,7 +154,7 @@ export function noteLine(n: Note, sys: UnitSystem): string {
     case "allUp": return `${n.name}: every set beat last time${n.reps === 1 ? " by a rep" : n.reps ? ` by ${n.reps} reps` : ""}.`;
     case "matched": return `${n.name}: matched last time.`;
     case "topSet": {
-      const f = (s: LadderSet) => (n.bodyweight && !s.kg ? `${s.reps} reps` : setLabel(s, n.bodyweight, sys));
+      const f = (s: LadderSet) => (n.bodyweight && !s.kg ? count(s.reps, "rep") : setLabel(s, n.bodyweight, sys));
       return `${n.name}: top set ${f(n.set)}, up from ${f(n.prev)}.`;
     }
     case "pace": {

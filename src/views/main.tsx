@@ -1,5 +1,5 @@
 // The design doc: every view in the app at once, live, on sample data (views.html).
-// ?v=<id> shows one screen by itself.
+// ?view=<id> shows one screen by itself, already open, for a screenshot; &scroll=<px> starts it further down.
 import "./setup";
 import React, { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
@@ -27,10 +27,19 @@ function perform(root: HTMLElement, step: Step) {
   input?.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/** The page on top is the last scroller in the tree. */
+const topScroller = (root: HTMLElement): HTMLElement | undefined =>
+  [...root.querySelectorAll<HTMLElement>("*")].filter((e) => getComputedStyle(e).overflowY === "auto" && e.clientHeight > 300).pop();
+
+const query = new URLSearchParams(location.search);
+
 function Live({ view }: { view: View }) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const timers = (view.steps ?? []).map((step, i) => setTimeout(() => root.current && perform(root.current, step), 80 * (i + 1)));
+    const steps = view.steps ?? [];
+    const timers = steps.map((step, i) => setTimeout(() => root.current && perform(root.current, step), 80 * (i + 1)));
+    const down = Number(query.get("scroll"));
+    if (down) timers.push(setTimeout(() => topScroller(root.current!)?.scrollTo(0, down), 80 * (steps.length + 1)));
     return () => timers.forEach(clearTimeout);
   }, []);
   return <div ref={root} style={{ height: "100%" }}><PeakProvider demo={view.demo}><Screen /></PeakProvider></div>;
@@ -48,9 +57,7 @@ function Phone({ view, scale }: { view: View; scale: number }) {
   }, []);
   const whole = () => {
     if (height !== PHONE_H) return setHeight(PHONE_H);
-    // The page on top is the last scroller in the tree.
-    const scrollers = [...box.current!.querySelectorAll<HTMLElement>("*")].filter((e) => getComputedStyle(e).overflowY === "auto" && e.clientHeight > 300);
-    const top = scrollers[scrollers.length - 1];
+    const top = topScroller(box.current!);
     if (top) { top.scrollTop = 0; setHeight(Math.min(TALLEST, PHONE_H + top.scrollHeight - top.clientHeight)); }
   };
   return (
@@ -118,7 +125,7 @@ function Doc() {
   );
 }
 
-const one = VIEWS.find((v) => v.id === new URLSearchParams(location.search).get("v"));
+const one = VIEWS.find((v) => v.id === query.get("view"));
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>{one ? <div style={{ position: "relative", width: 390, height: PHONE_H }}><Live view={one} /></div> : <Doc />}</React.StrictMode>,
+  <React.StrictMode>{one ? <div style={{ position: "relative", width: 390, height: PHONE_H }}><style>{".screen *{animation:none!important}"}</style><Live view={one} /></div> : <Doc />}</React.StrictMode>,
 );

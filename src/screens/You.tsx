@@ -1,5 +1,5 @@
-// Peak — YOU tab: who you are, your rank, then either your six stats or everything you've
-// logged. Under the stats: strong and weak muscles, then recovery and composition, unranked.
+// Peak — YOU tab: who you are, your rank, then your six stats, everything you've logged, or every
+// exercise you've done. Under the stats: strong and weak muscles, then recovery and composition, unranked.
 import { useMemo, useState } from "react";
 import { usePeak } from "../store";
 import { SCREEN_STYLE, STICKY_TOP, contentPad } from "./layoutPresets";
@@ -8,16 +8,21 @@ import { GhostButton, Section, h2Style, inputStyle, nums, proseStyle } from "../
 import { R, points, rankColor, testName } from "../components/game";
 import { CompositionSection, MuscleMap, RecoveryRow } from "../components/BodyStrength";
 import { CoachButton, Icon, initials } from "../components/Icon";
+import { ThisWeek } from "../components/History";
+import { measured } from "../components/Body";
+import { LinkRow, RowText, plain } from "../components/list";
 import { FeedList } from "../components/feed/FeedList";
+import { fmtShort, setsLine } from "../components/feed/format";
 import { Radar } from "../viz/Radar";
 import { computeRecovery } from "../engine";
 import { buildFeed } from "../engine/feed";
+import { exerciseRow, type SessionExerciseRow } from "../engine/sessionDetail";
 import { STATS, TEST_OPENS_WITHIN, dataAt, gradeOf, nextGrade, standing } from "../engine/game";
 import { localDayKey, nowISO } from "../utils/date";
 
 const FOUR_WEEKS = 28 * 86_400_000;
 const FIRST_TESTS = ["strength.bench_1rm", "muscular_endurance.pushups_max", "aerobic.5k"];
-const TABS = [["stats", "Stats"], ["workouts", "Workouts"]] as const;
+const TABS = [["stats", "Stats"], ["workouts", "Workouts"], ["exercises", "Exercises"]] as const;
 
 export function You() {
   const s = usePeak();
@@ -38,7 +43,10 @@ export function You() {
               {overall == null ? "No rank yet" : <>Rank <R g={gradeOf(overall)} />{next ? <>, {points(next.from - overall)} to <R g={next.g} /></> : ", the top one"}</>}
             </p>
           </div>
-          <div style={{ position: "absolute", top: 0, right: 0 }}><CoachButton /></div>
+          <div style={{ position: "absolute", top: 0, right: 0 }}>
+            <CoachButton />
+            <button type="button" className="pk-press" aria-label="Settings" onClick={() => s.set({ settingsOpen: true })} style={{ ...plain, display: "grid", placeItems: "center", width: 44, height: 44, marginRight: -7, color: C.inkDust }}><Icon name="sliders" /></button>
+          </div>
         </div>
 
         <div role="tablist" style={{ position: "sticky", top: STICKY_TOP, zIndex: 2, display: "flex", gap: 22, margin: "0 -24px", padding: "0 24px", background: C.ground }}>
@@ -53,7 +61,7 @@ export function You() {
           })}
         </div>
 
-        {s.youTab === "stats" ? <YourStats now={now} /> : <Workouts />}
+        {s.youTab === "stats" ? <YourStats now={now} /> : s.youTab === "workouts" ? <Workouts /> : <Exercises />}
       </div>
     </div>
   );
@@ -140,9 +148,41 @@ function FirstTests() {
 }
 
 function Workouts() {
-  const { data } = usePeak();
+  const s = usePeak();
+  const { data } = s;
   const day = localDayKey();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `day` stands in for now
   const feed = useMemo(() => buildFeed(data, new Date()), [data, day]);
-  return <FeedList items={feed} />;
+  const weight = data.measurements.find((m) => m.values.weight != null)?.values.weight;
+  return (
+    <>
+      <ThisWeek />
+      {!data.sessions.length && <LinkRow onClick={() => s.set({ settingsOpen: true, importOpen: true })}>Import from Hevy</LinkRow>}
+      <LinkRow value={weight != null ? measured("weight", weight, data.unitSystem) : undefined} onClick={() => s.set({ bodyOpen: true })}>Weight and measurements</LinkRow>
+      <FeedList items={feed} />
+    </>
+  );
+}
+
+/** Every exercise you've done and what you did last time, the latest first. */
+function Exercises() {
+  const s = usePeak();
+  const { sessions, unitSystem: sys } = s.data;
+  const done = useMemo(() => {
+    const rows = new Map<string, { at: string; row: SessionExerciseRow }>();
+    for (const x of sessions) for (const e of x.entries) if (e.sets.length && !rows.has(e.exerciseId)) rows.set(e.exerciseId, { at: x.createdAt, row: exerciseRow(e, x.build.bodyweightKg) });
+    return [...rows.values()];
+  }, [sessions]);
+  return (
+    <div style={{ marginTop: 6 }}>
+      <LinkRow onClick={() => s.set({ libraryOpen: true })}>All exercises</LinkRow>
+      {!done.length && <p style={{ ...proseStyle, marginTop: 4 }}>The ones you've done show up here, each with its chart, records and past sets.</p>}
+      {done.map(({ at, row }) => (
+        <button key={row.exerciseId} type="button" className="pk-press" onClick={() => s.set({ exDetail: { kind: "strength", exerciseId: row.exerciseId } })} style={{ ...plain, display: "flex", alignItems: "center", gap: 8, width: "100%", minHeight: 58 }}>
+          <RowText title={row.name} sub={`${fmtShort(at)} · ${setsLine(row.sets, sys, row.perArm)}`} />
+          <span style={{ color: C.ghost, marginRight: -5 }}><Icon name="right" size={20} /></span>
+        </button>
+      ))}
+    </div>
+  );
 }

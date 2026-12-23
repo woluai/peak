@@ -11,6 +11,7 @@ import {
   heroNum, unitStyle, labelStyle, proseStyle, nums, pctLabel, pct100, score100, tierForScore,
 } from "./ui";
 import { muscleSnapshots, mostImproved, liftCurves, strongestWeakest, type LiftCurve, type MuscleSnapshot } from "../engine/bodyHistory";
+import { LineChart } from "../viz/Trend";
 import { R } from "./game";
 import { gradeOf } from "../engine/game";
 import { peakScoreFromPercentile, regionTrainingForGroup, soreness, type RegionTrainingResult, type RecoverySnapshot } from "../engine";
@@ -20,6 +21,7 @@ import { MUSCLE_TO_SVG } from "../data/muscleMap";
 import { groupHasSubRegions, REGION_BY_ID } from "../data/muscleRegions";
 import { ALL_MUSCLES } from "../data/capabilityTree";
 import { EXERCISE_BY_ID } from "../data/exercises";
+import { muscleLabel, worked } from "../data/exerciseCatalog";
 import { fmtWeight, kgToDisplay, weightUnit } from "../units";
 import type { BfBand, BandDefinition, CompositionSnapshot, MuscleGroup, PeakData, Session, UnitSystem } from "../types";
 
@@ -46,11 +48,6 @@ export function hasWebGL2(): boolean {
 // one, so a region is named and scored by its strongest tested group.
 type Region = { id: string; label: string; group: MuscleGroup; score: number | null; view: "front" | "back" | "both" };
 
-const muscleName = (g: MuscleGroup) => {
-  const { label } = MUSCLE_TO_SVG[g];
-  return label[0] + label.slice(1).toLowerCase(); // sentence case
-};
-
 // Strongest first, untested last.
 export function toRegions(estimates: PeakData["muscleEstimates"]): Region[] {
   const byKey = new Map<string, Region>();
@@ -58,7 +55,7 @@ export function toRegions(estimates: PeakData["muscleEstimates"]): Region[] {
     const est = estimates[mg];
     const score = est && est.percentileRaw != null ? pct100(est.peakScore) : null;
     const { svgKeys: [id], view } = MUSCLE_TO_SVG[mg];
-    const label = muscleName(mg);
+    const label = muscleLabel(mg);
     const prev = byKey.get(id);
     if (!prev) byKey.set(id, { id, label: id === "delts" && score == null ? "Delts" : label, group: mg, score, view });
     else if (score != null && (prev.score == null || score > prev.score)) byKey.set(id, { ...prev, label, group: mg, score });
@@ -235,7 +232,7 @@ function builtBy(sessions: Session[], group: MuscleGroup): string {
   for (const session of sessions) {
     for (const entry of session.entries) {
       const ex = EXERCISE_BY_ID[entry.exerciseId];
-      const v = (ex?.muscleWeights[group] ?? 0) * entry.sets.filter((set) => set.reps > 0).length;
+      const v = (ex?.muscleWeights[group] ?? 0) * entry.sets.filter(worked).length;
       if (v > 0) tally.set(ex!.name, (tally.get(ex!.name) ?? 0) + v);
     }
   }
@@ -442,7 +439,7 @@ function MostImproved({ snaps }: { snaps: MuscleSnapshot[] }) {
     >
       {up.map((r) => (
         <div key={r.muscleGroup} style={{ display: "flex", alignItems: "center", height: 30, fontSize: 14 }}>
-          <span style={{ width: 92, flexShrink: 0, color: C.inkDust }}>{muscleName(r.muscleGroup)}</span>
+          <span style={{ width: 92, flexShrink: 0, color: C.inkDust }}>{muscleLabel(r.muscleGroup)}</span>
           <div style={{ flex: 1, position: "relative", height: 12 }} role="img" aria-label={`${r.from} to ${r.to}`}>
             <div style={{ position: "absolute", top: 5.5, left: 0, right: 0, height: 1, background: C.ghost }} />
             <div style={{ position: "absolute", top: 5, left: `${x(r.from)}%`, width: `${x(r.to) - x(r.from)}%`, height: 2, background: C.ink }} />
@@ -456,83 +453,32 @@ function MostImproved({ snaps }: { snaps: MuscleSnapshot[] }) {
       {up.length === 0 && <p style={{ ...proseStyle, margin: 0 }}>No muscle tested back then has moved up since.</p>}
       {newlyTested.length > 0 && (
         <p style={{ ...labelStyle, margin: "10px 0 0", maxWidth: "52ch" }}>
-          Newly tested: {newlyTested.map((g) => muscleName(g).toLowerCase()).join(", ")}.
+          Newly tested: {newlyTested.map((g) => muscleLabel(g).toLowerCase()).join(", ")}.
         </p>
       )}
     </Section>
   );
 }
 
-// Three or four round gridline values around the data.
-function ticksFor(min: number, max: number): number[] {
-  const mag = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, max - min))) - 1);
-  for (const m of [1, 2, 5, 10, 20, 50]) {
-    const step = m * mag;
-    const a = Math.floor(min / step);
-    const b = Math.max(Math.ceil(max / step), a + 2);
-    if (b - a <= 3) return Array.from({ length: b - a + 1 }, (_, i) => (a + i) * step);
-  }
-  return [min, max];
-}
-
-const shortDate = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-const axisText: React.CSSProperties = { ...nums, fontSize: 13, fill: C.inkWorn };
-
-// Per-session dots on a smoothed line; the projection is a ghost dashed line.
+// A lift on the Strength page: its best, and the line it came by.
 function LiftChart({ curve, sys, onOpen }: { curve: LiftCurve; sys: UnitSystem; onOpen: () => void }) {
   const { points, projection, loaded } = curve;
-  const val = (v: number) => (loaded ? kgToDisplay(v, sys, 1) : v);
+  const shown = (p: { date: string; value: number }) => ({ at: p.date, value: loaded ? kgToDisplay(p.value, sys, 1) : p.value });
   const unit = loaded ? weightUnit(sys) : "reps";
-  const best = Math.round(Math.max(...points.map((p) => val(p.value))));
-
-  const W = 342, H = 96, L = 32, R = W - 6;
-  const all = projection ? [...points, projection] : points;
-  const ticks = ticksFor(Math.min(...all.map((p) => val(p.value))), Math.max(...all.map((p) => val(p.value))));
-  const t0 = Date.parse(points[0].date);
-  const t1 = Date.parse(all[all.length - 1].date);
-  const x = (date: string) => L + 6 + ((Date.parse(date) - t0) / Math.max(1, t1 - t0)) * (R - L - 6);
-  const y = (v: number) => H - 6 - ((v - ticks[0]) / (ticks[ticks.length - 1] - ticks[0])) * (H - 12);
-  const xy = points.map((p) => [x(p.date), y(val(p.value))]);
-  // Flat tangents at each session: smooth, and never above or below what was lifted.
-  const path = xy.map(([px, py], i) => {
-    if (!i) return `M${px} ${py}`;
-    const [qx, qy] = xy[i - 1];
-    const mid = (qx + px) / 2;
-    return `C${mid} ${qy} ${mid} ${py} ${px} ${py}`;
-  }).join("");
-  const [lastX, lastY] = xy[xy.length - 1];
-
+  const line = points.map(shown), ahead = projection && shown(projection);
   return (
     <button className="pk-press" onClick={onOpen} style={{ ...bare, display: "block", width: "100%", textAlign: "left" }}>
       <span style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
         <span style={{ fontSize: 15, fontWeight: 600 }}>{curve.name} <span aria-hidden style={{ color: C.inkWorn, fontWeight: 400 }}>›</span></span>
         <span style={{ ...nums, whiteSpace: "nowrap", fontSize: 17, fontWeight: 600 }}>
-          {best}<span style={{ fontSize: 14, fontWeight: 500, color: C.inkDust }}>&nbsp;{unit}</span>
+          {Math.round(Math.max(...line.map((p) => p.value)))}<span style={{ fontSize: 14, fontWeight: 500, color: C.inkDust }}>&nbsp;{unit}</span>
         </span>
       </span>
-      <span style={{ ...labelStyle, ...nums, display: "block", marginTop: 2 }}>
+      <span style={{ ...labelStyle, ...nums, display: "block", margin: "2px 0 6px" }}>
         {loaded ? "Best estimated 1RM" : "Best set"}
-        {projection && `, about ${Math.round(val(projection.value))} ${unit} in a month at this pace`}
+        {ahead && `, about ${Math.round(ahead.value)} ${unit} in a month at this pace`}
       </span>
-      <svg viewBox={`0 0 ${W} ${H + 18}`} width="100%" style={{ display: "block", marginTop: 6 }}>
-        {ticks.map((t) => (
-          <g key={t}>
-            <line x1={L} x2={W} y1={y(t)} y2={y(t)} stroke={C.ghost} strokeWidth={1} opacity={0.6} />
-            <text x={0} y={y(t) + 4} style={axisText}>{t}</text>
-          </g>
-        ))}
-        {projection && (
-          <line x1={lastX} y1={lastY} x2={x(projection.date)} y2={y(val(projection.value))} stroke={C.inkWorn} strokeWidth={1.5} strokeDasharray="3 4" />
-        )}
-        <path d={path} fill="none" stroke={C.ink} strokeWidth={1.5} />
-        {xy.slice(0, -1).map(([px, py], i) => <circle key={i} cx={px} cy={py} r={2.5} fill={C.ink} />)}
-        <circle cx={lastX} cy={lastY} r={4.5} fill={C.accent} stroke={C.ground} strokeWidth={1.5} />
-        <text x={L} y={H + 14} style={axisText}>{shortDate(t0)}</text>
-        {lastX - L > 90 && (
-          <text x={lastX} y={H + 14} textAnchor={projection ? "middle" : "end"} style={axisText}>{shortDate(Date.parse(points[points.length - 1].date))}</text>
-        )}
-        {projection && <text x={W} y={H + 14} textAnchor="end" style={axisText}>{shortDate(t1)}</text>}
-      </svg>
+      <LineChart points={line} ahead={ahead} label={`${curve.name} over time`} />
     </button>
   );
 }

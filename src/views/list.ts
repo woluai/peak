@@ -2,8 +2,9 @@
 // screen on sample data, so this list can't drift from the app; a new screen gets a line here.
 import type { Demo, UIState } from "../store";
 import type { PeakData } from "../types";
-import { EASY_RUN, FOLLOWING, LIVE, LIVE_START, NEW_LETTER, NEW_USER, NOTHING_MOVED, PUSH_DAY, SAMPLE, UNPLANNED, WENT_UP, km5, reach, todayIs, withTests } from "./sample";
+import { EASY_RUN, FOLLOWING, HEAVY_DONE, HEAVY_LIVE, HEVY_BODY, HEVY_FILE, HOLD, LAST_SET, LIVE, LIVE_START, NEW_LETTER, NEW_USER, NOTHING_MOVED, PUSH_DAY, SAMPLE, UNPLANNED, WENT_UP, km5, reach, todayIs, withTests } from "./sample";
 import { emptyPeakData } from "../defaults";
+import { writeHevy } from "../data/hevy";
 
 /** A step to reach a state the store doesn't hold: a button's text to press, or [selector, value] to fill in. */
 export type Step = string | [selector: string, value: string];
@@ -25,7 +26,8 @@ export const GROUPS: Group[] = [
       { id: "home", title: "Home", note: "Weeks kept in a row, this week's days, then the people you follow.", demo: on() },
       { id: "train", title: "Train", note: "The main goal in real numbers, the week, and each of today's sessions with its own Start.", demo: on({ tab: "train" }) },
       { id: "you", title: "You", note: "Your rank, and six stats on one graph, then strong and weak muscles on the body. The dotted line is four weeks ago.", demo: on({ tab: "you" }) },
-      { id: "you-workouts", title: "You, workouts", note: "Everything you've logged. A row under the numbers says what it beat and by how much.", from: "Workouts, on You", demo: on({ tab: "you", youTab: "workouts" }) },
+      { id: "you-workouts", title: "You, workouts", note: "This week beside the last ones, then everything you've logged. A row under the numbers says what it beat and by how much.", from: "Workouts, on You", demo: on({ tab: "you", youTab: "workouts" }) },
+      { id: "you-exercises", title: "You, exercises", note: "Every exercise you've done and what you did last time.", from: "Exercises, on You", demo: on({ tab: "you", youTab: "exercises" }) },
     ],
   },
   {
@@ -74,11 +76,15 @@ export const GROUPS: Group[] = [
   {
     name: "Working out", note: "From choosing a workout to seeing what it did.",
     views: [
-      { id: "start", title: "Start a workout", old: true, note: "Today's plan, an empty workout, or a routine.", from: "Do something else, on Train", demo: on({ startOpen: true }) },
+      { id: "start", title: "Start a workout", note: "Your routines by folder, ready-made ones, or an empty workout.", from: "Start something else, on Train", demo: on({ tab: "train", startOpen: true }) },
       { id: "live-start", title: "Workout, first set", note: "The set table with one objective per exercise.", from: "Start, on Train", demo: on({ activeOpen: true }, SAMPLE, LIVE_START) },
       { id: "live", title: "Workout, resting", note: "Two sets in: an objective met and the rest timer pinned to the bottom.", from: "Tick a set", demo: on({ activeOpen: true }, SAMPLE, LIVE) },
-      { id: "picker", title: "Add an exercise", old: true, note: "Search, or browse by category and muscle.", from: "Add exercise, in a workout", demo: on({ activeOpen: true }, SAMPLE, LIVE_START), steps: ["Add exercise"] },
-      { id: "picker-show", title: "See how it's done", old: true, note: "Thirteen lifts play on the 3D figure, with the muscles they work lit.", from: "Play, beside an exercise", demo: on({ activeOpen: true }, SAMPLE, LIVE_START), steps: ["Add exercise", ['input[placeholder^="Search"]', "bench press"], "Show how to do Barbell Bench Press"] },
+      { id: "live-sets", title: "Warm-ups, supersets and drop sets", note: "The number of a set opens its kinds. A superset rests once both are done.", from: "Tap a set's number", demo: on({ activeOpen: true }, SAMPLE, HEAVY_LIVE) },
+      { id: "live-lead", title: "Get into position", note: "Three seconds before a hold is on the clock.", from: "Start timer, under a hold", demo: on({ activeOpen: true }, SAMPLE, LAST_SET), steps: ["Start timer"] },
+      { id: "live-hold", title: "A hold on the clock", note: "It rings at your target and keeps counting until you stop.", demo: on({ activeOpen: true }, SAMPLE, HOLD) },
+      { id: "live-save", title: "Save it", note: "Its name, when it was, a note, and what happens to the sets you didn't tick.", from: "Finish workout", demo: on({ activeOpen: true }, SAMPLE, LAST_SET), steps: ["Finish workout"] },
+      { id: "picker", title: "Add an exercise", note: "Your recent ones first, then everything. Pick as many as you like.", from: "Add exercise, in a workout", demo: on({ activeOpen: true }, SAMPLE, LIVE_START), steps: ["Add exercise"] },
+      { id: "picker-show", title: "See how it's done", note: "Play shows the lift inside the list, with the muscles it works lit.", from: "Play, beside an exercise", demo: on({ activeOpen: true }, SAMPLE, LIVE_START), steps: ["Add exercise", ['input[placeholder^="Search"]', "bench press"], "Show how to do Barbell Bench Press"] },
       { id: "finish-up", title: "A stat went up", note: "The change leads, then the objectives.", from: "Finish a workout", demo: on({ finishedId: WENT_UP.lastId }, WENT_UP) },
       { id: "finish-quiet", title: "Nothing moved", note: "The common case, said plainly.", from: "Finish a workout", demo: on({ finishedId: NOTHING_MOVED.lastId }, NOTHING_MOVED) },
       { id: "finish-letter", title: "A new rank from training", note: "A logged run or set can earn a letter too.", from: "Finish a workout", demo: on({ finishedId: NEW_LETTER.lastId }, NEW_LETTER) },
@@ -91,9 +97,19 @@ export const GROUPS: Group[] = [
       { id: "log-gym", title: "Log a gym session", note: "For a workout you didn't track live.", from: "Log a past workout, on Train", demo: on({ logOpen: true }) },
       { id: "log-run", title: "Log a run", note: "Opens filled in from the plan.", from: "Log it, on Train", demo: on({ logOpen: true, logPreset: { type: "Cardio", title: "Easy run" } }) },
       { id: "session", title: "A gym session", note: "What it moved, every set, and the muscles it loaded.", from: "Tap a session on You", demo: on({ sessionDetailId: strengthSession }) },
+      { id: "session-sets", title: "Every kind of set", note: "Warm-ups, a superset, a drop set and a hold, with your notes where you wrote them.", demo: on({ sessionDetailId: HEAVY_DONE.lastId }, HEAVY_DONE) },
       { id: "session-run", title: "A run", note: "The same page for cardio, against your earlier runs.", from: "Tap a run on You", demo: on({ sessionDetailId: runSession }) },
-      { id: "session-edit", title: "Edit a session", old: true, note: "Fix a set, the title or the notes.", from: "Edit session, in a session's menu", demo: on({ sessionDetailId: strengthSession, sessionEditId: strengthSession }) },
-      { id: "exercise", title: "One exercise", old: true, note: "The lift itself where there is an animation, then its history, projection and where you rank for your build.", from: "Tap an exercise in a session", demo: on({ exDetail: { kind: "strength", exerciseId: "barbell-bench-press" } }) },
+      { id: "session-edit", title: "Edit a session", note: "Fix a set, the title or the notes.", from: "Edit session, in a session's menu", demo: on({ sessionDetailId: strengthSession, sessionEditId: strengthSession }) },
+      { id: "exercise", title: "One exercise", note: "Its chart, records, best at each number of reps and every past set. Press and drag the line to read a day.", from: "Tap an exercise anywhere", demo: on({ exDetail: { kind: "strength", exerciseId: "barbell-bench-press" } }) },
+      { id: "exercise-body", title: "A bodyweight exercise", note: "Charted by reps until weight is added.", demo: on({ exDetail: { kind: "strength", exerciseId: "pullup" } }) },
+      { id: "exercise-new", title: "Never done", note: "Still shows how it's done and what it works.", demo: on({ exDetail: { kind: "strength", exerciseId: "barbell-deadlift" } }) },
+      { id: "library", title: "Every exercise", note: "The same list, to look one up. Filter it by muscle or equipment.", from: "All exercises, on You", demo: on({ tab: "you", youTab: "exercises", libraryOpen: true }) },
+      { id: "library-none", title: "Nothing by that name", note: "The search becomes the name of your own exercise.", demo: on({ tab: "you", youTab: "exercises", libraryOpen: true }), steps: [['input[placeholder="Search"]', "Viking press"]] },
+      { id: "exercise-form", title: "Your own exercise", note: "How a set is written down decides which columns it gets in a workout.", from: "New exercise, in any list of exercises", demo: on({ tab: "you", youTab: "exercises", libraryOpen: true }), steps: ["New exercise"] },
+      { id: "history", title: "Your training", note: "A bar for each week, a calendar, and the sets each muscle got.", from: "This week, on You", demo: on({ tab: "you", youTab: "workouts", historyOpen: true }) },
+      { id: "measures", title: "Weight and measurements", note: "One line for each thing you measure.", from: "Weight and measurements, on You", demo: on({ tab: "you", youTab: "workouts", bodyOpen: true }) },
+      { id: "measures-add", title: "Add measurements", note: "Last time's numbers are in grey. A blank box is something you didn't measure.", from: "Add measurements", demo: on({ tab: "you", youTab: "workouts", bodyOpen: true }), steps: ["Add measurements", "Add tape measurements"] },
+      { id: "exercise-runs", title: "Runs like this one", note: "Only runs of about the same distance, so the pace means something.", from: "Tap a run's line in its session", demo: on({ exDetail: { kind: "cardio", sessionId: runSession, cardioId: SAMPLE.sessions.find((x) => x.id === runSession)!.cardio![0].id } }) },
     ],
   },
   {
@@ -107,7 +123,20 @@ export const GROUPS: Group[] = [
       { id: "week-add-run", title: "Add a run", note: "Runs you already do are one tap away.", from: "Run or cardio", demo: on({ tab: "train", planEditorOpen: true }), steps: ["Add to Monday", "Run or cardio"] },
       { id: "week-clash", title: "Undo and a clash", note: "Working the same muscles two days running is pointed out on the day.", demo: on({ tab: "train", planEditorOpen: true }), steps: ["Add to Wednesday", "Lower Body"] },
       { id: "week-new", title: "An empty week", note: "Templates come first until there's something in it.", from: "Choose your days, on Train", demo: on({ tab: "train", planEditorOpen: true }, NEW_USER) },
-      { id: "routine", title: "Build a routine", old: true, note: "Exercises, sets and rep ranges.", from: "New routine, on Start a workout", demo: on({ tab: "train", routineEditorOpen: true }) },
+      { id: "routine", title: "Build a routine", note: "The same set table as a workout, with the reps you're aiming for.", from: "Edit, in a routine's menu", demo: on({ tab: "train", routineEditorOpen: true, routineEditId: "r.heavy" }) },
+      { id: "routine-new", title: "A new routine", note: "It names itself after what it works until you do.", from: "New routine, on Start a workout", demo: on({ tab: "train", routineEditorOpen: true }) },
+    ],
+  },
+  {
+    name: "Settings and your data", note: "Everything is kept on the device, so getting it in and out is part of the app.",
+    views: [
+      { id: "settings", title: "Settings", note: "Units, how a workout behaves, and your data.", from: "Settings, on You", demo: on({ tab: "you", settingsOpen: true }) },
+      { id: "restore", title: "Restore a backup", note: "What the file holds and what it takes the place of. Undo still brings it back.", from: "Restore, in Settings", demo: on({ tab: "you", settingsOpen: true, restoring: { ...SAMPLE, sessions: SAMPLE.sessions.slice(12) } }) },
+      { id: "import", title: "Import from Hevy", note: "Where to get the file, and what comes with it.", from: "Import from Hevy, in Settings", demo: on({ tab: "you", settingsOpen: true, importOpen: true }) },
+      { id: "import-file", title: "Before it's added", note: "What's new, and what each exercise becomes. Any match can be changed.", from: "Choose file", demo: on({ tab: "you", settingsOpen: true, importOpen: true, importFile: HEVY_FILE }) },
+      { id: "import-body", title: "Measurements from Hevy", note: "Hevy's second file goes in the same way.", from: "Choose file", demo: on({ tab: "you", settingsOpen: true, importOpen: true, importFile: HEVY_BODY }) },
+      { id: "import-again", title: "The same file twice", note: "Workouts that are already here are never added again.", from: "Choose file", demo: on({ tab: "you", settingsOpen: true, importOpen: true, importFile: writeHevy(SAMPLE.sessions, "metric") }) },
+      { id: "import-wrong", title: "Not a file from Hevy", note: "Nothing is changed.", from: "Choose file", demo: on({ tab: "you", settingsOpen: true, importOpen: true, importFile: "steps\n9000" }) },
     ],
   },
   {

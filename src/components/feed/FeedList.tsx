@@ -1,31 +1,42 @@
 // Peak — a finished workout as a post: its picture on top, one lead number, and a row for
 // what it beat. You lists your own; Home shows other people's.
 
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { usePeak } from "../../store";
 import { C } from "../../theme";
 import { heroNum, nums, panelStyle, pct100, proseStyle, score100, unitStyle } from "../ui";
 import { R } from "../game";
 import { gradeOf } from "../../engine/game";
-import { EllipsisMenu } from "../SessionMenu";
+import { SessionMenu } from "../SessionMenu";
 import { Icon, initials, type IconName } from "../Icon";
 import type { Best, FeedItem, Post, RecapItem, SessionItem, TestItem } from "../../engine/feed";
-import type { SessionExerciseRow } from "../../engine/sessionDetail";
+import type { SessionExerciseRow, SessionSetRow } from "../../engine/sessionDetail";
 import type { UnitSystem } from "../../types";
 import { localDayKey } from "../../utils/date";
-import { figKg, figMin, figStat, fmtDay, fmtShort, heroOf, joinFig, likedLine, recordOf, testFigure } from "./format";
+import { figLoad, figMin, figStat, fmtDay, fmtShort, heroOf, joinFig, likedLine, recordOf, setLabel, testFigure } from "./format";
 import { BodyLoad, EffortBars, RouteMap, ScoreTrack, Stats } from "./visuals";
 
+const CHUNK = 12;
 export function FeedList({ items }: { items: FeedItem[] }) {
+  const [shown, setShown] = useState(CHUNK);
+  const more = shown < items.length;
+  const near = useRef<HTMLSpanElement>(null);
+  // The next few are drawn before the end of the last ones comes into view.
+  useEffect(() => {
+    if (!more) return;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) setShown((n) => n + CHUNK); });
+    io.observe(near.current!);
+    return () => io.disconnect();
+  }, [shown, more]);
   if (items.length === 0) return <p style={{ ...proseStyle, marginTop: 16 }}>Workouts you do or log show up here.</p>;
   return (
-    // ponytail: renders the whole history; window it if a long log ever scrolls slowly.
-    <div style={{ display: "flex", flexDirection: "column", gap: 16, marginTop: 12 }}>
-      {items.map((it) =>
+    <div style={{ position: "relative", display: "flex", flexDirection: "column", gap: 16, marginTop: 12 }}>
+      {items.slice(0, shown).map((it) =>
         it.kind === "session" ? <SessionEntry key={it.id} item={it} />
           : it.kind === "test" ? <TestEntry key={it.id} item={it} />
           : <WeekHeading key={it.id} item={it} />,
       )}
+      {more && <span ref={near} aria-hidden style={{ position: "absolute", bottom: 0, width: 1, height: 1600, pointerEvents: "none" }} />}
     </div>
   );
 }
@@ -40,7 +51,7 @@ const dayWord = (at: string, now = new Date()): string => {
   return key === back(0) ? "Today" : key === back(1) ? "Yesterday" : fmtDay(at);
 };
 
-const BEST_ICON: Record<Best["kind"], IconName> = { est1rm: "up", reps: "up", longest: "route", longestTime: "route", fastest: "timer" };
+const BEST_ICON: Record<Best["kind"], IconName> = { est1rm: "up", reps: "up", hold: "timer", longest: "route", longestTime: "route", fastest: "timer" };
 /** What it beat, and by how much. */
 function Record({ best, sys }: { best: Best; sys: UnitSystem }) {
   const { title, by } = recordOf(best, sys);
@@ -58,10 +69,15 @@ function Record({ best, sys }: { best: Best; sys: UnitSystem }) {
 /** "3 sets of 8 at 60 kg", or the best set when they differ. */
 function liftLine(e: SessionExerciseRow, sys: UnitSystem): string {
   const n = `${e.sets.length} ${e.sets.length === 1 ? "set" : "sets"}`;
-  const load = (kg: number | null) => (kg ? joinFig(figKg(kg, sys, 1)) : null);
-  const same = <K extends "reps" | "weightKg">(k: K) => e.sets.every((x) => x[k] === e.sets[0][k]);
   const [a] = e.sets;
-  if (!a) return n;
+  if (!a) return e.warmups.length ? "warm-up only" : n;
+  if (e.log !== "reps") {
+    const one = (x: SessionSetRow) => setLabel({ kg: x.weightKg, reps: x.reps, sec: x.sec, m: x.m }, x.bodyweight, sys, e.perArm);
+    const top = e.sets.reduce((x, y) => ((y.sec ?? 0) + (y.m ?? 0) > (x.sec ?? 0) + (x.m ?? 0) ? y : x));
+    return e.sets.length === 1 ? one(a) : `${n}, best ${one(top)}`;
+  }
+  const load = (kg: number | null) => (kg ? joinFig(figLoad(Math.abs(kg), sys)) + (kg < 0 ? " help" : "") : null);
+  const same = <K extends "reps" | "weightKg">(k: K) => e.sets.every((x) => x[k] === e.sets[0][k]);
   if (same("reps") && same("weightKg")) return `${n} of ${a.reps}${load(a.weightKg) ? ` at ${load(a.weightKg)}` : ""}`;
   const top = e.sets.reduce((x, y) => ((y.est1RM ?? y.reps) > (x.est1RM ?? x.reps) ? y : x));
   return `${n}, best ${top.reps}${load(top.weightKg) ? ` at ${load(top.weightKg)}` : " reps"}`;
@@ -129,13 +145,7 @@ function SessionEntry({ item }: { item: SessionItem }) {
           <span style={{ ...title, display: "block" }}>{item.title}</span>
           <span style={meta}>{dayWord(item.at)}</span>
         </button>
-        <EllipsisMenu
-          actions={[
-            { label: "View details", onClick: open },
-            { label: "Edit", onClick: () => s.set({ sessionEditId: item.id }) },
-            { label: "Remove", danger: true, confirmLabel: "Tap to confirm remove", onClick: () => s.removeSession(item.id) },
-          ]}
-        />
+        <SessionMenu id={item.id} title={item.title} />
       </div>
       <div onClick={open} style={{ cursor: "pointer" }}><Figures item={item} sys={sys} /></div>
     </article>

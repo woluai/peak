@@ -13,6 +13,7 @@ import { ProgressRing } from "../viz/ProgressRing";
 import { computeRecovery, recoveryColor, type MuscleRecovery } from "../engine";
 import { ALL_MUSCLES } from "../data/capabilityTree";
 import { MUSCLE_TO_SVG } from "../data/muscleMap";
+import { count } from "./feed/format";
 import { kgToDisplay, weightUnit } from "../units";
 import { nowISO } from "../utils/date";
 import { Z_INDEX } from "../constants/ui";
@@ -178,7 +179,7 @@ export function Recovery() {
               <DetailTile label="Last trained" value={selData.last ? selData.last.dayLabel : "—"} sub={selData.last ? selData.last.title : "Not trained yet"} />
               <DetailTile
                 label="Session load"
-                value={selData.last ? `${Math.round(selData.last.sets)} sets` : "—"}
+                value={selData.last ? count(Math.round(selData.last.sets), "set") : "—"}
                 sub={selData.last && selData.last.volumeKg > 0 ? `${kgToDisplay(selData.last.volumeKg, sys, 0).toLocaleString()} ${weightUnit(sys)}` : "—"}
               />
             </div>

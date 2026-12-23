@@ -6,7 +6,7 @@ import { heroNum, nums } from "./ui";
 import { GRADES, nextGrade, stepOf, type Letter } from "../engine/game";
 import { LEAF_BY_ID } from "../data/capabilityTree";
 import { EXERCISE_BY_ID } from "../data/exercises";
-import { fmtClock, fmtHeight, kgToDisplay, lengthUnit, metersToLengthDisplay, weightUnit } from "../units";
+import { fmtClock, fmtHeight, kgToDisplay, lengthUnit, loadToDisplay, metersToLengthDisplay, weightUnit } from "../units";
 import type { BuildSnapshot, LeafId, Objective, UnitSystem } from "../types";
 
 const WIDTHS = GRADES.map((x, i) => (GRADES[i + 1]?.from ?? 100) - x.from);
@@ -99,7 +99,7 @@ export function objectiveText(o: Objective, sys: UnitSystem): string {
   if (o.sets > 1) return `${o.sets} sets of ${o.reps}`;
   const bodyweight = EXERCISE_BY_ID[o.exerciseId]?.isBodyweight;
   if (o.kg == null) return `${o.reps} in one set`;
-  return `${o.reps} ${o.reps === 1 ? "rep" : "reps"} at ${bodyweight ? "+" : ""}${kgToDisplay(o.kg, sys, 1)}\u00a0${weightUnit(sys)}`;
+  return `${o.reps} ${o.reps === 1 ? "rep" : "reps"} at ${bodyweight ? "+" : ""}${loadToDisplay(o.kg, sys)}\u00a0${weightUnit(sys)}`;
 }
 
 const TEST_NAME: Record<LeafId, string> = {

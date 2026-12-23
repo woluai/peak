@@ -1,302 +1,166 @@
-// Peak — EXERCISE / EFFORT DETAIL overlay (Direction B from the design handoff).
-//
-// A full-screen screen pushed over the app with a back arrow, opened by tapping an
-// individual exercise (or cardio effort) in the session feed. Layout mirrors the
-// design: a projection hero + chart, a stat row (current top set + percentile bell),
-// an improving-trend strip, past efforts, and gentle coach tips. All numbers come
-// from the pure builder, which reads only real on-device history (no fabrication).
+// Peak — one exercise, or runs like one of yours: how its numbers have moved, your bests, the muscles
+// it works, and every time you did it.
 
-import { useMemo } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { usePeak } from "../store";
-import { C, mono, hexA, radius } from "../theme";
-import { pctLabel, score100, CircleButton, SectionHead, StatCard, FullScreenOverlay } from "./ui";
-import { buildExerciseDetail, type DetailTip, type MuscleWorked } from "../engine/exerciseDetail";
-import { ProjectionChart, BellCurve, Sparkline } from "../viz/DetailCharts";
-import { ExerciseBodyMap } from "../viz/ExerciseBodyMap";
-import { LiftPanel } from "../viz/LiftPanel";
+import { C } from "../theme";
+import { Chip, GhostButton, Row, Section, nums, pct100, proseStyle } from "./ui";
+import { ExerciseForm } from "./ExerciseForm";
+import { Page } from "./Page";
+import { R } from "./game";
+import { plain } from "./list";
+import { BodyLoad, Star } from "./feed/visuals";
+import { axisOf, figKm, fmtDay, fmtShort, joinFig, setsLine } from "./feed/format";
+import { LiftPanel, canShowLift } from "../viz/LiftPanel";
+import { Trend } from "../viz/Trend";
+import { buildMusclesWorked, monthAhead, ratingOf, type MuscleWorked } from "../engine/exerciseDetail";
+import { gradeOf } from "../engine/game";
+import { bestOf, effortsLike, effortsOf, metricsFor, recordsIn, repBests, type Effort, type Metric } from "../engine/lifts";
+import { EXERCISE_BY_ID } from "../data/exercises";
+import { exerciseSubtitle, isPerArm, logKindOf } from "../data/exerciseCatalog";
+import { loadToDisplay, weightUnit } from "../units";
 import { Z_INDEX } from "../constants/ui";
+import type { LogKind } from "../types";
+
+const FIRST = 10; // rows of history before "Show all"
 
 export function ExerciseDetail() {
-  const s = usePeak();
-  const spec = s.exDetail;
-  const view = useMemo(() => (spec ? buildExerciseDetail(s.data, spec) : null), [spec, s.data]);
-  if (!spec) return null;
+  const { exDetail: spec } = usePeak();
+  return !spec ? null : spec.kind === "cardio" ? <Runs key={spec.cardioId} id={spec.cardioId} /> : <Exercise key={spec.exerciseId} id={spec.exerciseId} />;
+}
 
-  const close = () => s.set({ exDetail: null });
-  const color = C.accent;
+const Shell = ({ title, sub, aside, children }: { title: string; sub?: string; aside?: ReactNode; children: ReactNode }) => {
+  const s = usePeak();
+  return (
+    <Page z={Z_INDEX.exerciseDetail} back="Back" onBack={() => s.set({ exDetail: null })} title={title} aside={aside}>
+      {sub && <div style={{ fontSize: 15, lineHeight: "22px", color: C.inkDust }}>{sub}</div>}
+      {children}
+    </Page>
+  );
+};
+
+function Exercise({ id }: { id: string }) {
+  const { data } = usePeak();
+  const [editing, setEditing] = useState(false);
+  const ex = EXERCISE_BY_ID[id];
+  const log = logKindOf(ex);
+  const efforts = useMemo(() => effortsOf(id, data.sessions), [id, data.sessions]);
+  const metrics = useMemo(() => metricsFor(log, efforts), [log, efforts]);
+  const muscles = ex ? buildMusclesWorked(ex) : [];
+  const rating = ex && ratingOf(data, ex);
+  return (
+    <>
+      <Shell title={ex?.name ?? id} sub={ex && exerciseSubtitle(ex)} aside={ex?.custom && !ex.archived && <GhostButton onClick={() => setEditing(true)} style={{ margin: "-2px 0" }}>Edit</GhostButton>}>
+        {canShowLift(id) && <div style={{ margin: "16px -24px 0" }}><LiftPanel exerciseId={id} height={280} /></div>}
+        {metrics.length ? (
+          <Log log={log} metrics={metrics} efforts={efforts} perArm={!!ex && isPerArm(ex)}>
+            {rating && (
+              <Row style={{ marginTop: 16 }}>
+                <span style={{ flex: 1, color: C.inkDust }}>{rating.of ? `${rating.of} strength, for your build` : "This lift, for your build"}</span>
+                <span style={nums}><R g={gradeOf(pct100(rating.score))} />&nbsp; {pct100(rating.score)} / 100</span>
+              </Row>
+            )}
+          </Log>
+        ) : (
+          <p style={{ ...proseStyle, marginTop: 24 }}>Nothing logged yet. Your chart, records and past sets show up here once you've done it.</p>
+        )}
+        {muscles.length > 0 && <Muscles muscles={muscles} />}
+      </Shell>
+      {editing && <ExerciseForm id={id} onClose={() => setEditing(false)} />}
+    </>
+  );
+}
+
+const PLURAL: Record<string, string> = { run: "Runs", ride: "Rides", swim: "Swims", row: "Rows", walk: "Walks" };
+function Runs({ id }: { id: string }) {
+  const { data } = usePeak();
+  const like = useMemo(() => effortsLike(id, data.sessions), [id, data.sessions]);
+  if (!like) return null;
+  const { noun, km, efforts } = like;
+  return (
+    <Shell title={`${PLURAL[noun] ?? "Cardio"}${km > 0 ? ` around ${joinFig(figKm(km, data.unitSystem))}` : ""}`}>
+      <Log log="cardio" metrics={metricsFor("cardio", efforts).filter((m) => m.name !== "Distance").reverse()} efforts={efforts} />
+    </Shell>
+  );
+}
+
+// ── The numbers ──────────────────────────────────────────────────────────────
+function Log({ log, metrics, efforts, perArm, children }: { log: LogKind; metrics: Metric[]; efforts: Effort[]; perArm?: boolean; children?: ReactNode }) {
+  const s = usePeak();
+  const sys = s.data.unitSystem;
+  const [picked, setPicked] = useState(0);
+  const [all, setAll] = useState(false);
+  const at = Math.min(picked, metrics.length - 1), m = metrics[at];
+  const axis = axisOf(m.unit, sys);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `axis` follows from the metric and the unit
+  const points = useMemo(() => efforts.filter((e) => m.of(e) > 0).map((e) => ({ at: e.at, value: axis.of(m.of(e)) })).reverse(), [efforts, m, sys]);
+  const reps = useMemo(() => (log === "reps" ? repBests(efforts) : []), [log, efforts]);
+  const records = useMemo(() => recordsIn(efforts, log), [log, efforts]);
+  const open = (id: string) => s.set({ exDetail: null, sessionDetailId: id });
 
   return (
-    <FullScreenOverlay z={Z_INDEX.exerciseDetail}>
-      {/* ── header ── */}
-      <div style={{ flexShrink: 0, padding: "50px 18px 12px", background: C.ground }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <CircleButton onClick={close} ariaLabel="Back">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M10 4L6 8l4 4" stroke={C.ink3} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </CircleButton>
-          <div style={{ textAlign: "center", flex: 1, minWidth: 0, padding: "0 10px" }}>
-            <div style={{ fontSize: 16, fontWeight: 600, color: C.ink, letterSpacing: "-0.3px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {view ? view.name : "Detail"}
-            </div>
-            {view && (
-              <div style={{ fontFamily: mono, fontSize: 13, color: C.muted, marginTop: 1 }}>{view.subtitle}</div>
-            )}
-          </div>
-          <CircleButton onClick={close} ariaLabel="Close">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-              <circle cx="8" cy="3.4" r="1.5" fill={C.sub} />
-              <circle cx="8" cy="8" r="1.5" fill={C.sub} />
-              <circle cx="8" cy="12.6" r="1.5" fill={C.sub} />
-            </svg>
-          </CircleButton>
-        </div>
-      </div>
-
-      {/* ── body ── */}
-      {view ? (
-        <div style={{ flex: 1, overflowY: "auto", padding: "6px 18px 30px" }}>
-          {/* THE LIFT · edge to edge, for the exercises that have an animation */}
-          {spec.kind === "strength" && (
-            <div style={{ margin: "0 -18px 18px" }}><LiftPanel exerciseId={spec.exerciseId} height={320} /></div>
-          )}
-
-          {/* HERO · projection */}
-          <div style={{ background: C.panel, border: `1px solid ${hexA(color, 0.22)}`, borderRadius: 22, padding: "18px 16px 14px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 7, padding: "0 2px" }}>
-              <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
-                <path d="M2 10l3.5-4 2.5 2.5L12 4" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M9 4h3v3" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              <span style={{ fontFamily: mono, fontSize: 13, fontWeight: 600, color, whiteSpace: "nowrap" }}>{view.hero.kicker}</span>
-            </div>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginTop: 10, padding: "0 2px", flexWrap: "wrap" }}>
-              <span style={{ fontSize: 36, fontWeight: 600, color: C.ink, letterSpacing: "-1.4px", lineHeight: 1, fontFamily: mono, whiteSpace: "nowrap" }}>{view.hero.big}</span>
-              {view.hero.delta && <span style={{ fontFamily: mono, fontSize: 15, fontWeight: 600, color: C.accent }}>{view.hero.delta}</span>}
-            </div>
-            <div style={{ fontSize: 15, color: C.ink3, marginTop: 6, padding: "0 2px", lineHeight: 1.5 }}>{view.hero.sub}</div>
-            {view.hero.chart && (
-              <>
-                <div style={{ margin: "10px -2px 0" }}>
-                  <ProjectionChart
-                    points={view.hero.chart}
-                    color={color}
-                    lowerBetter={view.lowerIsBetter}
-                    nowIndex={view.hero.nowIndex}
-                    nowLabel={view.hero.nowLabel}
-                    targetLabel={view.hero.targetLabel}
-                  />
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "6px 4px 0" }}>
-                  <LegendSwatch color={color} dotted={false} label="Logged" />
-                  {view.hero.projecting && <LegendSwatch color={color} dotted label="Projected" />}
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* STAT ROW */}
-          <div style={{ display: "flex", gap: 10, marginTop: 13 }}>
-            <StatCard>
-              <div style={tinyLabel}>{view.prLabel}</div>
-              <div style={{ fontSize: 20, fontWeight: 600, color: C.ink, letterSpacing: "-0.5px", marginTop: 5, lineHeight: 1 }}>{view.prValue}</div>
-              <div style={{ fontFamily: mono, fontSize: 13, color: C.sub, marginTop: 4 }}>{view.prMeta}</div>
-            </StatCard>
-            {view.percentile != null ? (
-              <StatCard>
-                <div style={tinyLabel}>Peak rating</div>
-                <div style={{ fontSize: 20, fontWeight: 600, color, letterSpacing: "-0.5px", marginTop: 5, lineHeight: 1, fontFamily: mono }}>
-                  {score100(view.peakScore)}<span style={{ fontSize: 13, color: C.muted, fontWeight: 600 }}>/100</span>
-                </div>
-                <div style={{ fontSize: 13, color: C.muted, marginTop: 3, lineHeight: 1.3 }}>{pctLabel(view.percentile)} pct · {view.percentileSub}</div>
-                <div style={{ marginTop: 4 }}>
-                  <BellCurve pct={view.percentile} color={color} />
-                </div>
-              </StatCard>
-            ) : (
-              <StatCard>
-                <div style={tinyLabel}>Peak rating</div>
-                <div style={{ fontSize: 15, fontWeight: 600, color: C.muted, marginTop: 6, lineHeight: 1.3 }}>Not scored yet</div>
-                <div style={{ fontSize: 13, color: C.muted, marginTop: 5, lineHeight: 1.4 }}>Log or benchmark more to rank this against your build.</div>
-              </StatCard>
-            )}
-          </div>
-
-          {/* TREND STRIP */}
-          {view.trend && (
-            <div style={{ marginTop: 10, background: C.inner, border: `1px solid ${C.line3}`, borderRadius: radius.xl, padding: "13px 15px", display: "flex", alignItems: "center", gap: 12 }}>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontFamily: mono, fontSize: 13, fontWeight: 600, color: trendColor(view.trend.dir) }}>
-                  {trendWord(view.trend.dir)}
-                </div>
-                <div style={{ fontSize: 15, color: C.ink3, marginTop: 5, lineHeight: 1.45 }}>
-                  <strong style={{ color: C.ink }}>{view.trend.abs}</strong>
-                  {view.trend.pct ? ` · ${view.trend.pct}` : ""} over your {view.trend.window}.
-                </div>
-              </div>
-              {view.spark && (
-                <div style={{ flexShrink: 0 }}>
-                  <Sparkline values={view.spark} lowerBetter={view.lowerIsBetter} color={view.trend.dir === "down" ? C.muted : C.accent} />
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* MUSCLES WORKED — granular per-region breakdown */}
-          {view.musclesWorked.length > 0 && (
-            <>
-              <SectionHead title="Muscles worked" right="by region" />
-              <div style={{ background: C.card, border: `1px solid ${C.line3}`, borderRadius: radius.xl, padding: "6px 15px 13px" }}>
-                {/* highlight map — the lit silhouette of what this lift trains */}
-                <div style={{ paddingBottom: 12, marginBottom: 4, borderBottom: `1px solid ${C.line3}` }}>
-                  <ExerciseBodyMap muscles={view.musclesWorked} color={color} />
-                </div>
-                {view.musclesWorked.map((m, i) => (
-                  <MuscleRow key={m.group} m={m} accent={color} first={i === 0} />
-                ))}
-                <div style={{ fontSize: 13, color: C.muted, marginTop: 11, lineHeight: 1.5 }}>
-                  How this lift's work splits across each muscle and its heads — the same attribution Peak uses to infer your strength.
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* PAST EFFORTS */}
-          {view.history.length > 0 && (
-            <>
-              <SectionHead title="Past efforts" right={`last ${view.history.length}`} />
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {view.history.map((h, i) => (
-                  <div key={i} style={{ display: "flex", alignItems: "center", gap: 13, background: C.card, border: `1px solid ${C.line3}`, borderRadius: 14, padding: "12px 14px" }}>
-                    <div style={{ width: 52, flexShrink: 0, fontFamily: mono, fontSize: 14, fontWeight: 600, color: C.sub }}>{h.date}</div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 16, fontWeight: 600, color: C.ink, letterSpacing: "-0.2px" }}>{h.main}</div>
-                      <div style={{ fontFamily: mono, fontSize: 13, color: C.muted, marginTop: 1 }}>{h.sub}</div>
-                    </div>
-                    {h.pr && (
-                      <span style={{ fontFamily: mono, fontSize: 13, fontWeight: 600, color: C.accent, background: hexA(C.ink, 0.12), padding: "4px 7px", borderRadius: 6, flexShrink: 0 }}>PR</span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-
-          {/* COACH TIPS */}
-          <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "22px 2px 11px" }}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3z" fill={C.accent} /></svg>
-            <span style={{ fontSize: 16, fontWeight: 600, color: C.ink, letterSpacing: "-0.3px" }}>Coach tips</span>
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
-            {view.tips.map((t, i) => (
-              <TipCard key={i} tip={t} accent={color} />
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
-          <div style={{ fontSize: 15, color: C.sub, textAlign: "center", lineHeight: 1.5 }}>
-            We couldn't find history for this yet. Log a set and it'll appear here.
-          </div>
+    <>
+      {metrics.length > 1 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 20 }}>
+          {metrics.map((x, i) => <Chip key={x.name} active={i === at} onClick={() => setPicked(i)}>{x.name}</Chip>)}
         </div>
       )}
-    </FullScreenOverlay>
+      <div style={{ marginTop: 20 }}>
+        <Trend key={m.name} points={points} axis={axis} ahead={at || m.lower ? null : monthAhead(points)} label={`${m.name} over time`} />
+      </div>
+      {children}
+
+      {efforts.length > 1 && (
+        <Section name="Records">
+          {metrics.map((x) => {
+            const best = bestOf(x, efforts), a = axisOf(x.unit, sys);
+            return best && <Best key={x.name} what={x.best} value={joinFig(a.fig(a.of(best.value)))} at={best.effort.at} onClick={() => open(best.effort.id)} />;
+          })}
+        </Section>
+      )}
+      {reps.length > 1 && (
+        <Section name="Heaviest for each number of reps">
+          {reps.map((r) => <Best key={r.reps} what={`${r.reps} rep${r.reps === 1 ? "" : "s"}`} value={`${loadToDisplay(r.kg, sys).toLocaleString()}\u00a0${weightUnit(sys)}`} at={r.at} onClick={() => open(r.id)} />)}
+        </Section>
+      )}
+
+      <Section name="History" aside={`${efforts.length} workout${efforts.length === 1 ? "" : "s"}`}>
+        {efforts.slice(0, all ? undefined : FIRST).map((e) => (
+          <button key={e.id} type="button" className="pk-press" onClick={() => open(e.id)} style={{ ...plain, display: "block", width: "100%", padding: "7px 0" }}>
+            <span style={{ ...nums, display: "flex", alignItems: "baseline", gap: 6, fontSize: 16, lineHeight: "21px", fontWeight: 560 }}>{fmtDay(e.at)}{records.has(e.id) && <span role="img" aria-label="Record"><Star /></span>}</span>
+            <span style={{ ...nums, display: "block", fontSize: 15, lineHeight: "22px", color: C.inkDust }}>{setsLine(e.sets, sys, perArm)}</span>
+            {e.note && <span style={{ display: "block", fontSize: 15, lineHeight: "22px", color: C.inkWorn, overflowWrap: "anywhere" }}>{e.note}</span>}
+          </button>
+        ))}
+        {!all && efforts.length > FIRST && <GhostButton onClick={() => setAll(true)} style={{ marginTop: 10 }}>Show all {efforts.length}</GhostButton>}
+      </Section>
+    </>
   );
 }
 
-// ── small pieces ─────────────────────────────────────────────────────────────
-const tinyLabel: React.CSSProperties = { fontSize: 13, color: C.muted };
+const Best = ({ what, value, at, onClick }: { what: string; value: string; at: string; onClick: () => void }) => (
+  <button type="button" className="pk-press" onClick={onClick} style={{ ...plain, ...nums, display: "flex", alignItems: "center", gap: 12, width: "100%", minHeight: 36, fontSize: 16 }}>
+    <span style={{ flex: 1, color: C.inkDust }}>{what}</span>
+    <span style={{ fontWeight: 600 }}>{value}</span>
+    <span style={{ minWidth: 52, textAlign: "right", fontSize: 14, color: C.inkWorn }}>{fmtShort(at)}</span>
+  </button>
+);
 
-function LegendSwatch({ color, dotted, label }: { color: string; dotted: boolean; label: string }) {
+const sentence = (s: string) => s[0] + s.slice(1).toLowerCase();
+function Muscles({ muscles }: { muscles: MuscleWorked[] }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-      <div style={{ width: 16, borderTop: `2.5px ${dotted ? "dotted" : "solid"} ${color}` }} />
-      <span style={{ fontSize: 13, color: C.sub }}>{label}</span>
-    </div>
-  );
-}
-
-function MuscleRow({ m, accent, first }: { m: MuscleWorked; accent: string; first: boolean }) {
-  const pct = Math.round(m.share * 100);
-  return (
-    <div style={{ paddingTop: first ? 8 : 12, marginTop: first ? 0 : 12, borderTop: first ? "none" : `1px solid ${C.line3}` }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-          <span style={{ fontSize: 15, fontWeight: 600, color: C.ink, letterSpacing: "-0.2px" }}>{m.label}</span>
-          <span style={{
-            fontFamily: mono, fontSize: 13, fontWeight: 600,
-            color: m.primary ? accent : C.muted, background: m.primary ? hexA(accent, 0.13) : "transparent",
-            border: m.primary ? "none" : `1px solid ${C.line2}`, padding: "2px 6px", borderRadius: 5,
-          }}>
-            {m.primary ? "Primary" : "Assist"}
-          </span>
-        </div>
-        <span style={{ fontFamily: mono, fontSize: 14, fontWeight: 600, color: C.ink3, flexShrink: 0 }}>{pct}%</span>
-      </div>
-      {/* within-group split across anatomical sub-regions */}
-      <div style={{ display: "flex", height: 9, borderRadius: 5, overflow: "hidden", marginTop: 8, background: C.inner }}>
-        {m.regions.length > 0
-          ? m.regions.map((r, i) => (
-              <div key={r.id} title={`${r.label} ${Math.round(r.share * 100)}%`}
-                style={{ width: `${r.share * 100}%`, background: hexA(accent, Math.max(0.3, 0.85 - i * 0.22)), borderRight: i < m.regions.length - 1 ? `1.5px solid ${C.card}` : "none" }} />
-            ))
-          : <div style={{ width: "100%", background: hexA(accent, 0.66) }} />}
-      </div>
-      {m.regions.length > 0 && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "3px 12px", marginTop: 7 }}>
-          {m.regions.map((r) => (
-            <span key={r.id} style={{ fontSize: 13, color: C.sub }}>
-              <span style={{ color: C.ink3, fontWeight: 600 }}>{r.label}</span>
-              <span style={{ fontFamily: mono, color: C.muted }}> {Math.round(r.share * 100)}%</span>
-            </span>
+    <Section name="Muscles worked">
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 20 }}>
+        <div style={{ ...nums, flex: 1, minWidth: 0 }}>
+          {muscles.map((m) => (
+            <div key={m.group} style={{ marginBottom: 8 }}>
+              <div style={{ fontSize: 16, lineHeight: "22px" }}>{m.label} <span style={{ color: C.inkDust }}>{Math.round(m.share * 100)}%</span></div>
+              {m.regions.length > 1 && <div style={{ fontSize: 14, lineHeight: "19px", color: C.inkWorn }}>{m.regions.map((r, i) => `${i ? r.label.toLowerCase() : sentence(r.label)} ${Math.round(r.share * 100)}%`).join(", ")}</div>}
+            </div>
           ))}
         </div>
-      )}
-    </div>
-  );
-}
-
-function trendWord(dir: "up" | "flat" | "down"): string {
-  return dir === "up" ? "Improving" : dir === "down" ? "Slipping" : "Holding steady";
-}
-function trendColor(dir: "up" | "flat" | "down"): string {
-  return dir === "up" ? C.accent : dir === "down" ? C.orange : C.sub;
-}
-
-const TIP_COLOR: Record<DetailTip["kind"], string> = { load: C.accent, assist: C.blue, rest: "#c98aff" };
-
-function TipCard({ tip, accent }: { tip: DetailTip; accent: string }) {
-  const col = tip.kind === "load" ? accent : TIP_COLOR[tip.kind];
-  return (
-    <div style={{ display: "flex", gap: 12, background: C.card, border: `1px solid ${C.line3}`, borderRadius: radius.xl, padding: "14px 15px" }}>
-      <div style={{ width: 34, height: 34, borderRadius: 10, background: hexA(col.startsWith("#") ? col : C.ink, 0.14), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-        <TipIcon kind={tip.kind} color={col} />
+        <BodyLoad muscles={muscles} w={72} edge={C.ground} />
       </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 15, fontWeight: 600, color: C.ink, letterSpacing: "-0.2px" }}>{tip.title}</div>
-        <div style={{ fontSize: 15, color: C.sub, marginTop: 3, lineHeight: 1.5 }}>{tip.body}</div>
-      </div>
-    </div>
-  );
-}
-
-function TipIcon({ kind, color }: { kind: DetailTip["kind"]; color: string }) {
-  if (kind === "load")
-    return (
-      <svg width="17" height="17" viewBox="0 0 18 18" fill="none">
-        <path d="M9 14V5" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
-        <path d="M5.5 8.5L9 5l3.5 3.5" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    );
-  if (kind === "assist")
-    return (
-      <svg width="17" height="17" viewBox="0 0 18 18" fill="none">
-        <path d="M7 11l4-4" stroke={color} strokeWidth="1.7" strokeLinecap="round" />
-        <path d="M9.5 5.2l1-1a2.4 2.4 0 013.3 3.3l-1 1" stroke={color} strokeWidth="1.7" strokeLinecap="round" />
-        <path d="M8.5 12.8l-1 1a2.4 2.4 0 01-3.3-3.3l1-1" stroke={color} strokeWidth="1.7" strokeLinecap="round" />
-      </svg>
-    );
-  return (
-    <svg width="17" height="17" viewBox="0 0 18 18" fill="none">
-      <path d="M14.5 10.2A5.2 5.2 0 117.8 3.5a4.1 4.1 0 006.7 6.7z" stroke={color} strokeWidth="1.6" strokeLinejoin="round" />
-    </svg>
+    </Section>
   );
 }

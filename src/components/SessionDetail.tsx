@@ -8,12 +8,13 @@ import { useMemo, type ReactNode } from "react";
 import { usePeak } from "../store";
 import { C } from "../theme";
 import { FullScreenOverlay, PerArmBadge, BodyweightBadge, Section, Row, heroNum, unitStyle, labelStyle, nums, proseStyle } from "./ui";
-import { EllipsisMenu } from "./SessionMenu";
+import { SessionMenu } from "./SessionMenu";
 import { BestLine, BodyLoad, ClayKey, CoachLine, EffortBars, SetLadder, Star, Stats, loadColor } from "./feed/visuals";
 import { bestLine, figKg, figKm, figMin, figPace, fmtWhen, joinFig, noteLine, setLabel, type Figure } from "./feed/format";
 import { buildFeed, type SessionItem } from "../engine/feed";
 import { peakScoreFromPercentile } from "../engine/score";
-import type { SessionCardioRow, SessionExerciseRow } from "../engine/sessionDetail";
+import { startOf, type SessionCardioRow, type SessionExerciseRow, type SessionSetRow } from "../engine/sessionDetail";
+import { setMarks } from "../engine/workoutDraft";
 import { LEAF_BY_ID } from "../data/capabilityTree";
 import { fmtClock, kgToDisplay, weightUnit } from "../units";
 import { Z_INDEX } from "../constants/ui";
@@ -40,19 +41,14 @@ export function SessionDetail() {
           style={{ height: 32, margin: "0 0 0 -4px", padding: "0 4px", display: "flex", alignItems: "center", gap: 8, border: "none", background: "none", color: C.inkDust, fontSize: 15, cursor: "default" }}
         >
           <svg width="7" height="12" viewBox="0 0 7 12" aria-hidden><path d="M6 1L1 6l5 5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          {s.tab[0].toUpperCase() + s.tab.slice(1)}
+          Back
         </button>
         <span style={{ ...nums, marginLeft: "auto", fontSize: 14, color: C.inkWorn, textAlign: "right" }}>
-          {item && `${item.type} · ${fmtWhen(item.at)}`}
+          {item && `${item.type} · ${fmtWhen(startOf({ createdAt: item.at, durationMin: item.summary.durationMin ?? undefined }))}`}
         </span>
         {item && (
           <span style={{ display: "flex", padding: "6px 0" }}>
-            <EllipsisMenu
-              actions={[
-                { label: "Edit session", onClick: () => s.set({ sessionEditId: id }) },
-                { label: "Remove session", danger: true, confirmLabel: "Tap to confirm remove", onClick: () => s.removeSession(id) },
-              ]}
-            />
+            <SessionMenu id={id} title={item.title} />
           </span>
         )}
       </div>
@@ -68,7 +64,7 @@ export function SessionDetail() {
 function Report({ item }: { item: SessionItem }) {
   const s = usePeak();
   const sys = s.data.unitSystem;
-  const { summary: v, visual, best, note } = item;
+  const { summary: v, visual, records, note } = item;
 
   const minutes = v.durationMin ?? (v.totalCardioSec > 0 ? Math.round(v.totalCardioSec / 60) : 0);
   const added = v.exercises.some((e) => e.sets.some((st) => (st.weightKg ?? 0) > 0));
@@ -110,7 +106,8 @@ function Report({ item }: { item: SessionItem }) {
         </div>
       )}
       {stats.length > 0 && <div style={{ marginTop: 16 }}><Stats items={stats} size={22} /></div>}
-      {best && <BestLine>{bestLine(best, sys)}</BestLine>}
+      {records.map((b, i) => <BestLine key={i}>{bestLine(b, sys)}</BestLine>)}
+      {v.notes && <p style={{ ...proseStyle, marginTop: 16, color: C.ink, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{v.notes}</p>}
 
       {v.muscles.length > 0 && (
         <Section name="Session load" aside={<ClayKey />} top={32}>
@@ -141,10 +138,11 @@ function Report({ item }: { item: SessionItem }) {
       {v.exercises.length > 0 && (
         <Section name="Exercises" aside={v.exercises.length}>
           <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
-            {v.exercises.map((ex) => (
+            {v.exercises.map((ex, i) => (
               <ExerciseBlock
                 key={ex.entryId}
                 ex={ex}
+                superset={ex.superset != null && { starts: v.exercises[i - 1]?.superset !== ex.superset, ends: v.exercises[i + 1]?.superset !== ex.superset }}
                 sys={sys}
                 prev={item.prevLifts[ex.exerciseId]}
                 starred={item.starred}
@@ -179,37 +177,47 @@ function Report({ item }: { item: SessionItem }) {
           </p>
         </Section>
       )}
-
-      {v.notes && (
-        <Section name="Notes">
-          <p style={{ ...proseStyle, marginTop: 0, whiteSpace: "pre-wrap" }}>{v.notes}</p>
-        </Section>
-      )}
     </div>
   );
 }
 
 const SET_COLS = { ...nums, display: "grid", gridTemplateColumns: "28px 1fr 36px 72px 14px", gap: 8, alignItems: "center" } as const;
+const KIND_WORD = { warmup: "warm-up", drop: "drop set", failure: "to failure" } as const;
 const linkStyle = { width: "100%", display: "flex", alignItems: "center", gap: 8, padding: 0, background: "none", border: "none", textAlign: "left", color: C.ink, cursor: "pointer" } as const;
 const Chevron = (): ReactNode => <span aria-hidden style={{ marginLeft: "auto", color: C.inkWorn, fontSize: 16, lineHeight: 1 }}>›</span>;
 
-function ExerciseBlock({ ex, sys, prev, starred, onOpen }: {
+function ExerciseBlock({ ex, superset, sys, prev, starred, onOpen }: {
   ex: SessionExerciseRow;
+  superset: { starts: boolean; ends: boolean } | false;
   sys: UnitSystem;
   prev?: SessionItem["prevLifts"][string];
   starred: string[];
   onOpen: () => void;
 }) {
   const bodyweight = ex.sets[0]?.bodyweight ?? false;
+  const lift = ex.log === "reps";
+  const marks = setMarks(ex.sets);
+  const row = (set: SessionSetRow, mark: string, star: boolean, key: string) => (
+    <div key={key} style={{ ...SET_COLS, minHeight: 26, fontSize: 15, color: mark === "W" ? C.inkDust : C.ink }}>
+      <span aria-label={set.kind ? KIND_WORD[set.kind] : undefined} style={{ color: C.inkWorn }}>{mark}</span>
+      <span>{setLabel({ kg: set.weightKg, reps: set.reps, sec: set.sec, m: set.m }, set.bodyweight, sys, ex.perArm)}</span>
+      <span style={{ color: C.inkDust }}>{set.rpe ?? ""}</span>
+      <span style={{ textAlign: "right", color: C.inkDust }}>{lift && set.est1RM != null && mark !== "W" ? `${kgToDisplay(set.est1RM, sys, 0)} ${weightUnit(sys)}` : ""}</span>
+      <span>{star && <span aria-label="best so far"><Star /></span>}</span>
+    </div>
+  );
   return (
-    <div>
+    <div style={{ position: "relative" }}>
+      {superset && <span aria-hidden style={{ position: "absolute", left: -14, top: superset.starts ? 4 : -32, bottom: superset.ends ? 4 : 0, width: 2, borderRadius: 1, background: C.ghost }} />}
+      {superset && superset.starts && <div style={labelStyle}>Superset</div>}
       <button className="pk-press" onClick={onOpen} style={{ ...linkStyle, minHeight: 32 }}>
         <span style={{ fontSize: 16, fontWeight: 600 }}>{ex.name}</span>
         {ex.perArm && <PerArmBadge />}
-        {bodyweight && <BodyweightBadge />}
+        {bodyweight && lift && <BodyweightBadge />}
         <Chevron />
       </button>
-      {ex.sets.length > 0 && (
+      {ex.note && <p style={{ ...proseStyle, margin: "2px 0 0", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{ex.note}</p>}
+      {lift && ex.sets.length > 0 && (
         <div style={{ marginTop: 8 }}>
           <SetLadder sets={ex.sets.map((x) => ({ kg: x.weightKg, reps: x.reps }))} prev={prev?.sets} bodyweight={bodyweight} h={72} />
           {prev && <div style={{ ...labelStyle, ...nums, marginTop: 6 }}>Outline is the previous session.</div>}
@@ -217,20 +225,13 @@ function ExerciseBlock({ ex, sys, prev, starred, onOpen }: {
       )}
       <div style={{ ...SET_COLS, ...labelStyle, marginTop: 10 }}>
         <span>Set</span>
-        <span>Load × reps</span>
+        <span>{lift ? "Load × reps" : "Done"}</span>
         <span>RPE</span>
-        <span style={{ textAlign: "right" }}>Est. 1RM</span>
+        <span style={{ textAlign: "right" }}>{lift && "Est. 1RM"}</span>
         <span />
       </div>
-      {ex.sets.map((set, i) => (
-        <div key={i} style={{ ...SET_COLS, minHeight: 26, fontSize: 15, color: C.ink }}>
-          <span style={{ color: C.inkWorn }}>{i + 1}</span>
-          <span>{setLabel({ kg: set.weightKg, reps: set.reps }, set.bodyweight, sys, ex.perArm)}</span>
-          <span style={{ color: C.inkDust }}>{set.rpe ?? ""}</span>
-          <span style={{ textAlign: "right", color: C.inkDust }}>{set.est1RM != null ? `${kgToDisplay(set.est1RM, sys, 0)} ${weightUnit(sys)}` : ""}</span>
-          <span>{starred.includes(`${ex.entryId}:${i}`) && <span aria-label="best so far"><Star /></span>}</span>
-        </div>
-      ))}
+      {ex.warmups.map((set, i) => row(set, "W", false, `w${i}`))}
+      {ex.sets.map((set, i) => row(set, marks[i], starred.includes(`${ex.entryId}:${i}`), `${i}`))}
     </div>
   );
 }

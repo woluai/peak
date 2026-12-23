@@ -76,18 +76,6 @@ export function heat(s: number): string {
 // Work done and tiredness: from the plain body to full coral.
 export const FATIGUE_RAMP = ["#234A57", "#4F5A5D", "#7B6B64", "#A77B6A", "#D38C71", "#FF9C78"] as const;
 
-import type { WorkoutType } from "./types";
-
-// Workout types no longer own colours (no category colour); the record
-// shape stays so callers keep working.
-const NEUTRAL_TYPE = { color: C.ink, tagBg: C.fill };
-export const WORKOUT_THEME: Record<WorkoutType, { color: string; tagBg: string }> = {
-  Gym: NEUTRAL_TYPE,
-  Cardio: NEUTRAL_TYPE,
-  Sport: NEUTRAL_TYPE,
-  Mobility: NEUTRAL_TYPE,
-};
-
 // Goal categories don't own colours either.
 export function catColor(_cat: string): string {
   return C.ink;

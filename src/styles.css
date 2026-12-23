@@ -37,6 +37,28 @@ body {
   transform: scale(0.97);
   transition: none;
 }
+/* Floating menus grow from their button (DESIGN.md → Motion); a row lights up only under a pointer. */
+.pk-menu {
+  animation: pkMenu 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes pkMenu {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@media (hover: hover) {
+  .pk-row:hover:not(:disabled) {
+    background: rgba(221, 240, 242, 0.1) !important;
+  }
+}
+/* Set cells: focus and placeholder colours can't be set inline. */
+.pk-cell:focus {
+  border-color: #FF9C78 !important;
+}
+.pk-cell::placeholder {
+  color: #86A2AB;
+}
 button:focus-visible,
 [role="button"]:focus-visible,
 [tabindex]:focus-visible {
@@ -88,15 +110,6 @@ input[type="number"] {
     opacity: 0;
   }
   to {
-    opacity: 1;
-  }
-}
-@keyframes pulseDot {
-  0%,
-  100% {
-    opacity: 0.35;
-  }
-  50% {
     opacity: 1;
   }
 }
@@ -180,7 +193,8 @@ input[type="number"] {
 @media (prefers-reduced-motion: reduce) {
   .pk-reveal-letter,
   .pk-reveal-text,
-  .pk-reveal-more {
+  .pk-reveal-more,
+  .pk-menu {
     animation: none;
   }
 }

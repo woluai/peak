@@ -7,16 +7,17 @@ import { C, radius } from "../theme";
 import { GhostButton, PrimaryButton, Section, h2Style, heroNum, nums, panelStyle, proseStyle } from "../components/ui";
 import { Check, GradeBar, objectiveText, testGap, testValue, toNext } from "../components/game";
 import { CoachButton, Icon, IconDisc, WORKOUT_ICON } from "../components/Icon";
+import { LinkRow } from "../components/list";
 import { Picture } from "../components/feed/FeedList";
 import { BodyLoad } from "../components/feed/visuals";
-import { figKm, figPace, joinFig } from "../components/feed/format";
+import { count, figKm, figPace, joinFig } from "../components/feed/format";
 import { computeWeekStatus, matchItems, type WeekDayStatus } from "../engine";
 import { routineMuscles } from "../engine/sessionDetail";
+import { doneSets } from "../engine/workoutDraft";
 import { buildFeed, sessionMinutes, type SessionItem } from "../engine/feed";
 import { aboutWhen, etaText, goalCourse, goalLadder, type GoalCourse, type GoalLadder } from "../engine/goalLadder";
 import { STAT_BY_ID, STAT_OF_TYPE, canMakeUp, findRoutine, isMet, objectivesFor, planItemText, whatMoved } from "../engine/game";
 import { EXERCISE_BY_ID } from "../data/exercises";
-import { weightToKg } from "../units";
 import type { GoalV3, Session, UnitSystem, WeeklyPlanItem } from "../types";
 
 const dayName = (key: string) => new Date(`${key}T00:00`).toLocaleDateString("en-US", { weekday: "long" });
@@ -39,12 +40,7 @@ export function Train() {
     <div style={SCREEN_STYLE}>
       <div style={contentPad()}>
         <TopBar title={lead?.name ?? "Train"} onTitle={lead && (() => s.set({ goalDetailId: lead.id }))} />
-        {lead ? <LeadGoal goal={lead} now={now} /> : (
-          <>
-            <p style={{ ...proseStyle, marginTop: 0 }}>Pick something to aim for, and this page shows how close you are.</p>
-            <GhostButton style={{ marginTop: 14 }} onClick={() => s.set({ goalOpen: true })}>New goal</GhostButton>
-          </>
-        )}
+        {lead && <LeadGoal goal={lead} now={now} />}
 
         {week.hasPlan ? (
           <>
@@ -67,28 +63,31 @@ export function Train() {
 
             <div style={{ marginTop: 14 }}>
               {tickable && <LinkRow onClick={() => s.toggleDayDone(day.dateKey)}>{day.done ? "Undo marked as done" : "I did this somewhere else"}</LinkRow>}
-              <LinkRow onClick={() => s.set({ startOpen: true })}>Do something else</LinkRow>
-              <LinkRow onClick={() => s.set({ logOpen: true })}>Log a past workout</LinkRow>
+              <LinkRow onClick={() => s.set({ startOpen: true })}>{days[week.todayIndex].items.some((x) => !x.done) ? "Start something else" : "Start a workout"}</LinkRow>
+              <LinkRow onClick={() => s.set({ logOpen: true, logPreset: day.isPast ? { type: "Gym", title: "", day: day.dateKey } : null })}>Log a past workout</LinkRow>
               <LinkRow onClick={() => s.openPlanEditor()}>Edit your week</LinkRow>
             </div>
           </>
         ) : (
-          <Section name="Your week">
-            <p style={{ ...proseStyle, margin: "0 0 16px" }}>Choose your training days once, and each day's sessions wait for you here.</p>
-            <PrimaryButton onClick={() => s.openPlanEditor()}>Choose your days</PrimaryButton>
-            <div style={{ marginTop: 14 }}>
-              <LinkRow onClick={() => s.set({ startOpen: true })}>Start a workout now</LinkRow>
-              <LinkRow onClick={() => s.set({ logOpen: true })}>Log a past workout</LinkRow>
-            </div>
-          </Section>
+          <>
+            <PrimaryButton style={{ marginTop: lead ? 24 : 12 }} onClick={() => s.set({ startOpen: true })}>Start a workout</PrimaryButton>
+            <div style={{ marginTop: 10 }}><LinkRow onClick={() => s.set({ logOpen: true })}>Log a past workout</LinkRow></div>
+            <Section name="Your week" top={32}>
+              <p style={{ ...proseStyle, margin: "0 0 14px" }}>Choose your training days once, and each day's sessions wait for you here.</p>
+              <GhostButton onClick={() => s.openPlanEditor()}>Choose your days</GhostButton>
+            </Section>
+          </>
         )}
 
-        {lead && (
-          <Section name={others.length ? "Other goals" : "Goals"} top={32}>
-            {others.map((g) => <GoalRow key={g.id} goal={g} now={now} />)}
-            <LinkRow onClick={() => s.set({ goalOpen: true })}>New goal</LinkRow>
-          </Section>
-        )}
+        <Section name={others.length ? "Other goals" : "Goals"} top={32}>
+          {others.map((g) => <GoalRow key={g.id} goal={g} now={now} />)}
+          {lead ? <LinkRow onClick={() => s.set({ goalOpen: true })}>New goal</LinkRow> : (
+            <>
+              <p style={{ ...proseStyle, margin: "0 0 14px" }}>Pick something to aim for, and this page shows how close you are.</p>
+              <GhostButton onClick={() => s.set({ goalOpen: true })}>New goal</GhostButton>
+            </>
+          )}
+        </Section>
       </div>
     </div>
   );
@@ -105,13 +104,6 @@ function TopBar({ title, onTitle }: { title: string; onTitle?: () => void }) {
     </div>
   );
 }
-
-const LinkRow = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
-  <button className="pk-press" onClick={onClick} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", minHeight: 46, padding: 0, border: "none", background: "none", color: C.ink, fontSize: 16, fontWeight: 560, textAlign: "left", cursor: "pointer" }}>
-    {children}
-    <span style={{ color: C.ghost, marginRight: -5 }}><Icon name="right" size={20} /></span>
-  </button>
-);
 
 /** "2:18 to go", "8 kg to go". */
 const toGo = (...x: Parameters<typeof testGap>) => `${testGap(...x).replace(/^(\d+:\d+) min$/, "$1")} to go`;
@@ -299,7 +291,7 @@ function LiftPicture({ item, live }: { item: WeeklyPlanItem; live: ActiveSession
       <ul aria-label="To beat" style={{ ...nums, flex: 1, minWidth: 0, margin: 0, padding: 0, listStyle: "none" }}>
         {goals.map((o) => (
           <li key={o.exerciseId} style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 44 }}>
-            {live && <Check on={isMet(o, liveSets(live, o.exerciseId, sys))} size={20} />}
+            {live && <Check on={isMet(o, doneSets(live.exercises, o.exerciseId, sys))} size={20} />}
             <span style={{ minWidth: 0 }}>
               <span style={{ display: "block", fontSize: 14, lineHeight: "19px", fontWeight: 560, color: C.ink }}>{EXERCISE_BY_ID[o.exerciseId]?.name ?? o.exerciseId}</span>
               <span style={{ display: "block", fontSize: 13, lineHeight: "17px", color: C.inkDust }}>Aim for {objectiveText(o, sys)}</span>
@@ -364,7 +356,7 @@ function DoneSession({ session, title }: { session: Session; title: string }) {
   const moved = useMemo(() => whatMoved(data, session.id, new Date().toISOString()), [data, session.id]);
   const score = id && moved.after.stats[id];
   const minutes = sessionMinutes(session);
-  const sub = [minutes > 0 && `${minutes} minutes`, item.summary.totalSets > 0 && `${item.summary.totalSets} sets`, item.summary.totalDistanceKm > 0 && joinFig(figKm(item.summary.totalDistanceKm, data.unitSystem))].filter(Boolean).join(", ");
+  const sub = [minutes > 0 && count(minutes, "minute"), item.summary.totalSets > 0 && count(item.summary.totalSets, "set"), item.summary.totalDistanceKm > 0 && joinFig(figKm(item.summary.totalDistanceKm, data.unitSystem))].filter(Boolean).join(", ");
   return (
     <section>
       <SessionHead title={title} sub={sub || "Logged"}>
@@ -384,8 +376,3 @@ function DoneSession({ session, title }: { session: Session; title: string }) {
     </section>
   );
 }
-
-/** Sets already ticked off in the workout that's running. */
-const liveSets = (live: ActiveSession, exerciseId: string, sys: UnitSystem) =>
-  live.exercises.filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.sets).filter((x) => x.done)
-    .map((x) => ({ kg: parseFloat(x.weight) > 0 ? weightToKg(parseFloat(x.weight), sys) : null, reps: Math.floor(parseFloat(x.reps) || 0) }));
