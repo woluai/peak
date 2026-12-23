@@ -16,10 +16,24 @@ retired: the current visual system is [`DESIGN.md`](DESIGN.md) (flat dark teal, 
 Three tabs, plus a coach you open from the top right of each:
 
 - **Home**: your streak of weeks, this week's days, and the people you follow (empty until accounts exist).
-- **Train**: the main goal in real numbers, the week by day, and each session with its own Start. A day can
-  hold several. The live workout, logging, routines and the week editor open from here.
-- **You**: your rank, six stats on a spider graph, recovery and body composition, and everything you've logged.
+- **Train**: start a workout, log a past one, and your routines. With a goal and a weekly plan, the week by day
+  and each session with its own Start; neither is needed to log.
+- **You**: your rank, six stats on a spider graph, recovery and body composition, everything you've logged, your
+  weight and measurements, and settings.
 - **Coach**: a chat built on rules and your own numbers. No model is called yet ([`docs/LATER.md`](docs/LATER.md)).
+
+### Logging
+
+- **Live workout**: sets with weight, reps, time, distance and RPE; warm-ups, drop sets and sets to failure; supersets,
+  notes, swap and reorder; last time's numbers greyed in, so one tap repeats them; a rest timer, a timer for holds and
+  cardio, the plates for each side, and records as they happen. Leave the page and it keeps going; it survives a reload.
+- **Exercises**: 184 built in and your own, searchable by muscle and equipment. Each has a page with charts, records
+  and every past workout.
+- **Routines** in folders, started, edited, copied, or saved from a workout you've done.
+- **History**: every workout can be edited, repeated or deleted, and a past one can be logged. Weeks, a calendar and
+  sets per muscle.
+- **Your data**: import Hevy's CSV of workouts or measurements (running it twice adds nothing twice), export to the same
+  format, and back up and restore everything. Kilograms or pounds.
 
 ## Data — stored on device
 
@@ -31,10 +45,11 @@ single JSON document persisted **on-device**:
   permitted via `src-tauri/capabilities/default.json`).
 - **Web (`npm run dev`)** → `localStorage`, which is still on-device for the webview.
 
-The backend is chosen at runtime (`src/storage.ts`). Authored sample content (`src/seed.ts`) seeds the
-store **once** on first run; after that the on-device copy is the source of truth. A **Reset sample
-data** control at the bottom of Goals re-seeds it. The data model and derived values (Peak Score,
-symmetry, volume) live in `src/model.ts`.
+The backend is chosen at runtime (`src/storage.ts`). A workout in progress has a key of its own, so ticking a set
+never rewrites the whole log. Everything is stored in kilograms, metres and seconds, and converted at the edge of the
+screen (`src/units.ts`). The types are in `src/types.ts`, what a new user starts with in `src/defaults.ts`.
+
+**Adding a field:** give it a default in `emptyPeakData()`. Don't raise `DATA_VERSION`: a log older than it is reset.
 
 ## Stack
 
@@ -44,7 +59,7 @@ symmetry, volume) live in `src/model.ts`.
 | Frontend | React 18 + TypeScript + Vite |
 | State | A small React context store (`src/store.tsx`), hydrated from device storage |
 | Persistence | `tauri-plugin-store` (native) / `localStorage` (web) via `src/storage.ts` |
-| Visualizations | Hand-built React/SVG: body heat map, radar, pose skeleton, milestone stepper (`src/viz/`) |
+| Visualizations | Hand-built React/SVG: charts, body map, radar (`src/viz/`); `three` for the figure that shows a lift (`src/viz/fit/`) |
 
 The UI is responsive: on a wide desktop window it floats inside an iPhone device frame (matching the prototype);
 on a narrow / mobile viewport the frame drops away and the app fills the screen edge-to-edge (see `src/styles.css`).
@@ -55,7 +70,7 @@ on a narrow / mobile viewport the frame drops away and the app fills the screen 
 cd apps/peak
 npm install
 
-# Web only (fast iteration), opens http://localhost:1420
+# Web only (fast iteration), opens http://localhost:1430
 npm run dev
 
 # Desktop app (Tauri dev window)
@@ -64,6 +79,8 @@ npm run tauri:dev
 # Production build (frontend typecheck + bundle, then native build)
 npm run build         # frontend only (tsc --noEmit && vite build)
 npm run tauri:build   # full desktop bundle (.app/.dmg, .msi, .deb/.AppImage)
+
+npm test              # the engine, the importer and the stored data (bun)
 ```
 
 ### Mobile
@@ -85,23 +102,24 @@ npm run android:dev
 
 ```
 apps/peak/
-├── index.html                 # Vite entry; loads Google Fonts
-├── package.json               # scripts + deps (@tauri-apps/cli, react, vite)
-├── vite.config.ts             # Tauri-aware Vite config (port 1420, mobile host)
+├── index.html                 # the app; views.html is the gallery of every screen, mocks.html the older sketches
+├── package.json               # scripts + deps
+├── vite.config.ts             # Tauri-aware Vite config (port 1430, mobile host)
 ├── src/
 │   ├── main.tsx               # React root
-│   ├── App.tsx                # device frame + screen router
+│   ├── App.tsx                # device frame, tabs, and the pages and sheets over them
 │   ├── store.tsx              # React-context store (holds all data, hydrates + persists)
-│   ├── model.ts               # data types (AppData) + derived values (peak score, symmetry…)
-│   ├── seed.ts                # authored first-run sample content
 │   ├── storage.ts             # on-device persistence (tauri-plugin-store / localStorage)
-│   ├── coach.ts               # AI-coach canned replies
-│   ├── theme.ts               # color tokens + heat() ramp + per-type accents + fonts
-│   ├── goals.ts               # goal → milestone decoration
-│   ├── styles.css             # frame / responsive / keyframes
-│   ├── components/            # StatusBar, BottomNav, ActionSheet, CreateSheets (log/goal)
-│   ├── screens/               # Feed, Body, Coach, Goals
-│   └── viz/                   # BodyMap, Radar, Skeleton, Stepper
+│   ├── types.ts, defaults.ts  # the stored document, and what a new user starts with
+│   ├── units.ts               # kg/lb, km/mi, durations
+│   ├── theme.ts, styles.css   # colour and type tokens; frame, responsive rules, keyframes
+│   ├── screens/               # Home, Train, You, Coach, Onboarding
+│   ├── components/            # pages and sheets; workout/ is the set table shared by live, past and routine
+│   ├── engine/                # everything worked out from the log: records, history, volume, ranks, plans
+│   ├── data/                  # exercises, muscles, benchmarks, Hevy's CSV in and out, migrations
+│   ├── viz/                   # Trend chart, BodyMap, Radar, the lift figure (fit/)
+│   ├── views/                 # /views.html: every screen and state, with sample data
+│   └── utils/, constants/, fonts/, mocks/
 └── src-tauri/                 # Rust shell (registers tauri-plugin-store), capabilities, icons
 ```
 

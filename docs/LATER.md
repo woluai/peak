@@ -14,6 +14,20 @@ decided and what brings it back. The detail stays in the linked doc.
 | **GPS runs and route maps** | Nothing recorded today. Rule set in `SOCIAL.md`: cut the start and end off on the device | Before runs get a map anywhere |
 | **Phone app** | Peak runs on desktop and in the browser. The iOS and Android projects aren't set up | You want it on your phone |
 
+## Logging: left out of the Hevy replacement (2026-12-23)
+
+| Left out | Why, and when to add it |
+|---|---|
+| **Rest alert with the app in the background** | A web page can't ring once the phone locks. Comes with the phone app, as a notification |
+| **Lock-screen and home-screen widgets, a watch app** | Need the phone app |
+| **Progress photos** | Pictures would fill the browser's storage. Add with the phone app, or once data is kept in files |
+| **A picture of a workout to share** | Comes with the social feed |
+| **Heart rate** | Nothing records it. Add with a watch |
+| **Pause in the hold timer** | Stop and start again works. Add with recorded runs, where it matters |
+| **"Previous" from the same routine only** | Last time is last time, whichever routine it was in. Add it if that proves confusing |
+| **Pounds with kilometres, or kilograms with miles** | One switch sets both |
+| **Swipe to delete a set** | It's in the set's menu, with Undo |
+
 ## Decisions waiting
 
 Nothing is blocked by these today.
@@ -37,9 +51,10 @@ Nothing is blocked by these today.
 ## Known gaps in the app
 
 - **Screens still in the old look** are tagged on `/views.html`.
-- **Today's feed draws every session at once,** so it gets long after a few months.
 - **S isn't equally hard on every test.** The curves need calibrating (`VISION.md`).
 - **Streaks still count days in a row.** `HABIT.md` counts plan days. `SPEC.md` §2.7 and `engine/consistency.ts` change together.
+- **The browser version holds about 640 workouts in Safari and 1,290 in Chrome,** then says its storage is full. The
+  installed app has no such limit. IndexedDB in `storage.ts` would lift it.
 - **Dropped in the redesign:** longest streak, active days and "% on plan" are no longer shown.
 - **The New goal form** asks for a percentile, while Plan shows goals on a 0–100 scale.
 - **`SPEC.md` describes the old screens.** `DESIGN.md` is current.

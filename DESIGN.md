@@ -136,13 +136,13 @@ Archivo at its normal width, for everything (OFL, shipped in `src/fonts/`). Big 
 ### Named Rules
 **The Tabular Rule.** Every number uses tabular lining figures. No monospace.
 
-**The Unit Rule.** Units are smaller and quieter than their value, joined by a non-breaking space: "13.2 km", "5:12 /km". Durations are written for humans: "1 h 20", never seconds.
+**The Unit Rule.** Units are smaller and quieter than their value, joined by a non-breaking space: "13.2 km", "5:12 /km". Durations are written for humans: "1 h 20", never seconds. A load reads the way it was typed ("41.25 kg"); one typed in the other unit is rounded to a decimal ("132.3 lb") without changing what's stored.
 
 **The Sentence Case Rule.** No uppercase eyebrows, no letter-spaced labels.
 
 ## Layout
 
-A 4px base; steps of 4, 8, 12, 16, 24, 32, 40, 48. Groups are separated by 32–48px of space and a Title, never by a card. Page padding is 24px at the sides. Inside data the rhythm tightens: table rows 36px (set logger) and 26px (dot plots and lists), pillar rows 36px.
+A 4px base; steps of 4, 8, 12, 16, 24, 32, 40, 48. Groups are separated by 32–48px of space and a Title, never by a card. Page padding is 24px at the sides. Inside data the rhythm tightens: table rows 40px (set logger) and 26px (dot plots and lists), pillar rows 36px.
 
 Each screen has one lead element, set large and left-aligned; supporting content follows in a single column of meaning. On desktop, detail opens in a right-hand drawer rather than a new page, and a Today control jumps back to now. Offer Comfortable (default) and Compact density; Compact tightens rows, never the space between groups. Hit areas are at least 24px.
 
@@ -190,8 +190,12 @@ Motion applies to all of them: transitions under 300ms with ease-out `cubic-bezi
 - **Press / Focus:** drops to scale 0.97 and releases over 120ms; focus is a 2px pale outline.
 
 ### Inputs / Fields
-- **Style:** input cells in tables are the sheet colour, 28 × 40px, 4px corners, hairline border, placeholder shows the previous value in ink-3.
+- **Style:** input cells in tables are the sheet colour, 28px high and 40–56px wide, 8px corners, hairline border; the placeholder shows last time's value, or the routine's, in ink-3.
 - **Focus:** the border turns coral. No glow, no fill change.
+
+### Menus
+- A ⋯, or a quiet button that shows its current choice and a down chevron. The panel floats over the page on the disc colour, pinned to its button, and opens upward when there's no room below. The current choice has a ✓; removing something is red and last. Never a native select.
+- Esc closes the menu or sheet on top. It never closes a page, where it could cost someone what they typed.
 
 ### Segmented control
 - **Style:** a the quiet fill track with 2px inset; the selected segment is the disc colour with ink text, the others ink-3. Only when there is a real choice (Front / Back); a single value is a plain label.
@@ -202,11 +206,17 @@ Motion applies to all of them: transitions under 300ms with ease-out `cubic-bezi
 - A live workout takes the whole screen. Minimized, it is a bar above the tabs with "Resume".
 
 ### Set logger (signature)
-- **Structure:** exercise Title with its goal on the right ("goal 15"), then a table: Set · Previous · kg · Reps · RPE · ✓. Bodyweight reads "BW".
-- **Current row:** a 2px coral bar in the left margin and input cells; the row itself is not filled. Done rows are ink-2 with a ink ✓; later rows ink-3.
-- **Logging:** one tap or Enter on ✓ logs the set with the numbers it is showing, grey ones included (typing 0 means no weight), starts rest and checks for a record in one instant, optimistic action with Undo (⌘Z). Tab moves between cells. A record shows a coral ★ on the row and one plain line beneath the block ("12 dips, one past your best").
+One table writes down a live workout, a past one and a routine. Only its columns differ: a routine has a rep range and no ✓, a past workout has no "Previous".
+- **Structure:** the exercise's name, which opens its page; its objective with a ring that fills when it's met, or "Last time Dec 11"; then Set · Previous · kg · Reps · RPE · ✓. A hold has a time instead of reps, a carry a distance, a run a distance and a time. Bodyweight reads "BW" and its weight is what's added ("+ kg") or the help ("− kg").
+- **Current row:** a 2px coral bar in the left margin and input cells; the row itself is not filled. Done rows are ink-2 with an ink ✓; later rows ink-3.
+- **Logging:** one tap or Enter on ✓ logs the set with the numbers it is showing, grey ones included (typing 0 means no weight), starts rest and checks for a record in one instant, optimistic action. Tapping ✓ again takes it back; removing a set or an exercise shows the undo bar. Tapping "Previous" copies it in. A record shows a coral ★ on the row and one plain line beneath the block ("12 reps, 1 more than your best").
+- **Kinds of set:** the Set column is the number, or W, D or F for a warm-up, a drop set and one taken to failure, in the same ink. Tapping it opens the kinds. A drop set starts no rest before it, and a warm-up never counts toward records, volume or a muscle's sets.
+- **Superset:** a 2px ghost rail down the left margin of its exercises, under a small "Superset". Ticking a set moves on to the partner, and rest starts when the round is done.
+- **Plates:** for a barbell, one quiet line across from "Add set" ("25 + 2.5 each side"). It opens the end of the bar drawn with its plates and a stepper for the bar's own weight.
+- **Everything else** is in the exercise's ⋯: swap, reorder, superset, a note, warm-up sets, and its own rest on a stepper.
+- **Save page:** the name, when it was and how long, a note, and the sets nobody ticked as one sentence with "Tick them". It offers to keep the workout as a routine only when that would change something.
 - **Rest bar:** pinned to the bottom on the sheet colour: "Rest" with a 36px countdown, "Next" with the next set, then quiet "+30 s" and "Skip".
-- **Rest you can read from the floor:** the bar itself is the timer. A the quiet fill fill (fill-strong) spans the bar when rest starts and empties toward the left edge as it runs down, behind the text and with no edge line or colour, so the time left reads at a glance from two metres. It moves once a second, in step with the digits, by `transform: scaleX`. "+30 s" refills it over `--dur-move`. Labels on the bar are ink-2 (5.9:1 over the fill). At zero the fill is gone and the label reads "Rest over"; nothing pulses or flashes.
+- **Rest you can read from the floor:** the bar itself is the timer. A quiet fill (fill-strong) spans the bar when rest starts and empties toward the left edge as it runs down, behind the text and with no edge line or colour, so the time left reads at a glance from two metres. It moves once a second, in step with the digits, by `transform: scaleX`. "+30 s" refills it over `--dur-move`. Labels on the bar are ink-2 (5.9:1 over the fill). At zero the fill is gone and the label reads "Rest over"; nothing pulses or flashes.
 
 ### Week editor (signature)
 - The whole week on one page, a row per day and any number of sessions in it, drawn like Train: a disc, a name, one quiet line. Rest days say "Rest". The day name with its plus adds to that day.
@@ -227,7 +237,7 @@ Motion applies to all of them: transitions under 300ms with ease-out `cubic-bezi
 - Arrow keys move one step. Every slider has a real label and a spoken value.
 
 ### Timed efforts and live runs
-Not built yet: Peak has no hold timer and records no GPS. This is the design for when it does.
+Holds and cardio exercises in a workout have this timer: the lead-in, then the time as the one number, "Stop", which ticks the set, and "Cancel". It rings at the target and keeps counting. Pause, the lock and the route are the design for when Peak records runs itself; it has no GPS today.
 - **Lead-in:** only when the clock starts itself and the user has to get into position (a hold, a time trial, a run). The real screen loads at once and sits blurred underneath, so three seconds of waiting also hide the loading. On top: what is about to start ("3 km run"), then 3, 2, 1 as the Display numeral, changed in place, with "Cancel" and "Start now". At zero the blur lifts over `--dur-move`. This is the only blurred screen in the app. Lifting sets never get a lead-in.
 - **Live screen:** one Display number, the one the session is aimed at (distance for a distance run, time for a timed one), with a thin ghost bar filling with ink toward the target. Two supporting figures at most. Then a full-width "Pause". Everything else waits for the session page.
 - **Lock:** a quiet button beside Pause ignores touches from sweat, rain or a pocket. While locked, "Hold to unlock" takes the place of both buttons, and holding fills it from the left; screen readers and keyboards get a plain Unlock button.
@@ -235,7 +245,7 @@ Not built yet: Peak has no hold timer and records no GPS. This is the design for
 
 ### Undo bar
 - The only transient bar in the app. One at a time, floating above the tab bar (or the rest bar in a live session) on the disc colour with the Floating shadow: what happened in the past tense, then a quiet "Undo" ("Set removed · Undo").
-- A new one replaces the old one; they never stack. It stays about 5 s, holds while touched or hovered, and ⌘Z still works after it leaves.
+- A new one replaces the old one; they never stack. It stays about 6 s and holds while touched or hovered.
 
 ### Ranks (signature)
 - **Letter:** E, D, C, B, A or S in its own colour. No badges or shields.
@@ -263,6 +273,7 @@ Not built yet: Peak has no hold timer and records no GPS. This is the design for
 
 ### Week
 - **Train:** seven columns, one disc per session, several a day. Coral is done, teal is planned, a dash is rest. The chosen day has a tinted column, and its sessions follow below, each with its own Start.
+- **Train without a plan:** "Start a workout" leads, full width and coral, with "Log a past workout" under it. Planning a week and picking a goal wait below as quiet buttons. Nobody has to plan to log.
 - **Home:** the same week as ticks and rings beside the streak, a coral peak with the number of weeks kept.
 
 ### Status rows
@@ -284,6 +295,17 @@ Not built yet: Peak has no hold timer and records no GPS. This is the design for
 - **Exercise page:** leads the page on a full-width panel. **Picker:** a play disc beside the name opens it inside the row, one at a time, without choosing the exercise.
 - It has a Pause button, starts paused under reduced motion, and stops when scrolled away. Drag turns it. An exercise without one shows nothing in its place.
 
+### Exercise page
+- One order for every exercise: how it's done, a chip for each thing it's measured by (est. 1RM, heaviest, volume, reps), that number large with its change in words, the line, then records, the heaviest for each number of reps, every past workout, and the muscles it works.
+- A bodyweight exercise is charted by reps until weight is added. Runs open the same page against others of about the same distance.
+- Records and past workouts open the workout they came from.
+
+### Your training
+- Weeks as bars with your average in words, a month where a day with a workout is a coral disc that opens it, and the sets each muscle got in a week, drawn in the work-done colours.
+- **Weight and measurements:** a chip for each thing you measure, its line, and the entries below. A blank box is something you didn't measure, never a zero.
+- **Settings** are plain rows: a choice opens a menu, a switch is a round ✓, a duration a stepper.
+- **Files:** a restore or an import first says what it would add or replace, in counts and dates, on the page with the button that does it. Undo takes back the whole of it.
+
 ### Post
 - **Card:** each post is a 20px rounded card with a hairline outline, 12px from the screen edges and 16px apart, on the ground colour with no fill. Its record row is the one box allowed inside a card.
 - The picture comes first, filling the top of the card and fading into it, so there is no edge between picture and words. Who and what sit on the faded part. A map fades itself; bars, lifts and body maps stay solid and only the panel behind them fades. Then one 44px number: the distance, or one lift's best set with its name under it (the lift that set the record, else the first one done). The other numbers sit small below it, then the caption.
@@ -294,6 +316,8 @@ Not built yet: Peak has no hold timer and records no GPS. This is the design for
 
 ### Charts
 - Horizontal ghost gridlines only, three to five ticks, direct labels instead of legends, two text sizes (Label for axes, Body for annotations). Plan in ghost, your actuals in ink, coral for now or next. Race day, milestones, deloads and sick days are marked and labelled on the chart. Hover shows a 1px crosshair and updates the chart's header figure in place; arrow keys step by session or week. On touch, press and drag does what hover does, and release clears it. Values live in the header figure, not printed on the marks. Switching range (Week / Month) moves the existing marks to their new positions instead of redrawing, so the eye keeps its place. Lifts: per-session dots with a smoothed line. Weekly load: ghost planned columns behind solid done columns. Readiness: a line inside a ghost "normal for you" band.
+- **One point is no chart.** Show the number and its day, and draw the line from the second one on.
+- **How far back** is a menu across from the figure (3 months, 1 year, All time), only once there's more than three months to see.
 - **The frame is the plan.** When there is a planned end (a 40-minute run, a 12-week block), the axis runs to it from the first point, so the empty part shows what is left.
 - **Name the line.** A reference line says what it means at its own end, in words ("your usual pace"), not just its value.
 - **Explain the dip.** Where a logged fact accounts for a drop (a hill, a sick day, a deload), it is written at the point. When nothing logged explains it, say nothing; never guess a cause.
