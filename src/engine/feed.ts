@@ -4,7 +4,7 @@
 // coach note exists only when a real earlier entry backs the comparison. Numbers
 // stay canonical (kg, km, minutes, sec/km); the UI formats and converts them.
 
-import type { PeakData, RawMeasurement, Session, WorkoutType } from "../types";
+import type { PeakData, RawMeasurement, RunMap, Session, WorkoutType } from "../types";
 import { buildSessionSummary, type SessionSummary } from "./sessionDetail";
 import { peakScoreFromPercentile } from "./score";
 import { mondayIndex } from "./weeklyPlan";
@@ -50,6 +50,7 @@ export type SessionItem = {
   stats: FeedStat[];
   summary: SessionSummary;
   visual: GymVisual | CardioVisual | null;
+  map?: RunMap;                 // where it went, when that was recorded
   prevLifts: Record<string, { at: string; sets: LadderSet[] }>;  // each exercise's previous session
   best: Best | null;
   note: Note | null;
@@ -75,7 +76,7 @@ export type RecapItem = WeekTotals & {
 };
 
 /** Someone else's session, as Home shows it. */
-export type Post = { id: string; name: string; caption?: string; likes: number; comments: number; item: SessionItem };
+export type Post = { id: string; name: string; caption?: string; likes: number; likedBy: string[] /* a few of their names */; comments: number; item: SessionItem };
 
 export type FeedItem = SessionItem | TestItem | RecapItem;
 
@@ -142,7 +143,8 @@ const loaded = (s: LadderSet): boolean => (s.kg ?? 0) > 0;
 const EPS = 0.05;
 const sameKg = (a: LadderSet, b: LadderSet) => Math.abs((a.kg ?? 0) - (b.kg ?? 0)) < EPS;
 
-function topOf(sets: LadderSet[], bodyweight: boolean): LadderSet {
+/** The set to show for a lift: the heaviest effort, not the first. */
+export function topOf(sets: LadderSet[], bodyweight: boolean): LadderSet {
   // Bodyweight: more added plates first, then reps. Loaded: the best est. 1RM.
   const val = (s: LadderSet) => (bodyweight ? (s.kg ?? 0) * 1000 + s.reps : loaded(s) ? s.kg! * (1 + s.reps / 30) : s.reps / 1000);
   return sets.reduce((a, b) => (val(b) > val(a) ? b : a));
@@ -263,7 +265,7 @@ export function buildFeed(data: PeakData, now: Date): FeedItem[] {
     }
     for (const l of lifts) lastLift.set(l.exerciseId, { at: sess.createdAt, sets: l.sets.map(({ kg, reps }) => ({ kg, reps })) });
 
-    sessions.push({ kind: "session", id: sess.id, at: sess.createdAt, day: sess.localDay, title: sess.title, type: sess.type, stats, summary: v, visual, prevLifts, best, note, starred });
+    sessions.push({ kind: "session", id: sess.id, at: sess.createdAt, day: sess.localDay, title: sess.title, type: sess.type, stats, summary: v, visual, map: sess.map, prevLifts, best, note, starred });
   }
 
   // ── tests ──

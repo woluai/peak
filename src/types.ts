@@ -363,6 +363,10 @@ export type SessionAward = { planned: "day" | "makeup" | null; objectives: (Obje
 
 export type CardioActivity = "run" | "ride" | "swim" | "row" | "walk";
 
+/** A run's map as SVG paths in a 390 × 180 box. Only sample data has one until Peak records GPS;
+ *  the start and end must be cut off before it is stored (docs/SOCIAL.md). */
+export type RunMap = { route: string; roads: string; lanes: string; parks: string; water: string };
+
 export type Session = {
   id: string;
   seq: number;
@@ -377,6 +381,7 @@ export type Session = {
   cardio?: CardioSetRecord[];
   notes?: string;
   durationMin?: number;
+  map?: RunMap;
   activity?: CardioActivity;   // cardio only; older sessions are read from their title
   award?: SessionAward;        // what the plan asked and the objectives met, fixed when the session was finished
 };

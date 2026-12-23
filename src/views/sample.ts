@@ -5,8 +5,9 @@ import { recomputeAll, scoreBenchmark, cohortTuple, cohortKeyString, composition
 import { withAwards } from "../engine/game";
 import { buildFeed, type Post, type SessionItem } from "../engine/feed";
 import { localDayKey } from "../utils/date";
+import { mockMap } from "./mockMap";
 import type { ActiveSession } from "../store";
-import type { BuildSnapshot, GoalV3, LeafId, PeakData, RawMeasurement, Session, WeeklyPlan, WeeklyPlanItem } from "../types";
+import type { BuildSnapshot, GoalV3, LeafId, PeakData, RawMeasurement, RunMap, Session, WeeklyPlan, WeeklyPlanItem } from "../types";
 
 const now = new Date();
 const WEEKS = 9;
@@ -25,8 +26,14 @@ const session = (at: Date, o: Partial<Session>, lifts: Lift[] = []): Session => 
     sets: reps.map((r, seq) => ({ id: id("x"), seq, weight: kg == null ? null : { value: kg, unit: "kg" }, reps: r, rpe: rpe ?? 8, restSec: null, targetHit: null })),
   })),
 });
-const run = (at: Date, title: string, km: number, min: number, hr: number) =>
-  session(at, { type: "Cardio", title, activity: "run", durationMin: Math.round(min), cardio: [{ id: id("c"), seq: 0, distance: { value: km, unit: "km" }, duration: { value: min, unit: "min" }, avgHr: { value: hr, unit: "bpm" }, targetHit: null }] });
+const PARKS: Parameters<typeof mockMap>[2] = [[[7, 1], [10, 3]], [[1, 2], [2, 4]], [[4, 6], [6, 7]]];
+const MAPS: Record<string, RunMap> = {
+  "Easy run": mockMap(1, [[4, 5], [4, 3], [6, 3], [6, 2], [10, 2], [10, 4], [7, 4], [7, 5], [5, 5]], PARKS),
+  "Intervals": mockMap(1, [[3, 4], [7, 4], [7, 2], [10, 2], [10, 3], [8, 3]], PARKS),
+  "Long run": mockMap(1, [[4, 5], [2, 5], [2, 3], [4, 3], [4, 2], [6, 2], [6, 3], [9, 3], [9, 2], [10, 2], [10, 5], [8, 5], [8, 6], [6, 6]], PARKS),
+};
+const run = (at: Date, title: string, km: number, min: number, hr: number, map = MAPS[title]) =>
+  session(at, { type: "Cardio", title, activity: "run", map, durationMin: Math.round(min), cardio: [{ id: id("c"), seq: 0, distance: { value: km, unit: "km" }, duration: { value: min, unit: "min" }, avgHr: { value: hr, unit: "bpm" }, targetHit: null }] });
 
 const push = (p: number): Lift[] => [
   ["barbell-bench-press", 62.5 + 2.5 * Math.floor(p * 0.7), [7, 6, 6, 5]], ["incline-dumbbell-press", 20 + 2 * Math.floor(p / 4), [10, 9, 8]],
@@ -125,11 +132,12 @@ export const LIVE = live(2, 72);
 /** People to follow, invented like everything here. Each post is a real feed entry built from made-up sessions. */
 const latest = (sessions: Session[]): SessionItem => buildFeed({ ...NEW_USER, sessions: [...sessions].reverse() }, now).find((x): x is SessionItem => x.kind === "session")!;
 const ago = (days: number, h = 8) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, h, 10);
+const MAYA_MAP = mockMap(4, [[3, 4], [3, 2], [5, 2], [5, 1], [8, 1], [8, 2], [10, 2], [10, 5], [9, 5], [9, 6], [6, 6], [6, 4], [4, 4]], [[[1, 1], [3, 3]], [[6, 2], [8, 4]], [[10, 5], [12, 7]]]);
 export const FOLLOWING: Post[] = [
-  { id: "p1", name: "Maya Chen", caption: "Cold, flat, quiet. Legs were fine until 18.", likes: 14, comments: 3,
-    item: latest([run(ago(21), "Long run", 16, 86, 148), run(ago(14), "Long run", 17.5, 94, 150), run(ago(7), "Long run", 19, 102, 149), run(ago(0), "Long run", 21.1, 112, 151)]) },
-  { id: "p2", name: "Jordan Blake", likes: 9, comments: 1,
+  { id: "p1", name: "Maya Chen", caption: "Cold, flat, quiet. Legs were fine until 18.", likes: 14, likedBy: ["Priya", "Theo", "Jordan"], comments: 3,
+    item: latest([run(ago(21), "Long run", 16, 86, 148), run(ago(14), "Long run", 17.5, 94, 150), run(ago(7), "Long run", 19, 102, 149), run(ago(0), "Long run", 21.1, 112, 151, MAYA_MAP)]) },
+  { id: "p2", name: "Jordan Blake", likes: 9, likedBy: ["Maya", "Sam", "Priya"], comments: 1,
     item: latest([session(ago(8, 17), { title: "Push day", durationMin: 50 }, [["barbell-bench-press", 85, [6, 6, 5]]]), session(ago(1, 17), { title: "Push day", durationMin: 52 }, [["barbell-bench-press", 90, [6, 6, 6]], ["incline-dumbbell-press", 30, [10, 10, 10]], ["triceps-pushdown", 32.5, [12, 12, 12]]])]) },
-  { id: "p3", name: "Sam Okafor", caption: "First ride since the knee.", likes: 22, comments: 6,
+  { id: "p3", name: "Sam Okafor", caption: "First ride since the knee.", likes: 22, likedBy: ["Theo", "Maya", "Lena"], comments: 6,
     item: latest([session(ago(30), { type: "Cardio", title: "Ride", activity: "ride", durationMin: 60, cardio: [{ id: id("c"), seq: 0, distance: { value: 24, unit: "km" }, duration: { value: 60, unit: "min" }, avgHr: null, targetHit: null }] }), session(ago(2), { type: "Cardio", title: "Easy ride", activity: "ride", durationMin: 48, cardio: [{ id: id("c"), seq: 0, distance: { value: 18.2, unit: "km" }, duration: { value: 48, unit: "min" }, avgHr: null, targetHit: null }] })]) },
 ];

@@ -1,7 +1,7 @@
 // Peak — turns the feed's canonical numbers into the words and units on screen.
 
 import type { RawMeasurement, UnitSystem } from "../../types";
-import type { Best, FeedStat, LadderSet, Note } from "../../engine/feed";
+import { topOf, type Best, type FeedStat, type LadderSet, type Note, type SessionItem } from "../../engine/feed";
 import { distanceUnit, fmtClock, kgToDisplay, kmToDisplay, metersToLengthDisplay, lengthUnit, weightUnit, KM_PER_MI } from "../../units";
 
 import type { ReactNode } from "react";
@@ -64,6 +64,43 @@ export function bestLine(b: Best, sys: UnitSystem): string {
     case "longestTime": return `Longest ${b.noun} so far: ${joinFig(figMin(b.min))}, up from ${joinFig(figMin(b.prevMin))}`;
     case "fastest": return `Fastest ${b.noun} so far: ${pace(b.secPerKm, sys)}, was ${pace(b.prevSecPerKm, sys)}`;
   }
+}
+
+/** The one number a post leads with, and the stats left for the small row under it. */
+export function heroOf(item: SessionItem, sys: UnitSystem): { fig: Figure; label?: string; rest: FeedStat[] } | null {
+  const { stats, best, summary: { exercises } } = item;
+  if (item.visual?.kind === "gym") {
+    // The lift that set the record, else the first one done. An exercise can be entered twice.
+    const lift = exercises.find((e) => best && "name" in best && e.name === best.name) ?? exercises[0];
+    const sets = exercises.filter((e) => e.exerciseId === lift.exerciseId).flatMap((e) => e.sets);
+    const bodyweight = lift.sets[0]?.bodyweight ?? false;
+    const top = topOf(sets.map((s) => ({ kg: s.weightKg, reps: s.reps })), bodyweight);
+    const load = top.kg ? figKg(top.kg, sys, 1) : null;
+    const fig = load ? { value: `${bodyweight ? "+" : ""}${load.value}`, unit: `${load.unit} × ${top.reps}` } : { value: String(top.reps), unit: "reps" };
+    return { fig, label: `${lift.name}, best set`, rest: stats };
+  }
+  const lead = stats.find((s) => s.unit === "km") ?? stats[0];
+  return lead ? { fig: figStat(lead, sys), rest: stats.filter((s) => s !== lead) } : null;
+}
+
+/** A best as a title and how much it moved. `by` is null when the gain rounds to nothing. */
+export function recordOf(b: Best, sys: UnitSystem): { title: string; by: string | null } {
+  switch (b.kind) {
+    case "est1rm": return { title: `Best ${b.name} so far`, by: `est. 1RM up ${kg(b.kg - b.prevKg, sys)}` };
+    case "reps": { const n = b.reps - b.prevReps; return { title: `Best ${b.name} set so far`, by: `${n} more ${n === 1 ? "rep" : "reps"}` }; }
+    case "longest": { const f = figKm(b.km - b.prevKm, sys); return { title: `Longest ${b.noun} so far`, by: Number(f.value) ? `${joinFig(f)} farther` : null }; }
+    case "longestTime": return { title: `Longest ${b.noun} so far`, by: `${joinFig(figMin(b.min - b.prevMin))} longer` };
+    case "fastest": return { title: `Fastest ${b.noun} so far`, by: `${Math.round(perUnit(b.prevSecPerKm - b.secPerKm, sys))}\u00a0s/${distanceUnit(sys)} faster` };
+  }
+}
+
+/** "Priya, Theo and 12 others liked this". */
+export function likedLine(names: string[], total: number): string {
+  const shown = names.slice(0, 2);
+  const more = total - shown.length;
+  if (!shown.length) return `${total} ${total === 1 ? "like" : "likes"}`;
+  const who = more > 0 ? `${shown.join(", ")} and ${more} ${more === 1 ? "other" : "others"}` : shown.join(" and ");
+  return `${who} liked this`;
 }
 
 export function noteLine(n: Note, sys: UnitSystem): string {

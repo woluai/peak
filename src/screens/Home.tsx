@@ -35,7 +35,7 @@ export function Home() {
 
         <h2 style={{ ...heading, position: "sticky", top: STICKY_TOP, zIndex: 2, margin: "10px -24px 0", padding: "0 24px", background: C.ground }}>Following</h2>
         {s.following.length
-          ? <div style={{ display: "flex", flexDirection: "column", gap: 34, marginTop: 8 }}>{s.following.map((p) => <PostEntry key={p.id} post={p} />)}</div>
+          ? <div style={{ display: "flex", flexDirection: "column", gap: 16, marginTop: 8 }}>{s.following.map((p) => <PostEntry key={p.id} post={p} />)}</div>
           : <p style={{ ...proseStyle, marginTop: 4 }}>Workouts from people you follow will show up here. Following isn't ready yet; your own workouts are on You.</p>}
       </div>
     </div>

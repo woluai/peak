@@ -99,9 +99,9 @@ Every screen of the app, running live: `/views.html`. The approved mock is "Thre
 
 ## Overview
 
-Flat dark teal, soft white text, and one warm coral. The app should feel like a good game for adults: colourful where it earns it (your rank, your data, what you've done), plain everywhere else. Never bland, and never cartoonish: the coach's head is the one character with something to say, and it stays flat and minimal; the figure that demonstrates lifts has eyes and nothing more.
+Flat dark teal, soft white text, and one warm coral. The app should feel like a good game for adults: colourful where it earns it (your rank, your data, what you've done), plain everywhere else. Never bland, and never cartoonish: the coach's head is the one character with something to say, and it stays flat and minimal; the figure that demonstrates lifts is a plain outline with no face.
 
-- One background colour, edge to edge. No gradients behind content, no glow, no scenery.
+- One background colour, edge to edge. No gradients behind content (a post's picture fades out at its foot), no glow, no scenery.
 - One full-width picture per thing: the goal graph, the lifts and the muscles they work, a run. It sits on a slightly lighter panel that runs to both edges.
 - Everything else is plain type on the ground, separated by space. No cards in cards.
 - Coral means a button or your own data. Rank colours mean a rank. Nothing else is coloured.
@@ -165,7 +165,7 @@ Flat by default. Depth comes from three tonal steps (ground, raised, overlay). S
 
 ## Shapes
 
-Cells 8px, buttons and rows 12px, selected areas 14px, sheets 24px at the top. Icon discs, ticks and avatars are circles. Panels behind pictures have no corners: they run to both edges.
+Cells 8px, buttons and rows 12px, selected areas 14px, sheets 24px at the top. Icon discs, ticks and avatars are circles. Panels behind pictures have no corners: they run to both edges. A post in the feed is the exception: a 20px card.
 
 ## Components
 
@@ -197,7 +197,7 @@ Motion applies to all of them: transitions under 300ms with ease-out `cubic-bezi
 - **Style:** a the quiet fill track with 2px inset; the selected segment is the disc colour with ink text, the others ink-3. Only when there is a real choice (Front / Back); a single value is a plain label.
 
 ### Navigation
-- **Three tabs:** Home, Train, You. A 22px line icon over a 12px word; You is your initials in a circle, filled when active. Flat, no capsule. The page fades out under the bar, the one gradient in the app.
+- **Three tabs:** Home, Train, You. A 22px line icon over a 12px word; You is your initials in a circle, filled when active. Flat, no capsule. The page fades out under the bar.
 - **Coach** is a chat, not a tab: the coach's head at the top right of all three tabs that stays put while the page scrolls. Wide eyes and a coral dot mean it noticed something. It isn't shown during a workout or while editing.
 - A live workout takes the whole screen. Minimized, it is a bar above the tabs with "Resume".
 
@@ -278,15 +278,18 @@ Not built yet: Peak has no hold timer and records no GPS. This is the design for
 - **On You:** the same map with the three strongest and three weakest muscles listed under it. Tapping a muscle opens the Strength page at that muscle.
 
 ### Lift figure
-- The 3D figure doing the exercise on its equipment, rep after rep, for the exercises that have one (`src/viz/fit/lifts.js`). The muscles it works are coral, shaded by the same split the "Muscles worked" list shows; the equipment is pale teal. Muscles are flat plates with clean edges and a thin even gap, paler where they only assist; ones it doesn't work stay a faint outline on the white body.
-- **Look:** a toy, not a scan. Bold build: broad shoulders over a narrow waist, thick limbs, a big squared-off head and chunky trainers. Hands are one simple shape each, a fist that closes on the bar or a flat hand on the floor, never separate fingers. A lit side and a teal shaded side with a short step between, a thin dark line round the limbs, two tall eyes that show which way it faces, and plain teal trainers. No other expression or clothing: it demonstrates, and the coach does the talking.
+- A line drawing of a body doing the exercise on its equipment, rep after rep, for the exercises that have one (`src/viz/fit/lifts.js`). The muscles it works are filled with coral, stronger the harder they work, from the same split the "Muscles worked" list shows. Nothing else on the body is drawn.
+- **Look:** flat, no light or shadow. A pale even outline round a slim, ordinary build: no muscle contours, face, clothes or shoes, and hands are one simple shape each. The body is see-through to the panel but hides the equipment behind it. Muscles are smooth rounded patches that run together where they meet, with no outline of their own. Equipment is flat quiet teal, always dimmer than the outline.
 - Each lift is seen from the side its main muscles face.
 - **Exercise page:** leads the page on a full-width panel. **Picker:** a play disc beside the name opens it inside the row, one at a time, without choosing the exercise.
 - It has a Pause button, starts paused under reduced motion, and stops when scrolled away. Drag turns it. An exercise without one shows nothing in its place.
 
 ### Post
-- Title, day, three numbers, one full-width picture. A small round icon beside the title means it beat something; the words are on the session's own page. No comment under the picture.
-- Home shows other people, with initials and never photos. Your own workouts are under You.
+- **Card:** each post is a 20px rounded card with a hairline outline, 12px from the screen edges and 16px apart, on the ground colour with no fill. Its record row is the one box allowed inside a card.
+- The picture comes first, filling the top of the card and fading into it, so there is no edge between picture and words. Who and what sit on the faded part. A map fades itself; bars, lifts and body maps stay solid and only the panel behind them fades. Then one 44px number: the distance, or one lift's best set with its name under it (the lift that set the record, else the first one done). The other numbers sit small below it, then the caption.
+- **Record:** when it beat something, one panel row with a coral icon, what it was ("Longest run so far") and by how much in coral ("2.1 km farther"). One per post; no record, no row.
+- Home shows other people, with initials and never photos. Likes are named: three small circles and "Priya, Theo and 12 others liked this". Your own workouts are under You, without the circle or likes.
+- **Route map:** a run with a recorded route leads with its map instead of the past-runs bars: streets, parks and water in quiet teals, the route in coral, no start or end marker. Sample data uses an invented map (`src/views/mockMap.ts`).
 - Only show what was logged: no route without GPS, no heart-rate zones without heart-rate data.
 
 ### Charts
@@ -308,7 +311,7 @@ Not built yet: Peak has no hold timer and records no GPS. This is the design for
 - **Do** show the result while it is being configured; the commit button only confirms it.
 
 ### Don't:
-- **Don't** use neon accents, glows, halos, or gradient fills, apart from the fade under the tab bar.
+- **Don't** use neon accents, glows, halos, or gradient fills, apart from the fade under the tab bar and at the foot of a post's picture.
 - **Don't** nest cards, or put a coloured bar down the side of a box.
 - **Don't** give workout types or goal categories their own colours.
 - **Don't** fill a muscle with red; it reads as an injury.

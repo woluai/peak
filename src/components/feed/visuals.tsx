@@ -9,7 +9,7 @@ import { FRONT, BACK } from "../../data/bodyGeometry";
 import { MUSCLE_TO_SVG } from "../../data/muscleMap";
 import type { Effort, LadderSet } from "../../engine/feed";
 import type { SessionMuscleShare } from "../../engine/sessionDetail";
-import type { UnitSystem } from "../../types";
+import type { RunMap, UnitSystem } from "../../types";
 import { figKm, figPace, type StatFigure } from "./format";
 
 export function Stats({ items, size = 24 }: { items: (StatFigure & { label: string })[]; size?: number }) {
@@ -127,6 +127,23 @@ export function EffortBars({ efforts, sys, h = 56 }: { efforts: Effort[]; sys: U
         );
       })}
     </div>
+  );
+}
+
+/** Where a run went: quiet teal streets, the route in coral. Runs to both edges of its box; `fade` dissolves the bottom. */
+export function RouteMap({ map, h = 180, fade }: { map: RunMap; h?: number; fade?: boolean }) {
+  const mask = fade ? "linear-gradient(#000 45%, transparent 97%)" : undefined;
+  return (
+    <svg viewBox="0 0 390 180" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Map of the route" style={{ display: "block", width: "100%", height: h, background: C.panel, WebkitMaskImage: mask, maskImage: mask }}>
+      <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <path d={map.lanes} stroke={C.overlay} strokeWidth={1.5} />
+        <path d={map.parks} fill={C.body} />
+        <path d={map.water} stroke={C.ground} strokeWidth={15} />
+        <path d={map.roads} stroke={C.easy} strokeWidth={4} />
+        <path d={map.route} stroke={C.panel} strokeWidth={8} />
+        <path d={map.route} stroke={C.accent} strokeWidth={3.5} />
+      </g>
+    </svg>
   );
 }
 

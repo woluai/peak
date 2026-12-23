@@ -4,6 +4,7 @@
 import { test, expect } from "bun:test";
 import { buildFeed, type SessionItem, type RecapItem } from "./feed";
 import type { PeakData, Session, WeeklyPlan } from "../types";
+import { heroOf, likedLine, recordOf } from "../components/feed/format";
 
 const build = { sex: "male", heightCm: 178, birthDate: "1996-01-01", ageYears: 30, bodyweightKg: 80, bodyFatPct: null, ffmi: null, capturedAt: "2026-12-01T00:00:00Z", source: "manual" } as const;
 
@@ -75,4 +76,25 @@ test("recaps head past weeks only; done-of-planned needs a plan that covered the
   expect(items[1] as RecapItem).toMatchObject({ sessions: 1, minutes: 40, km: 5, done: 1, planned: 2 });
   const late = feed(sessions, { ...plan, updatedAt: "2026-12-10T12:00:00Z" })[1] as RecapItem;
   expect(late.planned).toBeNull();
+});
+
+test("a post leads with one number and says how much a record moved", () => {
+  const lift = item(feed([gym("b", "2026-12-17", 90, [5, 6]), gym("a", "2026-12-15", 85, [6])]), "b");
+  expect(heroOf(lift, "metric")).toMatchObject({ fig: { value: "90", unit: "kg × 6" }, label: "Barbell Bench Press, best set" });
+  // A later lift that set the record leads over the first and heaviest one.
+  const two = (id: string, day: string, curl: number): Session => ({ ...gym(id, day, 90, [5]), entries: [...gym(id, day, 90, [5]).entries, ...gym(`${id}2`, day, curl, [8], "barbell-curl").entries] });
+  expect(heroOf(item(feed([two("f", "2026-12-17", 30), two("e", "2026-12-15", 25)]), "f"), "metric")?.fig).toEqual({ value: "30", unit: "kg × 8" });
+  const far = item(feed([run("d", "2026-12-17", 12, 72), run("c", "2026-12-15", 10, 60)]), "d");
+  const hero = heroOf(far, "metric")!;
+  expect(hero.fig).toEqual({ value: "12.0", unit: "km" });
+  expect(hero.rest.map((s) => s.label)).toEqual(["Time", "Pace"]);
+  expect(recordOf(far.best!, "metric")).toEqual({ title: "Longest run so far", by: "2.0\u00a0km farther" });
+  expect(recordOf({ kind: "longest", noun: "run", km: 10.06, prevKm: 10 }, "imperial").by).toBeNull();
+});
+
+test("likes name two people, then count the rest", () => {
+  expect(likedLine(["Priya", "Theo", "Sam"], 14)).toBe("Priya, Theo and 12 others liked this");
+  expect(likedLine(["Priya", "Theo"], 2)).toBe("Priya and Theo liked this");
+  expect(likedLine(["You"], 1)).toBe("You liked this");
+  expect(likedLine([], 3)).toBe("3 likes");
 });

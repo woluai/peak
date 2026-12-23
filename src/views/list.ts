@@ -25,7 +25,7 @@ export const GROUPS: Group[] = [
       { id: "home", title: "Home", note: "Weeks kept in a row, this week's days, then the people you follow.", demo: on() },
       { id: "train", title: "Train", note: "The main goal in real numbers, the week, and each of today's sessions with its own Start.", demo: on({ tab: "train" }) },
       { id: "you", title: "You", note: "Your rank, and six stats on one graph, then strong and weak muscles on the body. The dotted line is four weeks ago.", demo: on({ tab: "you" }) },
-      { id: "you-workouts", title: "You, workouts", note: "Everything you've logged. A small mark means it beat something.", from: "Workouts, on You", demo: on({ tab: "you", youTab: "workouts" }) },
+      { id: "you-workouts", title: "You, workouts", note: "Everything you've logged. A row under the numbers says what it beat and by how much.", from: "Workouts, on You", demo: on({ tab: "you", youTab: "workouts" }) },
     ],
   },
   {
