@@ -5,7 +5,7 @@
 // (e.g. Barbell Bench Press → Dumbbell Bench, Incline, Machine Chest Press…) that
 // reads movement pattern + muscle overlap straight off the catalog — no new data.
 
-import type { ExerciseDef, MovementPattern, MuscleGroup } from "../types";
+import type { ExerciseDef, LogKind, MovementPattern, MuscleGroup } from "../types";
 import { EXERCISES, EXERCISE_BY_ID } from "./exercises";
 import { MUSCLE_TO_SVG } from "./muscleMap";
 
@@ -38,14 +38,32 @@ export function categoryOf(ex: ExerciseDef): ExerciseCategory {
   return m ? MUSCLE_CATEGORY[m] : "Cardio";
 }
 
-/** Alphabetical category order for the picker (Cardio is excluded from Gym). */
-export const GYM_CATEGORIES: ExerciseCategory[] = ["Arms", "Back", "Chest", "Core", "Legs", "Shoulders"];
-
-// Every exercise eligible for the Gym picker (excludes pure-cardio energy work,
-// matching the existing log flow), pre-sorted alphabetically by name.
+// Every strength exercise that ships, alphabetical: what an alternative is chosen from.
 export const GYM_EXERCISES: ExerciseDef[] = EXERCISES
   .filter((e) => e.dimension !== "aerobic")
   .sort((a, b) => a.name.localeCompare(b.name));
+
+// ── The user's own exercises ──────────────────────────────────────────────────
+/** Puts the user's exercises beside the shipped ones, so every screen finds them by id. */
+export function registerExercises(own: ExerciseDef[]): void {
+  for (const e of own) EXERCISE_BY_ID[e.id] = e;
+}
+
+/** Everything that can be added to a workout, alphabetical. */
+export const library = (own: ExerciseDef[]): ExerciseDef[] =>
+  [...EXERCISES, ...own.filter((e) => !e.archived)].sort((a, b) => a.name.localeCompare(b.name));
+
+// ── How a set is written down ─────────────────────────────────────────────────
+/** An exercise that isn't in the catalog any more reads as load and reps. */
+export const logKindOf = (ex: ExerciseDef | undefined): LogKind =>
+  ex?.log ?? (ex?.dimension === "aerobic" ? "cardio" : ex?.movementPattern === "carry" ? "distance" : ex?.movementPattern === "isometric" ? "time" : "reps");
+
+/** The movement an exercise of the user's own stands for, from how it's logged. */
+export const PATTERN_OF: Record<LogKind, MovementPattern> = { reps: "isolation", time: "isometric", distance: "carry", cardio: "run" };
+
+/** Whether a set holds anything: reps, a hold, a carry or a distance. */
+export const worked = (s: { reps: number; durationSec?: number; distanceM?: number }): boolean =>
+  s.reps > 0 || (s.durationSec ?? 0) > 0 || (s.distanceM ?? 0) > 0;
 
 // ── Display labels ────────────────────────────────────────────────────────────
 const EQUIP_LABEL: Record<string, string> = {
@@ -58,55 +76,11 @@ export const equipmentLabel = (e: string): string => EQUIP_LABEL[e] ?? e;
 /** Human label for a muscle group, reusing the body-map vocabulary. */
 export const muscleLabel = (m: MuscleGroup): string => MUSCLE_TO_SVG[m]?.label ?? m;
 
-// ── Muscle sub-grouping (the picker's "Category · Muscle" sub-headers) ─────────
-// Within a body-part category the picker splits exercises by the SPECIFIC muscle
-// they primarily train, in a fixed anatomical order. The category is the broad chip
-// (Arms, Back…); the muscle is the finer header inside it (Arms · Biceps, Arms ·
-// Triceps). Because categoryOf() is derived from the first primary mover, every
-// exercise's muscle always lives inside its own category — this is a pure refinement.
-const CATEGORY_MUSCLE_ORDER: Record<ExerciseCategory, MuscleGroup[]> = {
-  Chest: ["chest"],
-  Back: ["lat", "trap", "lower_back"],
-  Shoulders: ["front_delt", "side_delt", "rear_delt"],
-  Arms: ["biceps", "triceps", "forearms"],
-  Legs: ["quads", "hamstrings", "glutes", "calves", "tibialis"],
-  Core: ["abs", "obliques"],
-  Cardio: [],
-};
-
-/** The muscle sub-group an exercise files under within its category (first primary mover). */
-export function muscleOf(ex: ExerciseDef): MuscleGroup | null {
-  return ex.primaryMuscles[0] ?? null;
-}
-
-export type PickerSection = { category: ExerciseCategory; muscle: MuscleGroup | null; label: string; items: ExerciseDef[] };
-
-/**
- * Two-tier sections for the picker: each category split into its ordered muscle
- * sub-sections, labelled "Category · Muscle" (or just "Category" when the category has
- * a single muscle, e.g. Chest). `pool` is pre-filtered (search hits, or all GYM_EXERCISES);
- * items keep `pool`'s order (GYM_EXERCISES is alphabetical by name). Empty sections drop out.
- */
-export function muscleSections(categories: ExerciseCategory[], pool: ExerciseDef[] = GYM_EXERCISES): PickerSection[] {
-  const out: PickerSection[] = [];
-  for (const cat of categories) {
-    const order = CATEGORY_MUSCLE_ORDER[cat] ?? [];
-    const inCat = pool.filter((e) => categoryOf(e) === cat);
-    if (inCat.length === 0) continue;
-    const single = order.length <= 1;
-    const placed = new Set<MuscleGroup>();
-    for (const m of order) {
-      const items = inCat.filter((e) => muscleOf(e) === m);
-      if (items.length === 0) continue;
-      placed.add(m);
-      out.push({ category: cat, muscle: m, label: single ? cat : `${cat} · ${muscleLabel(m)}`, items });
-    }
-    // Safety net: any exercise whose primary mover isn't in the category order still shows.
-    const rest = inCat.filter((e) => { const m = muscleOf(e); return !m || !placed.has(m); });
-    if (rest.length) out.push({ category: cat, muscle: null, label: cat, items: rest });
-  }
-  return out;
-}
+/** Every muscle, body part by body part: the order they're offered in. */
+export const MUSCLES: MuscleGroup[] = [
+  "chest", "lat", "trap", "lower_back", "front_delt", "side_delt", "rear_delt", "biceps", "triceps", "forearms",
+  "quads", "hamstrings", "glutes", "calves", "tibialis", "abs", "obliques",
+];
 
 // ── Per-arm loading ───────────────────────────────────────────────────────────
 // Dumbbell / kettlebell movements are loaded PER HAND (one implement per arm, or
@@ -191,7 +165,8 @@ export function bodyweightLoadFactor(ex: ExerciseDef): number {
   return BW_LOAD_FACTOR[ex.id] ?? BW_PATTERN_DEFAULT[ex.movementPattern] ?? 0.5;
 }
 
-/** The bodyweight portion (kg) of a calisthenics set's load; 0 when not bodyweight or bw unknown. */
+/** The bodyweight portion (kg) of a calisthenics set's load; 0 when not bodyweight or bw unknown.
+ *  Help on an assisted lift is a negative entered weight, so the two add up either way. */
 export function bodyweightBaseKg(ex: ExerciseDef, bodyweightKg: number | null | undefined): number {
   if (!ex.isBodyweight || bodyweightKg == null || bodyweightKg <= 0) return 0;
   return bodyweightKg * bodyweightLoadFactor(ex);
@@ -205,7 +180,7 @@ export function bodyweightBaseKg(ex: ExerciseDef, bodyweightKg: number | null | 
  * `bodyweightKg` is only consulted for bodyweight movements (pass the lifter's weight).
  */
 export function effectiveLoadKg(ex: ExerciseDef, enteredKg: number, bodyweightKg?: number | null): number {
-  if (ex.isBodyweight) return bodyweightBaseKg(ex, bodyweightKg) + Math.max(0, enteredKg);
+  if (ex.isBodyweight) return Math.max(0, bodyweightBaseKg(ex, bodyweightKg) + enteredKg);
   return enteredKg * perArmFactor(ex) * loadEquivFactor(ex);
 }
 
@@ -215,7 +190,7 @@ export function effectiveLoadKg(ex: ExerciseDef, enteredKg: number, bodyweightKg
  * real iron). Used by the live-session and logged-session volume tallies.
  */
 export function movedLoadKg(ex: ExerciseDef, enteredKg: number, bodyweightKg?: number | null): number {
-  if (ex.isBodyweight) return bodyweightBaseKg(ex, bodyweightKg) + Math.max(0, enteredKg);
+  if (ex.isBodyweight) return Math.max(0, bodyweightBaseKg(ex, bodyweightKg) + enteredKg);
   return Math.max(0, enteredKg) * perArmFactor(ex);
 }
 
@@ -229,7 +204,8 @@ export function exerciseSubtitle(ex: ExerciseDef): string {
 }
 
 // ── Search ────────────────────────────────────────────────────────────────────
-function normalizeSearchText(text: string): string {
+/** A name as plain lower-case words: no accents, punctuation or plural s. */
+export function normalizeSearchText(text: string): string {
   return text
     .trim()
     .toLowerCase()

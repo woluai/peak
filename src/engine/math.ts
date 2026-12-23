@@ -10,8 +10,7 @@ import { INFER } from "../constants";
  * The rep divisor lives in INFER.epleyDivisor so tuning is a single edit.
  */
 export function est1RM(weightKg: number, reps: number): number {
-  const r = reps > 0 ? reps : 1;
-  return weightKg * (1 + r / INFER.epleyDivisor);
+  return reps > 1 ? weightKg * (1 + reps / INFER.epleyDivisor) : weightKg;
 }
 
 /** Round to one decimal place. */

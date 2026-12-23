@@ -9,7 +9,7 @@
 //
 // PURE / DETERMINISTIC given (data, asOf).
 
-import type { PeakData, MuscleGroup } from "../types";
+import type { PeakData, MuscleGroup, Session } from "../types";
 import { ALL_MUSCLES } from "../data/capabilityTree";
 import { EXERCISE_BY_ID } from "../data/exercises";
 import { muscleLabel } from "../data/exerciseCatalog";
@@ -85,14 +85,12 @@ export type RecoverySnapshot = {
 // Attribution-weighted sets + tonnage each muscle group received in one session.
 type SessionAttribution = Partial<Record<MuscleGroup, { sets: number; volumeKg: number }>>;
 
-function attributionForSession(data: PeakData, sessionId: string): SessionAttribution {
-  const summary = buildSessionSummary(data, sessionId);
+function attributionForSession(session: Session): SessionAttribution {
   const out: SessionAttribution = {};
-  if (!summary) return out;
-  for (const ex of summary.exercises) {
+  for (const ex of buildSessionSummary(session).exercises) {
     const def = EXERCISE_BY_ID[ex.exerciseId];
     if (!def) continue;
-    const nSets = ex.sets.filter((st) => st.reps > 0).length;
+    const nSets = ex.sets.length;
     if (nSets === 0 && ex.volumeKg <= 0) continue;
     for (const g of Object.keys(def.muscleWeights) as MuscleGroup[]) {
       const w = def.muscleWeights[g] ?? 0;
@@ -134,7 +132,7 @@ export function computeRecovery(data: PeakData, asOf: string): RecoverySnapshot 
     const needLast = (ALL_MUSCLES as MuscleGroup[]).some((g) => !lastFor[g]);
     if (!withinLookback && !needLast) break;
 
-    const attr = attributionForSession(data, session.id);
+    const attr = attributionForSession(session);
     for (const g of Object.keys(attr) as MuscleGroup[]) {
       const a = attr[g]!;
       if (a.sets <= 0) continue;

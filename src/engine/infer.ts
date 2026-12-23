@@ -115,6 +115,7 @@ export function inferMuscleStrength(
         ? (build.bodyweightKg ?? representativeBodyweightKg(build.sex, build.heightCm))
         : null;
       for (const set of entry.sets) {
+        if (set.reps <= 0) continue; // a hold, a carry or cardio says nothing about a one-rep max
         const added = set.weight?.value ?? 0;
         const daysAgo = daysBetween(set.derived?.[0]?.computedAt ?? session.createdAt, asOf);
         const recency = recencyFactor(daysAgo, INFER.recencyHalfLifeDays);
@@ -124,7 +125,6 @@ export function inferMuscleStrength(
           // Rank the REP count against the bodyweight rep standard, then map onto the
           // muscle's load scale (equal-percentile = equal-z) so it combines with barbell
           // work. Belt/vest plates fold in as equivalent extra reps.
-          if (set.reps <= 0) continue;
           const effReps = equivalentBodyweightReps(set.reps, Math.max(0, added), bwForLoad);
           const attributed = bwRepEquivalentLoad(bwRepRef, effReps, cohort);
           touch(bwRepMuscle(bwRepRef), { attributed, weight: w_set, setId: set.id, modeled: true }, session.createdAt);

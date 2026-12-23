@@ -29,16 +29,16 @@ export type MuscleSvgMapping = {
 
 export const MUSCLE_TO_SVG: Record<MuscleGroup, MuscleSvgMapping> = {
   chest: { svgKeys: ["chest"], view: "front", label: "Chest" },
-  front_delt: { svgKeys: ["delts"], view: "front", label: "Front Delts" },
+  front_delt: { svgKeys: ["delts"], view: "front", label: "Front delts" },
   // No dedicated side-delt region in the asset; it shares the front delt cap region.
-  side_delt: { svgKeys: ["delts"], view: "front", label: "Side Delts" },
-  rear_delt: { svgKeys: ["rdelts"], view: "back", label: "Rear Delts" },
+  side_delt: { svgKeys: ["delts"], view: "front", label: "Side delts" },
+  rear_delt: { svgKeys: ["rdelts"], view: "back", label: "Rear delts" },
   biceps: { svgKeys: ["biceps"], view: "front", label: "Biceps" },
   triceps: { svgKeys: ["triceps"], view: "back", label: "Triceps" },
   forearms: { svgKeys: ["forearms"], view: "both", label: "Forearms" },
   lat: { svgKeys: ["lats"], view: "back", label: "Lats" },
   trap: { svgKeys: ["traps"], view: "back", label: "Traps" },
-  lower_back: { svgKeys: ["lowerback"], view: "back", label: "Lower Back" },
+  lower_back: { svgKeys: ["lowerback"], view: "back", label: "Lower back" },
   abs: { svgKeys: ["abs"], view: "front", label: "Abs" },
   obliques: { svgKeys: ["obliques"], view: "front", label: "Obliques" },
   glutes: { svgKeys: ["glutes"], view: "back", label: "Glutes" },

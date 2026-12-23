@@ -1,12 +1,11 @@
 // Guard for the logged-session summary builder (the "expand a logged activity into
-// a full page" view model). buildSessionSummary is pure over (data, sessionId); it
-// only reads data.sessions, so a minimal data stub is enough.
+// a full page" view model). buildSessionSummary is pure over the session.
 //
 // Runs under bun: `bun test`. Excluded from the production tsc build (tsconfig.json).
 
 import { test, expect } from "bun:test";
 import { buildSessionSummary } from "./sessionDetail";
-import type { BuildSnapshot, PeakData, Session, SetRecord, CardioSetRecord } from "../types";
+import type { BuildSnapshot, Session, SetRecord, CardioSetRecord } from "../types";
 
 const build: BuildSnapshot = {
   sex: "male", heightCm: 178, birthDate: "1996-01-01", ageYears: 30,
@@ -40,15 +39,8 @@ function cardioSession(): Session {
   };
 }
 
-const dataWith = (...sessions: Session[]) => ({ sessions } as unknown as PeakData);
-
-test("returns null for an unknown session id", () => {
-  expect(buildSessionSummary(dataWith(gymSession()), "nope")).toBeNull();
-});
-
 test("strength totals: per-arm volume doubles, sets and reps sum across entries", () => {
-  const v = buildSessionSummary(dataWith(gymSession()), "s1")!;
-  expect(v).not.toBeNull();
+  const v = buildSessionSummary(gymSession());
   expect(v.totalSets).toBe(3);
   expect(v.totalReps).toBe(8 + 6 + 5);
   // dumbbell volume doubles per hand: 34·2·8 + 34·2·6 = 952; barbell: 100·5 = 500.
@@ -56,7 +48,7 @@ test("strength totals: per-arm volume doubles, sets and reps sum across entries"
 });
 
 test("per-exercise top set + est-1RM are computed from the heaviest set", () => {
-  const v = buildSessionSummary(dataWith(gymSession()), "s1")!;
+  const v = buildSessionSummary(gymSession());
   const db = v.exercises.find((e) => e.exerciseId === "dumbbell-bench-press")!;
   expect(db.perArm).toBe(true);
   expect(db.topSetKg).toBe(34);
@@ -66,7 +58,7 @@ test("per-exercise top set + est-1RM are computed from the heaviest set", () => 
 });
 
 test("muscle emphasis aggregates to 1 and is led by chest for a press session", () => {
-  const v = buildSessionSummary(dataWith(gymSession()), "s1")!;
+  const v = buildSessionSummary(gymSession());
   expect(v.muscles.length).toBeGreaterThan(0);
   const sum = v.muscles.reduce((a, m) => a + m.share, 0);
   expect(sum).toBeCloseTo(1, 6);
@@ -74,7 +66,7 @@ test("muscle emphasis aggregates to 1 and is led by chest for a press session", 
 });
 
 test("cardio totals: distance, time and average pace", () => {
-  const v = buildSessionSummary(dataWith(cardioSession()), "s2")!;
+  const v = buildSessionSummary(cardioSession());
   expect(v.exercises.length).toBe(0);
   expect(v.cardio.length).toBe(1);
   expect(v.totalDistanceKm).toBeCloseTo(5, 6);

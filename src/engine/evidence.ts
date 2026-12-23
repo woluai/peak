@@ -11,6 +11,7 @@
 import type { LeafId, Session } from "../types";
 import { LEAF_BY_ID, LEAVES } from "../data/capabilityTree";
 import { est1RM } from "./math";
+import { cardioOf } from "./sessionDetail";
 
 export type Evidence = { value: number; at: string; setIds: string[] }; // value in the leaf's unit
 
@@ -38,14 +39,13 @@ function claims(s: Session): { leafId: LeafId; value: number; setIds: string[] }
       if (set.reps <= 0) continue;
       if (reps) out.push({ leafId: reps, value: set.reps, setIds: [set.id] });
       const kg = set.weight?.value ?? 0;
-      if (lift && kg > 0 && set.reps <= MAX_1RM_REPS) out.push({ leafId: lift, value: set.reps > 1 ? est1RM(kg, set.reps) : kg, setIds: [set.id] });
+      if (lift && kg > 0 && set.reps <= MAX_1RM_REPS) out.push({ leafId: lift, value: est1RM(kg, set.reps), setIds: [set.id] });
     }
   }
-  if (s.activity === "run" || (!s.activity && /\b(run|jog)/i.test(s.title))) {
-    for (const c of s.cardio ?? []) {
-      const km = c.distance?.value ?? 0;
-      if (km >= MIN_RUN_KM && c.duration.value > 0) out.push({ leafId: RUN_LEAF, value: c.duration.value * 60 * (RUN_KM / km) ** 1.06, setIds: [c.id] });
-    }
+  const ran = s.activity === "run" || (!s.activity && /\b(run|jog)/i.test(s.title));
+  for (const c of cardioOf(s)) {
+    if (!(c.exerciseId ? c.exerciseId === "run" : ran)) continue;
+    if (c.km >= MIN_RUN_KM && c.min > 0) out.push({ leafId: RUN_LEAF, value: c.min * 60 * (RUN_KM / c.km) ** 1.06, setIds: [c.id] });
   }
   return out;
 }

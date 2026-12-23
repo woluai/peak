@@ -77,7 +77,7 @@ function topFromSets(
   for (const st of sets) {
     if (st.reps <= 0) continue;
     const added = st.weightKg ?? 0;
-    const eff = ex.isBodyweight ? bwBase + Math.max(0, added) : Math.max(0, added);
+    const eff = Math.max(0, bwBase + added);
     const score = eff > 0 ? est1RM(eff, st.reps) : st.reps;
     if (score > best1) {
       best1 = score;
@@ -195,7 +195,7 @@ export function resolveReferencePerformance(
       const ref = usable[usable.length - 1];
       const bwBase = bodyweightBaseKg(ex, bodyweightKg);
       const added = ref.weightKg ?? 0;
-      const eff = ex.isBodyweight ? bwBase + Math.max(0, added) : Math.max(0, added);
+      const eff = Math.max(0, bwBase + added);
       return { weightKg: ref.weightKg, reps: ref.reps, effKg: eff };
     }
   }
@@ -307,6 +307,7 @@ export function buildPlateauCoachSuggestion(
   liveDoneSets?: LiveDoneSet[],
   targetRepHigh?: number | null,
 ): CoachSuggestion | null {
+  if (EXERCISE_BY_ID[exerciseId]?.assisted) return null; // "more weight" would mean more help
   if (!isProgressionPlateau(exerciseId, sessions, bodyweightKg, liveDoneSets)) return null;
 
   const current =
@@ -339,7 +340,7 @@ export function buildFeedbackCoachSuggestion(
   excludeExerciseIds: string[] = [],
 ): CoachSuggestion | null {
   const ex = EXERCISE_BY_ID[exerciseId];
-  if (!ex) return null;
+  if (!ex || ex.assisted) return null;
 
   const current = resolveReferencePerformance(exerciseId, sessions, bodyweightKg, referenceSets);
   if (!current) return null;
@@ -396,20 +397,4 @@ export function adjustToDraftStrings(
   const weight =
     w != null && w > 0 ? String(kgToDisplay(w, sys, isPerArm(ex) ? 1 : 0)) : "";
   return { weight, reps };
-}
-
-/** Display-unit placeholders for the live set row inputs. */
-export function suggestionPlaceholders(
-  adjust: CoachAdjustAction,
-  ex: ExerciseDef,
-  sys: UnitSystem,
-): { weight: string; reps: string } {
-  const { weight, reps } = adjustToDraftStrings(adjust, ex, sys);
-  if (ex.isBodyweight) {
-    return {
-      weight: weight ? `+${weight}` : "+0",
-      reps,
-    };
-  }
-  return { weight: weight || "—", reps };
 }

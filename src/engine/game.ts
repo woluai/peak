@@ -10,6 +10,8 @@
 import type { BuildSnapshot, DimensionId, ExerciseEntry, LeafId, Objective, PeakData, RoutineDef, Session, SessionAward, UnitSystem, WeeklyPlan, WeeklyPlanItem, WorkoutType } from "../types";
 import { LEAF_BY_ID } from "../data/capabilityTree";
 import { lookupCohortDist } from "../data/distributions";
+import { EXERCISE_BY_ID } from "../data/exercises";
+import { logKindOf } from "../data/exerciseCatalog";
 import { ROUTINE_BY_ID } from "../data/routines";
 import { KG_PER_LB } from "../units";
 import { localDayKey } from "../utils/date";
@@ -208,9 +210,11 @@ export const isMet = (o: Objective, sets: SetLike[]): boolean =>
   sets.filter((s) => s.reps >= o.reps && (o.kg == null || (s.kg ?? 0) >= o.kg - 0.05)).length >= o.sets;
 
 const MAX_OBJECTIVES = 3; // a short list to finish, however long the routine
+/** "One more rep, then more weight" only makes sense for reps, and not where weight is help. */
+const canProgress = (exerciseId: string) => logKindOf(EXERCISE_BY_ID[exerciseId]) === "reps" && !EXERCISE_BY_ID[exerciseId]?.assisted;
 export const objectivesFor = (routine: RoutineDef, prior: Session[], sys: UnitSystem): Objective[] =>
   routine.exercises
-    .filter((e, i, all) => all.findIndex((x) => x.exerciseId === e.exerciseId) === i)
+    .filter((e, i, all) => canProgress(e.exerciseId) && all.findIndex((x) => x.exerciseId === e.exerciseId) === i)
     .slice(0, MAX_OBJECTIVES)
     .map((e) => objectiveFor(e.exerciseId, prior, { sets: e.sets, low: e.repLow, high: e.repHigh }, sys));
 

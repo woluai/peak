@@ -31,6 +31,11 @@ export const lbToKg = (lb: number): number => lb * KG_PER_LB;
 /** canonical kg → the number shown in the active unit */
 export const kgToDisplay = (kg: number, sys: UnitSystem, dp = 1): number =>
   round(sys === "imperial" ? kgToLb(kg) : kg, dp);
+/** A load as it was typed: 41.25 stays that, but one typed in the other unit reads 132.3, not 132.28. */
+export const loadToDisplay = (kg: number, sys: UnitSystem): number => {
+  const v = kgToDisplay(kg, sys, 2);
+  return Number.isInteger(v * 4) ? v : round(v, 1);
+};
 /** a value entered in the active unit → canonical kg */
 export const weightToKg = (val: number, sys: UnitSystem): number =>
   sys === "imperial" ? lbToKg(val) : val;
@@ -46,8 +51,12 @@ export const kmToDisplay = (km: number, sys: UnitSystem, dp = 2): number =>
   round(sys === "imperial" ? kmToMi(km) : km, dp);
 export const distanceToKm = (val: number, sys: UnitSystem): number =>
   sys === "imperial" ? miToKm(val) : val;
-export const fmtDistanceKm = (km: number, sys: UnitSystem, dp = 2): string =>
-  `${kmToDisplay(km, sys, dp)} ${distanceUnit(sys)}`;
+
+// ── Carry distance (canonical: m) — farmer's walks, sled pushes ─────────────
+export const M_PER_YD = 0.9144;
+export const carryUnit = (sys: UnitSystem): "m" | "yd" => (sys === "imperial" ? "yd" : "m");
+export const mToCarry = (m: number, sys: UnitSystem): number => round(sys === "imperial" ? m / M_PER_YD : m, 0);
+export const carryToM = (val: number, sys: UnitSystem): number => (sys === "imperial" ? val * M_PER_YD : val);
 
 // ── Small length (canonical: cm) — jumps, reach, vertical height ─────────────
 export const lengthUnit = (sys: UnitSystem): "cm" | "in" => (sys === "imperial" ? "in" : "cm");

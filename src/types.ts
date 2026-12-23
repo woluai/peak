@@ -231,6 +231,9 @@ export type DimensionMeta = {
 };
 
 // ── Exercise catalog (§6.5) — reference data ─────────────────────────────────
+/** What a set of an exercise is written down as: load and reps, a hold, a carry, or distance and time. */
+export type LogKind = "reps" | "time" | "distance" | "cardio";
+
 export type ExerciseDef = {
   id: string;                  // stable, e.g. "barbell-bench-press"
   name: string;
@@ -242,6 +245,10 @@ export type ExerciseDef = {
   muscleWeights: Partial<Record<MuscleGroup, number>>;  // attribution coeffs (sum ~1), exported (§6.9)
   dimension: DimensionId;
   isBodyweight?: boolean;
+  assisted?: boolean;          // bodyweight with help: the help is stored as a negative weight
+  log?: LogKind;               // only where the movement pattern would say it wrong (see logKindOf)
+  custom?: boolean;            // made by the user (PeakData.customExercises)
+  archived?: boolean;          // deleted by the user; kept so old workouts still know its name
 };
 
 // ── Benchmark library (§4.1, §4.2) — reference data + results ────────────────
@@ -319,11 +326,17 @@ export type SetDerived = {
   superseded: boolean;
 };
 
+/** A set that isn't a plain working set. */
+export type SetKind = "warmup" | "drop" | "failure";
+
 export type SetRecord = {
   id: MeasurementId;
   seq: number;
+  kind?: SetKind;
   weight: Quantity | null;     // null for bodyweight-only
-  reps: number;
+  reps: number;                // 0 for a hold, a carry or cardio
+  durationSec?: number;        // holds and cardio
+  distanceM?: number;          // carries and cardio
   rpe: number | null;          // 1..10; null = not captured (NOT 0)
   restSec: Quantity | null;
   targetHit: boolean | null;
@@ -343,6 +356,9 @@ export type ExerciseEntry = {
   exerciseId: string;          // FK → ExerciseDef
   programmedSets?: ProgrammedSet[];
   sets: SetRecord[];
+  warmups?: SetRecord[];       // apart from `sets`, so nothing that scores or totals work counts them
+  note?: string;
+  superset?: number;           // neighbours with the same number were done as one superset
 };
 
 export type CardioSetRecord = {
@@ -390,12 +406,18 @@ export type Session = {
 // A reusable Gym template the live session can be seeded from. Built-ins ship as
 // reference data; user-saved routines live in PeakData.routines. Suggested sets /
 // rep range are scaffolding only — the honest raw events are still the logged sets.
+/** One planned set. A blank value is left to what you did last time. */
+export type RoutineSet = { kind?: SetKind; kg?: number; repLow?: number; repHigh?: number; sec?: number; m?: number };
+
 export type RoutineExercise = {
   exerciseId: string;          // FK → ExerciseDef
   sets: number;                // suggested working-set count
   repLow?: number;             // suggested rep-range low
   repHigh?: number;            // suggested rep-range high
   restSec?: number;            // preferred rest after each completed set
+  plan?: RoutineSet[];         // set by set, warm-ups too, when a count and a range can't say it
+  note?: string;
+  superset?: number;           // as on ExerciseEntry
 };
 
 export type RoutineDef = {
@@ -406,6 +428,7 @@ export type RoutineDef = {
   exercises: RoutineExercise[];
   builtIn?: boolean;           // true for shipped templates
   createdAt?: string;          // ISO-8601, for user-saved routines
+  folder?: string;             // the heading it's listed under
 };
 
 // ── Weekly routine plan (§6.4 — recurring weekly agenda) ─────────────────────
@@ -634,6 +657,21 @@ export type Projection =
   | { state: "no_trend"; model: string }
   | { state: "insufficient_data"; model: string };
 
+// ── Logging preferences and body measurements ────────────────────────────────
+export type Settings = {
+  restSec: number;             // for an exercise without its own rest
+  restSound: boolean;
+  keepAwake: boolean;          // the screen stays on during a workout
+  rpe: boolean;                // the RPE column
+};
+
+export type MeasureId =
+  | "weight" | "fat" | "neck" | "shoulders" | "chest" | "armLeft" | "armRight" | "forearmLeft" | "forearmRight"
+  | "waist" | "abdomen" | "hips" | "thighLeft" | "thighRight" | "calfLeft" | "calfRight";
+
+/** What was measured at one time: kg for weight, percent for fat, cm for the rest. */
+export type Measurement = { id: string; at: string; values: Partial<Record<MeasureId, number>> };
+
 // ── Root document (§6.8) ─────────────────────────────────────────────────────
 export type PeakData = {
   version: number;             // document/migration version → lands as 3
@@ -652,6 +690,10 @@ export type PeakData = {
   sessions: Session[];
   routines: RoutineDef[];      // user-saved Gym templates (built-ins ship as data)
   restPreferences: Record<string, number>; // exerciseId → preferred rest seconds
+  barKg: Record<string, number>;           // exerciseId → its bar, when it isn't the standard one
+  customExercises: ExerciseDef[];
+  measurements: Measurement[];             // newest first
+  settings: Settings;
   weeklyPlan: WeeklyPlan | null;  // recurring weekly routine; null = not set up yet
   leafScores: Record<LeafId, LeafScore>;
   muscleEstimates: Partial<Record<MuscleGroup, MuscleGroupEstimate>>;

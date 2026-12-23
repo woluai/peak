@@ -6,7 +6,7 @@
 
 import type { MuscleGroup, PeakData } from "../types";
 import { recomputeAll } from "./index";
-import { buildExerciseDetail } from "./exerciseDetail";
+import { monthAhead } from "./exerciseDetail";
 import { est1RM } from "./math";
 import { EXERCISE_BY_ID } from "../data/exercises";
 import { bodyweightBaseKg } from "../data/exerciseCatalog";
@@ -95,33 +95,32 @@ export function liftCurves(data: PeakData, now: string, weeks = 12, max = 3): Li
   for (const exerciseId of ids) {
     const ex = EXERCISE_BY_ID[exerciseId];
     if (!ex) continue;
-    let total = 0;
-    // Each session's top set, picked as exerciseDetail picks it: best est. 1RM on the
-    // effective load (bodyweight × leverage for calisthenics), else most reps.
-    const tops = inWindow.flatMap((s) => {
+    // Each session's top set: best est. 1RM on the effective load (bodyweight × leverage for
+    // calisthenics), else most reps.
+    const tops = past.flatMap((s) => {
       const base = ex.isBodyweight ? bodyweightBaseKg(ex, s.build.bodyweightKg ?? data.biometric?.build.bodyweightKg) : 0;
       const sets = s.entries
         .filter((e) => e.exerciseId === exerciseId)
         .flatMap((e) => e.sets)
         .filter((st) => st.reps > 0)
         .map((st) => {
-          const load = base + Math.max(0, st.weight?.value ?? 0);
+          const load = Math.max(0, base + (st.weight?.value ?? 0));
           const derived = st.derived?.find((d) => !d.superseded)?.est1RM.value;
           return { load, reps: st.reps, orm: derived ?? (load > 0 ? est1RM(load, st.reps) : 0) };
         });
       if (!sets.length) return [];
-      total += sets.length;
       const top = sets.reduce((a, b) => (b.orm > a.orm || (b.orm === a.orm && b.reps > a.reps) ? b : a));
-      return [{ date: s.createdAt, ...top }];
+      return [{ date: s.createdAt, sets: sets.length, ...top }];
     });
-    // Bodyweight moves chart reps, as on the exercise page.
+    // Bodyweight moves chart reps.
     const loaded = !ex.isBodyweight && tops.some((t) => t.load > 0);
-    const points = tops.filter((t) => !loaded || t.load > 0).map((t) => ({ date: t.date, value: loaded ? t.orm : t.reps }));
+    const all = tops.filter((t) => !loaded || t.load > 0).map((t) => ({ date: t.date, value: loaded ? t.orm : t.reps }));
+    const points = all.filter((p) => p.date >= since);
     if (points.length < 2) continue;
+    const total = tops.reduce((n, t) => n + (t.date >= since ? t.sets : 0), 0);
 
-    // The exercise page's own projection, so both screens say the same number.
-    const hero = buildExerciseDetail({ ...data, sessions: past }, { kind: "strength", exerciseId })?.hero;
-    const target = hero?.projecting ? hero.chart?.[hero.chart.length - 1].value : undefined;
+    // From every session, not only these weeks, so the exercise page says the same number.
+    const target = monthAhead(all.map((p) => ({ at: p.date, value: p.value })));
     const projection =
       target != null
         ? { date: new Date(Date.parse(points[points.length - 1].date) + 30 * MS_PER_DAY).toISOString(), value: target }

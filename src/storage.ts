@@ -39,11 +39,12 @@ function lsGet<T>(key: string): T | null {
   }
 }
 
-function lsSet<T>(key: string, data: T): void {
+function lsSet<T>(key: string, data: T): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(data));
+    return true;
   } catch {
-    /* private mode / quota — nothing else we can do */
+    return false; // private mode, or the store is full
   }
 }
 
@@ -95,19 +96,19 @@ export async function loadAt<T>(key: string): Promise<T | null> {
   return lsGet<T>(key);
 }
 
-/** Persist a value under any key. */
-export async function saveAt<T>(key: string, data: T): Promise<void> {
+/** Persist a value under any key. False when it couldn't be kept, which the app has to say. */
+export async function saveAt<T>(key: string, data: T): Promise<boolean> {
   if (isTauri()) {
     try {
       const store = await tauriStore();
       await store.set(key, data);
       await store.save();
-      return;
+      return true;
     } catch {
       /* fall through to localStorage so data is never silently lost */
     }
   }
-  lsSet(key, data);
+  return lsSet(key, data);
 }
 
 /** Remove a key (e.g. after a live session is finished or discarded). */
@@ -125,7 +126,15 @@ export async function removeAt(key: string): Promise<void> {
   lsRemove(key);
 }
 
+/** Calls back with what another tab of the web app just wrote under a key. */
+export function watchAt<T>(key: string, fn: (value: T | null) => void): () => void {
+  const wrote = (e: StorageEvent) => { if (e.key === key) fn(safeParse<T>(e.newValue)); };
+  window.addEventListener("storage", wrote);
+  return () => window.removeEventListener("storage", wrote);
+}
+
 // ── Canonical-document convenience wrappers (the single PeakData doc) ─────────
 export const loadSync = <T>(): T | null => loadSyncAt<T>(KEY);
 export const load = <T>(): Promise<T | null> => loadAt<T>(KEY);
-export const save = <T>(data: T): Promise<void> => saveAt<T>(KEY, data);
+export const save = <T>(data: T): Promise<boolean> => saveAt<T>(KEY, data);
+export const watch = <T>(fn: (value: T | null) => void): (() => void) => watchAt<T>(KEY, fn);

@@ -10,6 +10,7 @@
 
 import type { Session, MuscleGroup, MuscleRegion } from "../types";
 import { EXERCISE_BY_ID } from "../data/exercises";
+import { worked } from "../data/exerciseCatalog";
 import { regionWeightsForExercise, regionsForGroup, REGION_TO_GROUP, regionLabel } from "../data/muscleRegions";
 
 export type RegionTraining = {
@@ -35,7 +36,7 @@ export function regionTrainingForGroup(sessions: Session[], group: MuscleGroup):
     for (const entry of session.entries) {
       const ex = EXERCISE_BY_ID[entry.exerciseId];
       if (!ex) continue;
-      const nSets = entry.sets.filter((set) => set.reps > 0).length;
+      const nSets = entry.sets.filter(worked).length;
       if (nSets === 0) continue;
       const rw = regionWeightsForExercise(ex);
       for (const key of Object.keys(rw) as MuscleRegion[]) {

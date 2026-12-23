@@ -5,7 +5,8 @@
 // stay canonical (kg, km, minutes, sec/km); the UI formats and converts them.
 
 import type { PeakData, RawMeasurement, RunMap, Session, WorkoutType } from "../types";
-import { buildSessionSummary, type SessionSummary } from "./sessionDetail";
+import { ACTIVITIES, activityOf, buildSessionSummary, cardioOf, type SessionSummary } from "./sessionDetail";
+import { NO_BESTS, beats, bestsWith, type Bests } from "./lifts";
 import { peakScoreFromPercentile } from "./score";
 import { mondayIndex } from "./weeklyPlan";
 import { LEAF_BY_ID } from "../data/capabilityTree";
@@ -13,13 +14,14 @@ import { localDayKey } from "../utils/date";
 
 export type FeedStat = { label: string; unit: "min" | "km" | "pace" | "kg" | "count" | "bpm"; value: number };
 
-/** `kg` is the entered load (added plates for bodyweight work), null = none. */
+/** `kg` is the entered load (added plates for bodyweight work, help below zero), null = none. */
 export type LadderSet = { kg: number | null; reps: number };
 export type Effort = { id: string; at: string; title: string; km: number | null; min: number };
 
 export type Best =
   | { kind: "est1rm"; name: string; kg: number; prevKg: number }
   | { kind: "reps"; name: string; reps: number; prevReps: number }
+  | { kind: "hold"; name: string; sec: number; prevSec: number }
   | { kind: "longest"; noun: string; km: number; prevKm: number }
   | { kind: "longestTime"; noun: string; min: number; prevMin: number }
   | { kind: "fastest"; noun: string; secPerKm: number; prevSecPerKm: number };
@@ -53,6 +55,7 @@ export type SessionItem = {
   map?: RunMap;                 // where it went, when that was recorded
   prevLifts: Record<string, { at: string; sets: LadderSet[] }>;  // each exercise's previous session
   best: Best | null;
+  records: Best[];              // everything it beat, `best` among them
   note: Note | null;
   starred: string[];            // `${entryId}:${setIndex}` of record sets
 };
@@ -81,9 +84,9 @@ export type Post = { id: string; name: string; caption?: string; likes: number; 
 export type FeedItem = SessionItem | TestItem | RecapItem;
 
 export const sessionMinutes = (s: Session): number =>
-  s.durationMin ?? Math.round((s.cardio ?? []).reduce((n, c) => n + c.duration.value, 0));
+  s.durationMin ?? Math.round(cardioOf(s).reduce((n, c) => n + c.min, 0));
 
-const keyToDate = (key: string): Date => {
+export const keyToDate = (key: string): Date => {
   const [y, m, d] = key.split("-").map(Number);
   return new Date(y, m - 1, d);
 };
@@ -93,16 +96,15 @@ export const mondayKey = (day: string): string => {
   return localDayKey(d);
 };
 
-/** Totals for the Mon–Sun week that starts on `monday`. */
-export function weekTotals(sessions: Session[], monday: string): WeekTotals {
+/** Totals for one Mon–Sun week of sessions. */
+function weekTotals(sessions: Session[]): WeekTotals {
   const t: WeekTotals = { sessions: 0, minutes: 0, km: 0, activeDays: 0, dayMinutes: Array(7).fill(0), dayActive: Array(7).fill(false) };
   for (const s of sessions) {
-    if (mondayKey(s.localDay) !== monday) continue;
     const i = mondayIndex(keyToDate(s.localDay));
     const min = sessionMinutes(s);
     t.sessions += 1;
     t.minutes += min;
-    t.km += (s.cardio ?? []).reduce((n, c) => n + (c.distance?.value ?? 0), 0);
+    t.km += cardioOf(s).reduce((n, c) => n + c.km, 0);
     t.dayMinutes[i] += min;
     t.dayActive[i] = true;
   }
@@ -110,31 +112,18 @@ export function weekTotals(sessions: Session[], monday: string): WeekTotals {
   return t;
 }
 
-// Sessions logged before the `activity` field are read from their title.
-const ACTIVITIES: [RegExp, string][] = [
-  [/\b(run|jog)/i, "run"],
-  [/\b(ride|bike|cycl|spin)/i, "ride"],
-  [/\bswim/i, "swim"],
-  [/\brow/i, "row"],
-  [/\b(walk|hike)/i, "walk"],
-];
-export function activityNoun(title: string): string {
-  const hit = ACTIVITIES.find(([re]) => re.test(title));
-  if (hit) return hit[1];
-  return title === "Cardio Session" ? "cardio session" : `“${title}”`;
-}
+type Lift = { exerciseId: string; name: string; bodyweight: boolean; volumeKg: number; reps: number; sets: LadderSet[] };
 
-type Lift = { exerciseId: string; name: string; bodyweight: boolean; volumeKg: number; reps: number; sets: (LadderSet & { e1: number | null; ref: string })[] };
-
-/** A session's exercises merged by exerciseId (an exercise can be entered twice). */
+/** A session's lifts merged by exerciseId (an exercise can be entered twice). Holds, carries and cardio have no reps to compare. */
 function liftsOf(v: SessionSummary): Lift[] {
   const by = new Map<string, Lift>();
   for (const ex of v.exercises) {
+    if (ex.log !== "reps" || !ex.sets.length) continue;
     let l = by.get(ex.exerciseId);
     if (!l) by.set(ex.exerciseId, (l = { exerciseId: ex.exerciseId, name: ex.name, bodyweight: ex.sets[0]?.bodyweight ?? false, volumeKg: 0, reps: 0, sets: [] }));
     l.volumeKg += ex.volumeKg;
     l.reps += ex.totalReps;
-    l.sets.push(...ex.sets.map((s, i) => ({ kg: s.weightKg, reps: s.reps, e1: s.est1RM, ref: `${ex.entryId}:${i}` })));
+    l.sets.push(...ex.sets.map((s) => ({ kg: s.weightKg, reps: s.reps })));
   }
   return [...by.values()];
 }
@@ -167,21 +156,20 @@ function gymNote(name: string, bodyweight: boolean, cur: LadderSet[], prev: Ladd
   return up ? { kind: "topSet", name, bodyweight, set: a, prev: b } : null;
 }
 
-type Records = { e1: number; reps: number };
-
 export function buildFeed(data: PeakData, now: Date): FeedItem[] {
   const chrono = [...data.sessions].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const records = new Map<string, Records>();                                   // per exercise
+  const records = new Map<string, Bests>();                                     // per exercise
   const lastLift = new Map<string, { at: string; sets: LadderSet[] }>();
   const cardioLog = new Map<string, Effort[]>();                                // per activity
   const sessions: SessionItem[] = [];
 
   for (const sess of chrono) {
-    const v = buildSessionSummary({ ...data, sessions: [sess] }, sess.id)!;
+    const v = buildSessionSummary(sess);
     const minutes = sessionMinutes(sess);
     const time: FeedStat[] = minutes > 0 ? [{ label: "Time", unit: "min", value: minutes }] : [];
     let visual: SessionItem["visual"] = null;
     let best: Best | null = null;
+    const beaten: Best[] = [];
     let note: Note | null = null;
     const starred: string[] = [];
 
@@ -193,30 +181,27 @@ export function buildFeed(data: PeakData, now: Date): FeedItem[] {
       if (last) prevLifts[l.exerciseId] = last;
     }
     const main = [...lifts].sort((a, b) => (b.volumeKg || b.reps) - (a.volumeKg || a.reps))[0];
-    for (const l of lifts) {
-      const prior = records.get(l.exerciseId);
-      const byReps = l.bodyweight && !l.sets.some(loaded);
-      const value = (s: Lift["sets"][number]): number => (byReps ? (loaded(s) ? 0 : s.reps) : s.e1 ?? 0);
-      const top = l.sets.reduce((a, b) => (value(b) > value(a) ? b : a), l.sets[0]);
-      const was = prior ? (byReps ? prior.reps : prior.e1) : 0;
-      if (top && was > 0 && value(top) > was + (byReps ? 0 : 0.5)) {
-        starred.push(top.ref);
-        const b: Best = byReps
-          ? { kind: "reps", name: l.name, reps: top.reps, prevReps: was }
-          : { kind: "est1rm", name: l.name, kg: value(top), prevKg: was };
-        if (!best || l === main) best = b;   // the main lift's record leads
+    // The best estimated max, the most reps or the longest hold so far. The main lift's record leads.
+    for (const ex of new Set(v.exercises.map((x) => x.exerciseId))) {
+      const rows = v.exercises.filter((x) => x.exerciseId === ex);
+      const sets = rows.flatMap((x) => x.sets.map((set, i) => ({ ...set, ref: `${x.entryId}:${i}` })));
+      const prior = records.get(ex) ?? NO_BESTS;
+      const hit = beats(sets, prior, rows[0].log);
+      if (hit) {
+        starred.push(sets[hit.i].ref);
+        const { name } = rows[0], { value, was } = hit;
+        const b: Best = hit.kind === "hold" ? { kind: "hold", name, sec: value, prevSec: was } : hit.kind === "reps" ? { kind: "reps", name, reps: value, prevReps: was } : { kind: "est1rm", name, kg: value, prevKg: was };
+        beaten.push(b);
+        if (!best || ex === main?.exerciseId) best = b;
       }
-      records.set(l.exerciseId, {
-        e1: Math.max(prior?.e1 ?? 0, ...l.sets.map((s) => s.e1 ?? 0)),
-        reps: Math.max(prior?.reps ?? 0, ...l.sets.map((s) => (loaded(s) ? 0 : s.reps))),
-      });
+      records.set(ex, bestsWith(prior, sets));
     }
 
     let stats: FeedStat[];
     if (sess.type === "Cardio" && v.cardio.length) {
       const km = v.totalDistanceKm;
       const min = v.totalCardioSec / 60;
-      const noun = sess.activity ?? activityNoun(sess.title);
+      const noun = activityOf(sess);
       const prior = cardioLog.get(noun) ?? [];
       const effort: Effort = { id: sess.id, at: sess.createdAt, title: sess.title.toLowerCase(), km: km > 0 ? km : null, min };
       // Compare like with like: distance when this effort has one, else duration.
@@ -249,14 +234,13 @@ export function buildFeed(data: PeakData, now: Date): FeedItem[] {
       stats = [...time];
       if (v.totalSets) {
         stats.push({ label: "Sets", unit: "count", value: v.totalSets });
-        stats.push(added && v.totalVolumeKg > 0
-          ? { label: "Volume", unit: "kg", value: v.totalVolumeKg }
-          : { label: "Reps", unit: "count", value: v.totalReps });
+        if (added && v.totalVolumeKg > 0) stats.push({ label: "Volume", unit: "kg", value: v.totalVolumeKg });
+        else if (v.totalReps > 0) stats.push({ label: "Reps", unit: "count", value: v.totalReps });
       }
       if (v.totalDistanceKm > 0) stats.push({ label: "Distance", unit: "km", value: v.totalDistanceKm });
       stats = stats.slice(0, 3);
 
-      if (sess.type === "Gym" && main && main.sets.length) {
+      if (sess.type === "Gym" && main) {
         const prev = prevLifts[main.exerciseId] ?? null;
         const sets = main.sets.map(({ kg, reps }) => ({ kg, reps }));
         visual = { kind: "gym", exerciseId: main.exerciseId, name: main.name, bodyweight: main.bodyweight, sets, prev };
@@ -265,7 +249,7 @@ export function buildFeed(data: PeakData, now: Date): FeedItem[] {
     }
     for (const l of lifts) lastLift.set(l.exerciseId, { at: sess.createdAt, sets: l.sets.map(({ kg, reps }) => ({ kg, reps })) });
 
-    sessions.push({ kind: "session", id: sess.id, at: sess.createdAt, day: sess.localDay, title: sess.title, type: sess.type, stats, summary: v, visual, map: sess.map, prevLifts, best, note, starred });
+    sessions.push({ kind: "session", id: sess.id, at: sess.createdAt, day: sess.localDay, title: sess.title, type: sess.type, stats, summary: v, visual, map: sess.map, prevLifts, best, records: beaten.length ? beaten : best ? [best] : [], note, starred });
   }
 
   // ── tests ──
@@ -284,8 +268,14 @@ export function buildFeed(data: PeakData, now: Date): FeedItem[] {
   const plan = data.weeklyPlan;
   // The plan template is only known to have applied since its last edit.
   const planSince = plan ? localDayKey(new Date(plan.updatedAt)) : null;
+  const weeks = new Map<string, Session[]>();
+  for (const s of data.sessions) {
+    const k = mondayKey(s.localDay), w = weeks.get(k);
+    if (w) w.push(s);
+    else weeks.set(k, [s]);
+  }
   const recap = (monday: string): RecapItem | null => {
-    const totals = weekTotals(data.sessions, monday);
+    const totals = weekTotals(weeks.get(monday) ?? []);
     if (monday >= thisWeek || totals.sessions === 0) return null;
     let done: number | null = null;
     let planned: number | null = null;
