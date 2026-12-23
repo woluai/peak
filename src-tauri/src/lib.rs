@@ -7,6 +7,15 @@ pub fn run() {
         // ($APPDATA on desktop, the app sandbox on iOS/Android). Peak keeps ALL
         // of a user's data here — nothing is sent off the device.
         .plugin(tauri_plugin_store::Builder::default().build())
+        // The window is made here ("create": false in tauri.conf.json) because the webview cancels
+        // downloads unless something says yes. A backup or a CSV then lands in Downloads.
+        .setup(|app| {
+            let window = &app.config().app.windows[0];
+            tauri::WebviewWindowBuilder::from_config(app.handle(), window)?
+                .on_download(|_, _| true)
+                .build()?;
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("error while running Peak");
 }
