@@ -99,10 +99,10 @@ export const LIFTS = {
   } },
   pushup: { hands: 'open', view: [[2.5, 0.9, 2.0], [0, 0.26, 0.05]], build(put, { fit, J, ANKLE }) {
     put('mat')
-    const toes = v(0, 0.185, -0.55), heel = v(0, ANKLE, J.LeftFoot.z) // the ankles: in the room, and on the figure
+    const toes = v(0, 0.2, -0.55), heel = v(0, ANKLE, J.LeftFoot.z) // the ankles: in the room, and on the figure
     const plank = deg => ({ hips: toes.clone().add(J.Hips.clone().sub(heel).applyQuaternion(tilt(deg))), pelvis: tilt(deg), head: tilt(deg - 35),
       feet: both(s => toes.clone().setX(s * 0.07)), soles: both(() => tilt(deg - 25)) })
-    const hands = both(s => hold(v(s * 0.22, 0.012, fit.ribs(plank(78), J.LeftArm).z + 0.02), AHEAD, DOWN)), elbows = both(s => v(s, 0.2, -0.7))
+    const hands = both(s => hold(v(s * 0.22, 0.021, fit.ribs(plank(78), J.LeftArm).z + 0.02), AHEAD, DOWN)), elbows = both(s => v(s, 0.2, -0.7))
     return k => ({ ...plank(lerp(90, 78, k)), hands, elbows })
   } },
   pullup: { view: [[2.2, 1.5, -4.2], [0, 1.0, 0.1]], build(put, { J }) {

@@ -1,5 +1,4 @@
-// Peak's MuscleGroup → the 3D fit figure's muscle names (fit.js MUSCLE_NAMES), plus the
-// figure's pale-body colours. The figure's serratus and adductors have no Peak data
+// Peak's MuscleGroup → the 3D fit figure's muscle names (fit.js MUSCLE_NAMES). The figure's serratus and adductors have no Peak data
 // and stay plain body.
 import type { ExerciseDef, MuscleGroup, MuscleRegion } from "../../types";
 import { regionWeightsForExercise, REGION_TO_GROUP } from "../../data/muscleRegions";
@@ -23,12 +22,6 @@ export const FIG_MUSCLES: Record<MuscleGroup, string[]> = {
   calves: ["calves"],
   tibialis: ["tibialis"],
 };
-
-// On the white body coral deepens with strength (light = starting, deep = your ceiling).
-export const FIG_RAMP: [string, string, string] = ["#FBCDBB", "#FF9C78", "#EB6236"];
-export const FIG_BODY = "#E9F0EF";
-export const FIG_UNTESTED = "#8FA6AC";
-export const FIG_LOOK = { body: FIG_BODY, plate: "#FBFEFD", ramp: FIG_RAMP, ghostColor: FIG_UNTESTED };
 
 // Peak's muscle regions → the figure's muscles. Heads the figure doesn't draw apart share one; deep muscles
 // (triceps medial head, deep core) have no skin to light.

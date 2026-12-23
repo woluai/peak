@@ -6,10 +6,10 @@ import { EXERCISE_BY_ID } from "../../data/exercises";
 import { labelStyle } from "../../components/ui";
 import { Icon } from "../../components/Icon";
 import { C } from "../../theme";
-import { LIGHT, SHADE, loadFit } from "./fit";
+import { loadFit } from "./fit";
 import { loadGym } from "./gym";
 import { LIFTS, buildLift, rep } from "./lifts";
-import { FIG_LOOK, liftHeat } from "./muscleFigure";
+import { liftHeat } from "./muscleFigure";
 
 const FOV = 28;
 const WIDE = 1.25; // the lifts are framed for this width to height; a narrower box steps the camera back
@@ -27,25 +27,13 @@ export default function LiftFigure({ exerciseId, onFail }: { exerciseId: string;
     const box = host.current!;
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
     const canvas = renderer.domElement;
     Object.assign(canvas.style, { display: "block", cursor: "grab", touchAction: "pan-y" }); // vertical swipes scroll the page
     box.append(canvas);
 
     const scene = new THREE.Scene();
-    scene.add(new THREE.AmbientLight(...SHADE));
-    const sun = new THREE.DirectionalLight(...LIGHT);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
-    Object.assign(sun.shadow.camera, { left: -1.8, right: 1.8, top: 1.8, bottom: -1.8, near: 0.5, far: 9 });
-    sun.shadow.radius = 5;
-    sun.shadow.normalBias = 0.02;
-    scene.add(sun, sun.target);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.ShadowMaterial({ color: "#04141C", opacity: 0.45 }));
-    floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
     const room = new THREE.Group();
-    scene.add(floor, room);
+    scene.add(room);
 
     const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 50);
     const at = new THREE.Vector3(...LIFTS[exerciseId].view[1]);
@@ -58,9 +46,6 @@ export default function LiftFigure({ exerciseId, onFail }: { exerciseId: string;
       const off = from.clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, yaw);
       camera.position.copy(at).addScaledVector(off, Math.max(1, WIDE / camera.aspect));
       camera.lookAt(at);
-      off.setY(0).normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP, 0.95); // the light stays over the viewer's shoulder
-      sun.target.position.copy(at);
-      sun.position.copy(at).addScaledVector(off, 3).add(new THREE.Vector3(0, 2.8, 0));
       show(time);
       renderer.render(scene, camera);
     };
@@ -77,7 +62,7 @@ export default function LiftFigure({ exerciseId, onFail }: { exerciseId: string;
       frame = requestAnimationFrame(tick);
     };
 
-    Promise.all([loadFit(FIG_LOOK), loadGym()]).then(([fit, gym]) => {
+    Promise.all([loadFit(), loadGym()]).then(([fit, gym]) => {
       if (!alive) return;
       scene.add(fit.figure);
       const pose = buildLift(exerciseId, fit, gym, room);
