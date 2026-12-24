@@ -4,19 +4,21 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { usePeak } from "../store";
 import { C } from "../theme";
-import { Chip, GhostButton, Row, Section, nums, pct100, proseStyle } from "./ui";
+import { Chip, GhostButton, Row, Section, nums, proseStyle } from "./ui";
 import { ExerciseForm } from "./ExerciseForm";
 import { Page } from "./Page";
-import { R } from "./game";
-import { plain } from "./list";
+import { R, testName } from "./game";
+import { LinkRow, plain } from "./list";
+import { LiftStanding } from "./Standards";
 import { BodyLoad, Star } from "./feed/visuals";
 import { axisOf, figKm, fmtDay, fmtShort, joinFig, setsLine } from "./feed/format";
 import { LiftPanel, canShowLift } from "../viz/LiftPanel";
 import { Trend } from "../viz/Trend";
-import { buildMusclesWorked, monthAhead, ratingOf, type MuscleWorked } from "../engine/exerciseDetail";
-import { gradeOf } from "../engine/game";
+import { buildMusclesWorked, monthAhead, type MuscleWorked } from "../engine/exerciseDetail";
+import { gradeOf, testsOf } from "../engine/game";
 import { bestOf, effortsLike, effortsOf, metricsFor, recordsIn, repBests, type Effort, type Metric } from "../engine/lifts";
 import { EXERCISE_BY_ID } from "../data/exercises";
+import { standardFor } from "../data/distributions/strength";
 import { exerciseSubtitle, isPerArm, logKindOf } from "../data/exerciseCatalog";
 import { loadToDisplay, weightUnit } from "../units";
 import { Z_INDEX } from "../constants/ui";
@@ -40,27 +42,29 @@ const Shell = ({ title, sub, aside, children }: { title: string; sub?: string; a
 };
 
 function Exercise({ id }: { id: string }) {
-  const { data } = usePeak();
+  const s = usePeak();
+  const { data } = s;
   const [editing, setEditing] = useState(false);
   const ex = EXERCISE_BY_ID[id];
   const log = logKindOf(ex);
   const efforts = useMemo(() => effortsOf(id, data.sessions), [id, data.sessions]);
   const metrics = useMemo(() => metricsFor(log, efforts), [log, efforts]);
   const muscles = ex ? buildMusclesWorked(ex) : [];
-  const rating = ex && ratingOf(data, ex);
+  const tests = ex ? testsOf(data, ex.id) : [];
   return (
     <>
       <Shell title={ex?.name ?? id} sub={ex && exerciseSubtitle(ex)} aside={ex?.custom && !ex.archived && <GhostButton onClick={() => setEditing(true)} style={{ margin: "-2px 0" }}>Edit</GhostButton>}>
         {canShowLift(id) && <div style={{ margin: "16px -24px 0" }}><LiftPanel exerciseId={id} height={280} /></div>}
+        {ex && <div style={{ marginTop: 24 }}><LiftStanding ex={ex} /></div>}
+        {ex && standardFor(id) && <div style={{ marginTop: 4 }}><LinkRow onClick={() => s.set({ standards: [id] })}>Strength standards</LinkRow></div>}
+        {tests.map((t) => (
+          <Row key={t.leafId}>
+            <span style={{ flex: 1, color: C.inkDust }}>{testName(t.leafId)} for {t.stat.name.toLowerCase()}</span>
+            <span style={nums}><R g={gradeOf(t.score)} />&nbsp; {t.score} / 100</span>
+          </Row>
+        ))}
         {metrics.length ? (
-          <Log log={log} metrics={metrics} efforts={efforts} perArm={!!ex && isPerArm(ex)}>
-            {rating && (
-              <Row style={{ marginTop: 16 }}>
-                <span style={{ flex: 1, color: C.inkDust }}>{rating.of ? `${rating.of} strength, for your build` : "This lift, for your build"}</span>
-                <span style={nums}><R g={gradeOf(pct100(rating.score))} />&nbsp; {pct100(rating.score)} / 100</span>
-              </Row>
-            )}
-          </Log>
+          <Log log={log} metrics={metrics} efforts={efforts} perArm={!!ex && isPerArm(ex)} />
         ) : (
           <p style={{ ...proseStyle, marginTop: 24 }}>Nothing logged yet. Your chart, records and past sets show up here once you've done it.</p>
         )}
@@ -85,7 +89,7 @@ function Runs({ id }: { id: string }) {
 }
 
 // ── The numbers ──────────────────────────────────────────────────────────────
-function Log({ log, metrics, efforts, perArm, children }: { log: LogKind; metrics: Metric[]; efforts: Effort[]; perArm?: boolean; children?: ReactNode }) {
+function Log({ log, metrics, efforts, perArm }: { log: LogKind; metrics: Metric[]; efforts: Effort[]; perArm?: boolean }) {
   const s = usePeak();
   const sys = s.data.unitSystem;
   const [picked, setPicked] = useState(0);
@@ -108,7 +112,6 @@ function Log({ log, metrics, efforts, perArm, children }: { log: LogKind; metric
       <div style={{ marginTop: 20 }}>
         <Trend key={m.name} points={points} axis={axis} ahead={at || m.lower ? null : monthAhead(points)} label={`${m.name} over time`} />
       </div>
-      {children}
 
       {efforts.length > 1 && (
         <Section name="Records">

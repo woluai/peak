@@ -80,8 +80,8 @@ export const todayIs = (d: PeakData, items: WeeklyPlanItem[]): PeakData => ({ ..
 export const PUSH_DAY = it("Gym", "Push Day", "routine.push");
 export const EASY_RUN = it("Cardio", "Easy run", undefined, "about 30 min");
 
-const goal = (name: string, dimension: GoalV3["dimension"], nodeId: LeafId, targetPercentileRaw: number): GoalV3 => ({
-  id: id("g"), name, dimension, createdAt: start, target: { nodeId, targetPercentileRaw }, provenance: { source: "user-stated", confidence: null, asOf: start, authoredBy: "user" }, projectionModel: "proj/1", state: "active",
+const goal = (name: string, dimension: GoalV3["dimension"], target: GoalV3["target"]): GoalV3 => ({
+  id: id("g"), name, dimension, createdAt: start, target, provenance: { source: "user-stated", confidence: null, asOf: start, authoredBy: "user" }, projectionModel: "proj/1", state: "active",
 });
 
 const settle = (d: PeakData) => recomputeAll(withAwards(d), now.toISOString());
@@ -117,7 +117,7 @@ const ROUTINES: RoutineDef[] = [
 /** Weighed most Mondays, and a tape round the waist and arms once a month. */
 const MEASURED: Measurement[] = Array.from({ length: WEEKS + 1 }, (_, w): Measurement => ({
   id: id("m"), at: on(w, 0, 7).toISOString(),
-  values: { weight: Math.round((78 - 0.22 * w + [0.3, -0.2, 0.1, 0.4, -0.3][w % 5]) * 10) / 10, ...(w % 4 === 0 ? { fat: 17 + w / 4 * 0.5, waist: 83 + w / 4 * 0.5, armRight: 35.5 - w / 4 * 0.5, chest: 101 - w / 4 * 0.5 } : {}) },
+  values: { weight: Math.round((78 - 0.22 * w + [0, -0.2, 0.1, 0.4, -0.3][w % 5]) * 10) / 10, ...(w % 4 === 0 ? { fat: 17 + w / 4 * 0.5, waist: 83 + w / 4 * 0.5, armRight: 35.5 - w / 4 * 0.5, chest: 101 - w / 4 * 0.5 } : {}) },
 })).filter((m) => m.at < now.toISOString());
 
 export const SAMPLE: PeakData = lived({
@@ -126,15 +126,22 @@ export const SAMPLE: PeakData = lived({
   sessions: history(),
   benchmarkResults: [pushups(27, on(8, 5, 11)), jump(33, on(7, 2)), m400(113, on(6, 2)), pushups(34, on(2, 5, 11))],
   weeklyPlan: week(DAYS), routines: ROUTINES, measurements: MEASURED,
-  goals: [goal("5 km in 24:00", "aerobic", "aerobic.5k", 0.7135), goal("Bench press 100 kg", "strength", "strength.bench_1rm", 0.92)],
+  goals: [goal("5 km in 24:00", "aerobic", { nodeId: "aerobic.5k", targetPercentileRaw: 0.7135 }), goal("Bench press 100 kg", "strength", { nodeId: "strength.bench_1rm", targetQuantity: { value: 100, unit: "kg" } })],
 });
+
+const bodyGoal = (kg: number) => goal("", "body_composition", { nodeId: "weight", targetQuantity: { value: kg, unit: "kg" } });
+export const GAINING: PeakData = { ...SAMPLE, goals: [bodyGoal(80), ...SAMPLE.goals] };
+export const CUTTING: PeakData = { ...SAMPLE, goals: [bodyGoal(74), ...SAMPLE.goals], measurements: MEASURED.map((m) => ({ ...m, values: { ...m.values, weight: Math.round((78 + 0.9 * (78 - m.values.weight!)) * 10) / 10 } })) };
+
+export const NO_FAT: PeakData = { ...GAINING, biometric: { ...GAINING.biometric!, build: { ...build, bodyFatPct: null } }, measurements: MEASURED.map(({ values: { fat: _, ...values }, ...m }) => ({ ...m, values })) };
 
 /** Today's session added on top, as if it had just been finished. */
 const finished = (d: PeakData, last: Session): PeakData & { lastId: string } => ({ ...settle({ ...d, sessions: [last, ...d.sessions] }), lastId: last.id });
 const pushToday = (lifts: Lift[], o: Partial<Session> = {}) => session(now, { title: "Push Day", programId: "routine.push", durationMin: 47, ...o }, lifts);
-const HARD: Lift[] = [["barbell-bench-press", 75, [8, 7, 7, 6]], ["incline-dumbbell-press", 24, [11, 10, 8]], ["dumbbell-shoulder-press", 18, [10, 9, 9]], ["triceps-pushdown", 25, [12, 12, 12]]];
+const HARD: Lift[] = [["barbell-bench-press", 77.5, [8, 7, 7, 6]], ["incline-dumbbell-press", 24, [11, 10, 8]], ["dumbbell-shoulder-press", 18, [10, 9, 9]], ["triceps-pushdown", 25, [12, 12, 12]]];
 const LIGHT: Lift[] = [["barbell-bench-press", 60, [8, 8, 8]], ["incline-dumbbell-press", 20, [10, 9, 8]], ["dumbbell-shoulder-press", 18, [9, 9, 8]]];
 export const WENT_UP = finished(SAMPLE, pushToday(HARD));
+export const LIFT_LETTER = finished(SAMPLE, pushToday([["barbell-bench-press", 82.5, [7, 6, 6, 5]], ...HARD.slice(1)]));
 export const NOTHING_MOVED = finished(SAMPLE, pushToday(LIGHT, { durationMin: 34 }));
 export const NEW_LETTER = finished(todayIs(SAMPLE, EASY_RUN), run(now, "Easy run", 5, 25.4, 158));
 export const UNPLANNED = finished(todayIs(SAMPLE, []), pushToday(LIGHT, { title: "Quick push", programId: undefined, durationMin: 25 }));

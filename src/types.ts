@@ -88,12 +88,12 @@ export type Equipment =
 
 export type MeasureKind =
   | "max_load" | "rep_max" | "time_for_distance" | "distance_in_time"
-  | "vo2_proxy" | "hold_duration" | "rom" | "composition"
+  | "vo2_proxy" | "hold_duration" | "rom"
   | "jump_height" | "throw_distance" | "sprint_time"
   | "balance_hold" | "reach_distance" | "agility_time";
 
 export type NormalizerMethod =
-  | "height_conditioned_strength"
+  | "lift_standard"
   | "power_norm"
   | "musc_endurance_norm"
   | "wma_age_grade"
@@ -101,9 +101,7 @@ export type NormalizerMethod =
   | "anaerobic_norm"
   | "rom_norm"
   | "balance_norm"
-  | "agility_norm"
-  | "ffmi"
-  | "bf_band";
+  | "agility_norm";
 
 // Tier is a stable enum of percentile bands (§2.3 / §5.1). Naming is cosmetic
 // (OQ-5); the bands and the 0.95 Peak threshold are fixed.
@@ -130,7 +128,7 @@ export type Provenance = {
   confidence: number | null;  // [0,1]; null = unknown (untested), NEVER 0.0 for a gap
   asOf: string;               // ISO-8601
   method?: string;            // e.g. "epley", "wma-age-grade", "...+floor_guard"
-  modelVersion?: string;      // e.g. "infer/1", "weights/1"
+  modelVersion?: string;      // e.g. "infer/2", "weights/1"
   datasetId?: string;         // FK into the seed-dataset registry (§5.4)
   authoredBy?: "user" | "template" | "ai";
   contextRef?: string;
@@ -143,35 +141,21 @@ export type BuildSnapshot = {
   heightCm: number;           // immutable covariate
   birthDate: string;          // ISO-8601 — SOURCE OF TRUTH for age
   ageYears: number;           // DERIVED from birthDate at capturedAt (convenience)
-  bodyweightKg: number | null;  // contextual input ONLY — never a normalizer covariate
+  bodyweightKg: number | null;  // yours to change: a goal, and what a pull-up lifts, never who you're compared with
   bodyFatPct: number | null;
   ffmi: number | null;
   capturedAt: string;         // ISO-8601
   source: "healthkit" | "googlefit" | "manual" | "inferred" | "user-stated";
 };
 
-export type BfBand = "essential" | "athletic" | "fitness" | "average" | "high";
 export type CompMethod = "dexa" | "bia" | "tape_navy" | "inferred_from_strength" | "none";
 
-export type BandDefinition = {
-  sex: "male" | "female";
-  source: string;             // e.g. "ACSM"
-  essentialFloorBf: number;   // [0,1] fraction
-  edges: Record<BfBand, [number, number]>;
-  targetCenterBf: number;     // the §3.4 ideal-weight center
-};
-
 export type CompositionSnapshot = {
-  bodyweight: Quantity | null;     // HealthKit-fed; user never manually logs (§4.5)
+  bodyweight: Quantity | null;
   bodyFatPct: Quantity | null;     // null = untested (NOT 0)
   ffmi: Quantity | null;
   leanMass?: Quantity | null;
-  bandDefinition?: BandDefinition;
-  bfBand?: BfBand | null;
-  ffmiPercentile?: number | null;  // [0,1]
-  bfPercentile?: number | null;    // [0,1]
   measurementLadder?: CompMethod;
-  derivedIdealWeight?: { low: Quantity; high: Quantity };
   provenance: Provenance;
   measuredAt: string;              // ISO-8601
 };
@@ -207,7 +191,8 @@ export type CapabilityLeaf = {
   staleAfterDays: number;
   massRelative?: boolean;             // §3.6.1 healthy-floor guard applies
   launchConfidenceCeiling?: number;   // [0,1] — caps confidence at launch (cold-start, §5.3)
-  deferred?: boolean;                 // carried in taxonomy but not scored at launch (agility, §7.3)
+  deferred?: boolean;                 // carried in taxonomy but not scored (agility, and muscles no study covers yet)
+  viaMuscles?: boolean;               // ranked and tested on its own, but counted through the muscles it works
 };
 
 export type CapabilityNode = {
@@ -226,7 +211,7 @@ export type DimensionMeta = {
   blurb: string;
   weight: number;              // dimWeight (weights/1)
   color: string;
-  performed: boolean;          // false only for consistency
+  performed: boolean;          // false for what is tracked but isn't an ability: body composition, consistency
   lowConfidence?: boolean;     // balance, agility launch low-confidence
 };
 
@@ -287,7 +272,6 @@ export type RawMeasurement =
   | { kind: "vo2_proxy"; vo2: Quantity }
   | { kind: "hold_duration"; duration: Quantity }
   | { kind: "rom"; angle: Quantity }
-  | { kind: "composition"; bodyFatPct: Quantity; ffmi: Quantity; method: CompMethod }
   | { kind: "jump_height"; height: Quantity }
   | { kind: "throw_distance"; distance: Quantity }
   | { kind: "sprint_time"; distance: Quantity; duration: Quantity }
@@ -505,21 +489,14 @@ export type LeafScore = {
   attributions?: Attribution[];
 };
 
-// ── Inferred muscle-group strength (§4.3) ────────────────────────────────────
+// ── Muscle strength (§4.3) ───────────────────────────────────────────────────
+/** A muscle stands at its best-ranked lift. One with no ranked lift has no estimate. */
 export type MuscleGroupEstimate = {
-  muscleGroup: MuscleGroup;
-  estStrength: Quantity | null;   // null = untested
-  normalizedValue: number | null;
-  percentileRaw: number | null;
-  cappedPercentile: number | null;
-  peakScore: number | null;       // [0,1] §2.6 closeness to your trained ceiling (the displayed RATING)
-  tier: TierId | null;
-  inferenceModel: string;         // "infer/1"
-  source: ProvenanceSource;
-  confidence: number | null;
-  lastCalibratedAt: string | null;
-  lastUpdatedAt: string | null;
-  contributingSetIds: MeasurementId[];
+  exerciseId: string;             // the lift that put it there
+  estStrength: Quantity;          // that standing as a one-rep max on the muscle's own lift (MUSCLE_LIFT)
+  percentileRaw: number;
+  peakScore: number;              // [0,1] §2.6
+  at: string;                     // when the lift was done
 };
 
 // ── Consistency / momentum track (§2.7) ──────────────────────────────────────
@@ -562,8 +539,8 @@ export type Headline = {
 
 // ── Distributions & seed registry (§5.4) ─────────────────────────────────────
 export type SeedSourceId =
-  | "SYMMETRIC_STRENGTH" | "EXRX" | "MILITARY_FITNESS" | "CDC" | "WHO"
-  | "NHANES_DEXA" | "NHANES_ANTHRO" | "WMA_AGE_GRADED" | "BALANCE_NORMS" | "AGILITY_NORMS"
+  | "OPENPOWERLIFTING" | "NUZZO_2024" | "CROSSFIT" | "LIFTERS_2017" | "LIFT_STUDIES" | "MILITARY_FITNESS" | "WHO"
+  | "NHANES_DEXA" | "GALLAGHER_2000" | "WMA_AGE_GRADED" | "BALANCE_NORMS" | "AGILITY_NORMS"
   | "ACSM" | "COOPER" | "RUNNING_LEVEL" | "TRIATHLON_NORMS";
 
 export type SeedSource = {
@@ -602,9 +579,9 @@ export type MethodologyNote = {
 };
 
 // ── The data↔engine boundary (the contract both parallel layers agree on) ────
-// A Cohort is the immutable reference frame (§5.2). The engine asks the data
-// layer for a leaf's cohort-conditioned distribution; the data layer interpolates
-// its hard-coded published norms (+ the strength bridge model, §5.3) to answer.
+// A Cohort is who someone is compared with (§5.2). The engine asks the data layer for a
+// leaf's cohort-conditioned distribution; the data layer interpolates its hard-coded
+// published norms to answer. Body weight stays out of it (§3.2).
 export type Cohort = { sex: Sex; heightCm: number; ageYears: number };
 
 // Cohort-conditioned distribution of the RAW measure for one leaf. The percentile
@@ -617,9 +594,10 @@ export type Cohort = { sex: Sex; heightCm: number; ageYears: number };
  * live in the TRANSFORMED space and a raw value is mapped through the transform before
  * the z-score. `log1p` (x → ln(1+x)) models a right-skewed, zero-floored metric
  * (rep counts, hold times) so the curve never leaks probability below zero — fixing the
- * symmetric-Gaussian-over-a-count bug (e.g. pull-ups, single-leg-stance).
+ * symmetric-Gaussian-over-a-count bug (e.g. pull-ups, single-leg-stance). `log` models a
+ * lift, whose spread is a share of the load.
  */
-export type DistTransform = "log1p";
+export type DistTransform = "log1p" | "log";
 
 export type CohortDist = {
   mean: number;          // expected RAW value for this cohort, in the leaf's unit (transformed space when `transform` set)
@@ -644,6 +622,7 @@ export type GoalV3 = {
   name: string;
   dimension: DimensionId;
   createdAt: string;
+  /** A test or an area, and how far to take it. A lift aims for a weight on the bar; "weight" and "fat" are the body's own, in kg and percent. */
   target?: { nodeId: string; targetPercentileRaw?: number; targetQuantity?: Quantity };
   provenance: Provenance;
   etaProjectedAt?: { low: string; high: string } | null;
@@ -653,7 +632,7 @@ export type GoalV3 = {
 
 // ── Projection output (§2.6.1) ───────────────────────────────────────────────
 export type Projection =
-  | { state: "ok"; etaWeeks: { low: number; high: number }; saturating: boolean; model: string }
+  | { state: "ok"; etaWeeks: { low: number; high: number }; perWeek: number; model: string }  // perWeek in the unit of the points
   | { state: "no_trend"; model: string }
   | { state: "insufficient_data"; model: string };
 

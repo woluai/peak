@@ -1,37 +1,30 @@
 // Peak — strength on the body: the flat front and back map in rank colours, which
 // replays past snapshots; what improved; the main lifts' curves; then the selected
 // muscle and every muscle as a dot plot. It sits on the
-// Strength page. The strong and weak points map, composition and
-// recovery rows sit below, for You.
+// Strength page. The strong and weak points map and the recovery
+// row sit below, for You.
 import { useEffect, useMemo, useState } from "react";
 import { usePeak } from "../store";
-import { C, heat, RANK_COLORS } from "../theme";
-import {
-  TierBadge, Section, Row, Dot, GhostButton, ConfidenceMeter,
-  heroNum, unitStyle, labelStyle, proseStyle, nums, pctLabel, pct100, score100, tierForScore,
-} from "./ui";
+import { C, heat } from "../theme";
+import { Section, Row, Dot, GhostButton, unitStyle, labelStyle, proseStyle, nums, pct100 } from "./ui";
 import { muscleSnapshots, mostImproved, liftCurves, strongestWeakest, type LiftCurve, type MuscleSnapshot } from "../engine/bodyHistory";
 import { LineChart } from "../viz/Trend";
-import { R } from "./game";
-import { gradeOf } from "../engine/game";
-import { peakScoreFromPercentile, regionTrainingForGroup, soreness, type RegionTrainingResult, type RecoverySnapshot } from "../engine";
+import { Mark, R, rankColor } from "./game";
+import { LinkRow } from "./list";
+import { liftText, strongerThan } from "./Standards";
+import { GRADES, gradeOf } from "../engine/game";
+import { bodyweightOf, muscleRanks } from "../engine/ranks";
+import { regionTrainingForGroup, soreness, type RegionTrainingResult, type RecoverySnapshot } from "../engine";
 import { nowISO } from "../utils/date";
 import { FRONT, BACK } from "../data/bodyGeometry";
 import { MUSCLE_TO_SVG } from "../data/muscleMap";
 import { groupHasSubRegions, REGION_BY_ID } from "../data/muscleRegions";
 import { ALL_MUSCLES } from "../data/capabilityTree";
+import { MUSCLE_LIFT } from "../data/distributions/strength";
 import { EXERCISE_BY_ID } from "../data/exercises";
 import { muscleLabel, worked } from "../data/exerciseCatalog";
-import { fmtWeight, kgToDisplay, weightUnit } from "../units";
-import type { BfBand, BandDefinition, CompositionSnapshot, MuscleGroup, PeakData, Session, UnitSystem } from "../types";
-
-const BAND_LABEL: Record<BfBand, string> = {
-  essential: "Essential", athletic: "Athletic", fitness: "Fitness", average: "Average", high: "High",
-};
-// Status dot beside the band word (never colour alone).
-const BAND_TONE: Record<BfBand, string> = {
-  essential: C.caution, athletic: C.positive, fitness: C.positive, average: C.inkDust, high: C.caution,
-};
+import { kgToDisplay, weightUnit } from "../units";
+import type { MuscleGroup, PeakData, Session, UnitSystem } from "../types";
 
 // Checked once per page load; the probe context is released straight away.
 let webgl2: boolean | undefined;
@@ -48,7 +41,10 @@ export function hasWebGL2(): boolean {
 // one, so a region is named and scored by its strongest tested group.
 type Region = { id: string; label: string; group: MuscleGroup; score: number | null; view: "front" | "back" | "both" };
 
-// Strongest first, untested last.
+/** Some muscles can't be ranked at all: no lift that leads with them has a standard. */
+const canRank = (r: Region) => !!MUSCLE_LIFT[r.group];
+
+// Strongest first, untested after, and the ones that can't be ranked last.
 export function toRegions(estimates: PeakData["muscleEstimates"]): Region[] {
   const byKey = new Map<string, Region>();
   for (const mg of ALL_MUSCLES) {
@@ -60,7 +56,8 @@ export function toRegions(estimates: PeakData["muscleEstimates"]): Region[] {
     if (!prev) byKey.set(id, { id, label: id === "delts" && score == null ? "Delts" : label, group: mg, score, view });
     else if (score != null && (prev.score == null || score > prev.score)) byKey.set(id, { ...prev, label, group: mg, score });
   }
-  return [...byKey.values()].sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+  const place = (r: Region) => r.score ?? (canRank(r) ? -1 : -2);
+  return [...byKey.values()].sort((a, b) => place(b) - place(a));
 }
 
 const PLAY_MS = 700;
@@ -93,6 +90,7 @@ export function BodyStrength() {
   const regions = useMemo(() => toRegions(data.muscleEstimates), [data.muscleEstimates]);
   const shownRegions = useMemo(() => toRegions(shown), [shown]);
   const sel = regions.find((r) => r.id === s.selMuscle) ?? null;
+  const shownSel = shownRegions.find((r) => r.id === s.selMuscle) ?? null;
 
   return (
     <div>
@@ -101,7 +99,8 @@ export function BodyStrength() {
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, marginTop: 20 }}>
         <div>
           <SelectedScore
-            sel={shownRegions.find((r) => r.id === s.selMuscle) ?? null}
+            sel={shownSel}
+            lift={shownSel && EXERCISE_BY_ID[shown[shownSel.group]?.exerciseId ?? ""]?.name}
             anyTested={shownRegions.some((r) => r.score != null)}
             when={past?.label}
           />
@@ -135,26 +134,25 @@ export function BodyStrength() {
 
       {/* ── Legend ── */}
       <div style={{ marginTop: 24 }}>
-        <div style={{ display: "flex", height: 6, borderRadius: 3, overflow: "hidden" }}>
-          {RANK_COLORS.map((c) => <div key={c} style={{ flex: 1, background: c }} />)}
+        <div aria-hidden style={{ display: "flex", gap: 2 }}>
+          {GRADES.map((x) => (
+            <span key={x.g} style={{ flex: 1, fontSize: 13, lineHeight: "18px" }}>
+              <span style={{ display: "block", height: 6, marginBottom: 6, borderRadius: 3, background: rankColor(x.g) }} />
+              <R g={x.g} />
+            </span>
+          ))}
         </div>
-        <div style={{ ...labelStyle, display: "flex", justifyContent: "space-between", marginTop: 6 }}>
-          <span>Starting</span>
-          <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <Unscored />not tested
-          </span>
-          <span>Your ceiling</span>
-        </div>
+        <div style={{ ...labelStyle, display: "flex", alignItems: "center", gap: 6, marginTop: 8 }}><Unscored />no rank yet</div>
       </div>
 
-      <Section name="All muscles" aside="0 – 100 of your ceiling">
+      <Section name="All muscles" aside="out of 100">
         {regions.map((r) => (
           <DotRow
             key={r.id}
             label={r.label}
             score={r.score}
             color={r.score == null ? undefined : heat(r.score)}
-            value={r.score == null ? "not tested" : String(r.score)}
+            value={r.score != null ? String(r.score) : canRank(r) ? "not tested" : "no rank"}
             selected={r.id === s.selMuscle}
             onClick={() => s.selectMuscle(r.id)}
           />
@@ -202,8 +200,8 @@ function DotRow({
   );
 }
 
-// The lead number beside the figure. `when` names a past snapshot.
-function SelectedScore({ sel, anyTested, when }: { sel: Region | null; anyTested: boolean; when?: string }) {
+// The rank beside the figure, and the lift it's from. `when` names a past snapshot.
+function SelectedScore({ sel, lift, anyTested, when }: { sel: Region | null; lift?: string | null; anyTested: boolean; when?: string }) {
   if (!sel) {
     return <div style={{ ...labelStyle, fontSize: 15, lineHeight: "22px" }}>{when ?? (anyTested ? "Tap a muscle" : "No muscle tested yet")}</div>;
   }
@@ -212,15 +210,15 @@ function SelectedScore({ sel, anyTested, when }: { sel: Region | null; anyTested
       <div style={{ fontSize: 15, color: C.inkDust }}>{sel.label}</div>
       {sel.score != null ? (
         <>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 4, marginTop: 6 }}>
-            <span style={heroNum(56)}>{sel.score}</span>
-            <span style={{ ...unitStyle, color: C.inkWorn }}>/ 100</span>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 12, marginTop: 6 }}>
+            <Mark g={gradeOf(sel.score)} size={56} />
+            <span><span style={{ ...nums, fontSize: 22, fontWeight: 600 }}>{sel.score}</span><span style={{ ...unitStyle, color: C.inkWorn }}> / 100</span></span>
           </div>
-          <div style={{ ...labelStyle, marginTop: 6 }}>of your ceiling</div>
+          {lift && <div style={{ ...labelStyle, marginTop: 6 }}>from your {lift.toLowerCase()}</div>}
           {when && <div style={{ ...labelStyle, color: C.ink, marginTop: 2 }}>{when}</div>}
         </>
       ) : (
-        <div style={{ fontSize: 15, lineHeight: "22px", color: C.inkWorn, marginTop: 6 }}>{when ? `not tested ${when}` : "not tested yet"}</div>
+        <div style={{ fontSize: 15, lineHeight: "22px", color: C.inkWorn, marginTop: 6 }}>{!canRank(sel) ? "no rank" : when ? `no rank ${when}` : "no rank yet"}</div>
       )}
     </>
   );
@@ -248,30 +246,24 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-function MuscleDetail({ sel, sys }: { sel: Region; sys: ReturnType<typeof usePeak>["data"]["unitSystem"] }) {
-  const { muscleEstimates, sessions } = usePeak().data;
-  const est = muscleEstimates[sel.group];
-  const tested = sel.score != null && est != null;
+function MuscleDetail({ sel, sys }: { sel: Region; sys: UnitSystem }) {
+  const s = usePeak();
+  const { biometric, sessions } = s.data, build = biometric?.build;
+  const r = muscleRanks(s.derived.lifts)[sel.group];
+  const lift = EXERCISE_BY_ID[r?.exerciseId ?? MUSCLE_LIFT[sel.group] ?? ""];
   const builders = builtBy(sessions, sel.group);
   const training = groupHasSubRegions(sel.group) ? regionTrainingForGroup(sessions, sel.group) : null;
 
   return (
     <div style={{ marginTop: 40 }}>
-      <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>{sel.label}</div>
-      {tested ? (
-        <>
-          <Fact label="Tier"><TierBadge tier={tierForScore(est.peakScore)} small /></Fact>
-          <Fact label="Working strength">{est.estStrength ? fmtWeight(est.estStrength.value, sys, 0) : "—"}</Fact>
-          <Fact label="Vs your build">{pctLabel(est.percentileRaw)} percentile</Fact>
-          <Fact label="Confidence"><ConfidenceMeter confidence={est.confidence} /></Fact>
-        </>
-      ) : null}
-      {builders && <Fact label="Built by">{builders}</Fact>}
-      <p style={{ ...proseStyle, margin: "6px 0 0" }}>
-        {tested
-          ? "Inferred from your logged sets. Log more sets that train this muscle to sharpen it."
-          : "Not tested. Log sets that train this muscle and Peak will infer its strength here."}
+      <div style={{ fontSize: 16, fontWeight: 600 }}>{sel.label}</div>
+      <p style={{ ...proseStyle, ...nums, margin: "4px 0 6px" }}>
+        {r && build ? `${strongerThan(r.beats, build.sex)}. A muscle takes the rank of its best lift.`
+          : lift ? `No rank yet. Log a set of the ${lift.name.toLowerCase()} and it gets one.`
+          : "No lift that leads with it has a standard, so there's nothing to rank it against."}
       </p>
+      {lift && <LinkRow value={r && build && liftText(lift, r.kg, bodyweightOf(build), sys)} onClick={() => s.set({ exDetail: { kind: "strength", exerciseId: lift.id } })}>{lift.name}</LinkRow>}
+      {builders && <Fact label="Built by">{builders}</Fact>}
       {training && <RegionEmphasis rt={training} muscle={sel.label.toLowerCase()} />}
     </div>
   );
@@ -314,7 +306,7 @@ function RegionEmphasis({ rt, muscle }: { rt: RegionTrainingResult; muscle: stri
   );
 }
 
-/** One side of the body in rank colours. A muscle with no score is an outline, so it can't pass for a weak one. */
+/** One side of the body in rank colours. A muscle with no rank is an outline, so it can't pass for a weak one. */
 function FlatMap({ view, regions, width, selected, onPick }: { view: "front" | "back"; regions: Region[]; width: number | string; selected?: string | null; onPick?: (r: Region) => void }) {
   const g = view === "front" ? FRONT : BACK;
   return (
@@ -325,7 +317,7 @@ function FlatMap({ view, regions, width, selected, onPick }: { view: "front" | "
           key={r.id} d={g.muscles[r.id]} fill={r.score == null ? C.overlay : heat(r.score)} stroke={r.score == null ? C.ghost : C.overlay} strokeWidth={4}
           {...(onPick && {
             role: "button", tabIndex: 0, style: { cursor: "pointer" }, "aria-pressed": selected === undefined ? undefined : r.id === selected,
-            "aria-label": `${r.label}, ${r.score == null ? "no score yet" : `rank ${gradeOf(r.score)}, ${r.score}`}`,
+            "aria-label": `${r.label}, ${r.score == null ? "no rank yet" : `rank ${gradeOf(r.score)}, ${r.score}`}`,
             onClick: () => onPick(r),
             onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(r); } },
           })}
@@ -350,7 +342,7 @@ function BodyPair({ regions, selected, onPick }: { regions: Region[]; selected?:
   );
 }
 
-/** The legend swatch for a muscle with no score. */
+/** The legend swatch for a muscle with no rank. */
 const Unscored = () => <span aria-hidden style={{ width: 9, height: 9, boxSizing: "border-box", flexShrink: 0, borderRadius: 2, border: `1.5px solid ${C.ghost}` }} />;
 
 /** Strong and weak points on You: both sides in rank colours, then the ends of the list.
@@ -360,7 +352,7 @@ export function MuscleMap() {
   const regions = useMemo(() => toRegions(s.data.muscleEstimates), [s.data.muscleEstimates]);
   const open = (r: Region) => s.set({ selMuscle: r.id, statOpen: "strength", statMuscles: true });
   const tested = regions.filter((r) => r.score != null);
-  const missing = regions.length - tested.length;
+  const [untested, never] = [true, false].map((can) => regions.filter((r) => r.score == null && canRank(r) === can).map((r) => r.label.toLowerCase()));
   const { strongest, weakest } = strongestWeakest(tested);
   return (
     <Section name="Strong and weak points">
@@ -381,13 +373,13 @@ export function MuscleMap() {
           ))}
         </div>
       )}
-      {missing > 0 && (
-        <p style={{ ...labelStyle, display: "flex", alignItems: "baseline", gap: 8, margin: "12px 0 0" }}>
-          <Unscored />
-          {tested.length === 0 ? "No muscle has a score yet. Log a few gym sets and they fill in here."
-            : `${missing} ${missing === 1 ? "muscle has" : "muscles have"} no score yet. Log sets that train ${missing === 1 ? "it" : "them"}.`}
-        </p>
-      )}
+      <p style={{ ...labelStyle, display: "flex", alignItems: "baseline", gap: 8, margin: "12px 0 0" }}>
+        <Unscored />
+        <span>
+          {tested.length === 0 ? "No muscle has a rank yet. Log a few gym sets and they fill in here."
+            : `${untested.length ? `No rank yet: ${untested.join(", ")}. ` : ""}No standard to rank: ${never.join(", ")}.`}
+        </span>
+      </p>
     </Section>
   );
 }
@@ -480,112 +472,6 @@ function LiftChart({ curve, sys, onOpen }: { curve: LiftCurve; sys: UnitSystem; 
       </span>
       <LineChart points={line} ahead={ahead} label={`${curve.name} over time`} />
     </button>
-  );
-}
-
-// ── Composition: one lead figure, grouped secondary figures, the ideal range ──
-export function CompositionSection() {
-  const s = usePeak();
-  const comp = s.data.biometric?.latestComposition;
-  const edit = () => s.set({ benchOpen: true, benchLeaf: "body_composition.ffmi" });
-  const known = !!comp?.ffmi && !!comp.bodyFatPct;
-  return (
-    <Section name="Composition" aside={known ? <GhostButton onClick={edit} style={{ margin: "-6px 0" }}>Update</GhostButton> : "not ranked"}>
-      {known ? (
-        <Composition comp={comp} sys={s.data.unitSystem} />
-      ) : (
-        <>
-          <p style={{ ...proseStyle, margin: "0 0 12px" }}>
-            Add your weight and body fat to see your lean mass and a healthy weight range. It never changes a rank.
-          </p>
-          <GhostButton onClick={edit}>Add weight and body fat</GhostButton>
-        </>
-      )}
-    </Section>
-  );
-}
-
-function Composition({ comp, sys }: { comp: CompositionSnapshot; sys: ReturnType<typeof usePeak>["data"]["unitSystem"] }) {
-  if (!comp.ffmi || !comp.bodyFatPct) return null;
-  const ffmiPeak = peakScoreFromPercentile(comp.ffmiPercentile ?? null);
-  const band = comp.bandDefinition;
-  const ideal = comp.derivedIdealWeight;
-
-  return (
-    <>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-        <span style={heroNum(40)}>{comp.ffmi.value.toFixed(1)}</span>
-        <span style={unitStyle}>FFMI, kg/m²</span>
-      </div>
-      <div style={{ ...labelStyle, marginTop: 6 }}>Lean mass for your height, Peak's muscularity signal</div>
-      <div style={{ marginTop: 12 }}>
-        <Fact label="FFMI score">{score100(ffmiPeak)} / 100 · {pctLabel(comp.ffmiPercentile ?? null)} vs all</Fact>
-        <Fact label="Tier"><TierBadge tier={tierForScore(ffmiPeak)} small /></Fact>
-        <Fact label="Confidence"><ConfidenceMeter confidence={comp.provenance.confidence} /></Fact>
-        <Fact label="Body fat">
-          {comp.bodyFatPct.value.toFixed(0)}%
-          {comp.bfBand && (
-            <span style={{ marginLeft: 12, color: C.inkDust, display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <Dot color={BAND_TONE[comp.bfBand]} />{BAND_LABEL[comp.bfBand]}
-            </span>
-          )}
-        </Fact>
-        <Fact label="Lean mass">{comp.leanMass ? `${kgToDisplay(comp.leanMass.value, sys, 0)} ${weightUnit(sys)}` : "—"}</Fact>
-      </div>
-
-      {band && comp.bfBand && (
-        <div style={{ marginTop: 12 }}>
-          <BfBandBar band={band} bf={comp.bodyFatPct.value / 100} current={comp.bfBand} />
-          <p style={{ ...labelStyle, margin: "8px 0 0", maxWidth: "46ch" }}>
-            Scored against a healthy target band, never "leaner is always better". Don't go below the essential floor.
-          </p>
-        </div>
-      )}
-
-      {ideal && (
-        <p style={proseStyle}>
-          Ideal weight{" "}
-          <span style={{ ...nums, color: C.ink }}>
-            {kgToDisplay(ideal.low.value, sys, 0)}–{kgToDisplay(ideal.high.value, sys, 0)} {weightUnit(sys)}
-          </span>
-          . It rises with muscle: a target, never a judgment.
-        </p>
-      )}
-    </>
-  );
-}
-
-// Body-fat bands on one track: your band reads brighter, the white tick is the
-// essential floor, the coral tick is you.
-function BfBandBar({ band, bf, current }: { band: BandDefinition; bf: number; current: BfBand }) {
-  const order: BfBand[] = ["essential", "athletic", "fitness", "average", "high"];
-  const lo = band.edges.essential[0];
-  const hi = band.edges.high[1];
-  const span = Math.max(0.0001, hi - lo);
-  const pos = (v: number) => Math.max(0, Math.min(100, ((v - lo) / span) * 100));
-  const tick = (left: number, background: string) => (
-    <div style={{ position: "absolute", left: `calc(${left}% - 1px)`, top: -4, width: 2, height: 14, background }} />
-  );
-
-  return (
-    <div>
-      <div style={{ position: "relative", height: 6 }}>
-        {order.map((b) => {
-          const [e0, e1] = band.edges[b];
-          const width = pos(e1) - pos(e0);
-          return <div key={b} style={{ position: "absolute", left: `${pos(e0)}%`, width: `calc(${width}% - 2px)`, height: 6, borderRadius: 3, background: b === current ? C.inkWorn : C.ghost }} />;
-        })}
-        {tick(pos(band.essentialFloorBf), C.ink)}
-        {tick(pos(bf), C.accent)}
-      </div>
-      <div style={{ ...labelStyle, display: "flex", justifyContent: "space-between", marginTop: 8 }}>
-        {order.map((b) => <span key={b} style={{ color: b === current ? C.ink : undefined }}>{BAND_LABEL[b]}</span>)}
-      </div>
-      <div style={{ ...labelStyle, ...nums, display: "flex", justifyContent: "space-between", marginTop: 4 }}>
-        <span>Floor {Math.round(band.essentialFloorBf * 100)}%</span>
-        <span style={{ color: C.ink }}>You {Math.round(bf * 100)}%</span>
-      </div>
-    </div>
   );
 }
 

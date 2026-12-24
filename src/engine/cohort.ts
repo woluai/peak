@@ -1,11 +1,9 @@
 // Peak scoring engine — cohort assignment (§5.2).
 //
-// A Cohort is the immutable reference frame a normalized value is percentiled
-// against. Per the immutable-build principle (§3.1) it is defined ONLY by
-// immutable covariates: sex, height (banded), and age (banded). Bodyweight,
-// composition, and training age are explicitly excluded (§5.2). The cohort key
-// is a deterministic hash of {sex, heightBand, ageBand, schemaVersion} so the
-// same build always maps to the same cohort and rankings are reproducible.
+// A Cohort is who someone is compared with: sex, height and age, the things nobody can
+// change. Body weight, composition and training age are left out (§5.2). The cohort key
+// is a deterministic hash of {sex, heightBand, ageBand, schemaVersion} so the same build
+// always maps to the same cohort and rankings are reproducible.
 //
 // PURE / DETERMINISTIC: every age computation takes `asOf` (never Date.now()).
 
@@ -50,10 +48,9 @@ export function heightBandOf(heightCm: number): string {
 }
 
 /**
- * §5.2 — the immutable reference frame passed to the data layer. Note the
- * Cohort carries the *raw* heightCm and ageYears (the data layer interpolates /
- * kernel-smooths across bands itself); the *banded* values are only for the
- * stable cohort KEY below.
+ * §5.2 — who the data layer compares someone with. Note the Cohort carries the
+ * *raw* heightCm and ageYears (the data layer interpolates across bands itself);
+ * the *banded* values are only for the stable cohort KEY below.
  */
 export function buildCohort(build: BuildSnapshot): Cohort {
   return {

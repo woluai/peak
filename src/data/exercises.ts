@@ -473,7 +473,7 @@ export const EXERCISES: ExerciseDef[] = [
   { id: "reverse-pec-deck", name: "Reverse Pec Deck", movementPattern: "isolation", equipment: "machine", primaryMuscles: ["rear_delt"], secondaryMuscles: ["trap"], muscleWeights: { rear_delt: 0.7, trap: 0.3 }, dimension: "strength" },
 
   // ── Vertical pull (extended) ─────────────────────────────────────────────────
-  { id: "weighted-pullup", name: "Weighted Pull-up", movementPattern: "vertical_pull", equipment: "bodyweight", primaryMuscles: ["lat"], secondaryMuscles: ["biceps", "rear_delt", "trap"], muscleWeights: { lat: 0.55, biceps: 0.25, rear_delt: 0.1, trap: 0.1 }, dimension: "strength" },
+  { id: "weighted-pullup", name: "Weighted Pull-up", movementPattern: "vertical_pull", equipment: "bodyweight", primaryMuscles: ["lat"], secondaryMuscles: ["biceps", "rear_delt", "trap"], muscleWeights: { lat: 0.55, biceps: 0.25, rear_delt: 0.1, trap: 0.1 }, dimension: "strength", isBodyweight: true },
   { id: "assisted-pullup", name: "Assisted Pull-up", movementPattern: "vertical_pull", equipment: "machine", primaryMuscles: ["lat"], secondaryMuscles: ["biceps", "rear_delt"], muscleWeights: { lat: 0.55, biceps: 0.25, rear_delt: 0.1, trap: 0.1 }, dimension: "strength", isBodyweight: true, assisted: true },
 
   // ── Squat (extended) ─────────────────────────────────────────────────────────

@@ -4,15 +4,16 @@
 // its launch confidence ceiling (cold-start honesty, §5.3). Leaves are the only
 // level carrying a percentile; everything above is a rollup (§2.6).
 
-import type { CapabilityLeaf, DimensionId, DimensionMeta, LeafId, MuscleGroup, WorkoutType } from "../types";
+import type { CapabilityLeaf, DimensionId, DimensionMeta, LeafId, MuscleGroup, NormalizerSpec, WorkoutType } from "../types";
 import { DIM_WEIGHT, STALE_DAYS } from "../constants";
+import { MUSCLE_LIFT } from "./distributions/strength";
 
 // Dimensions no longer own colours (DESIGN.md: no category colour); every dimension
 // draws in ink. The field stays so callers keep working.
 const DIM_INK = "#F1F6F5";
 
 export const DIMENSIONS: DimensionMeta[] = [
-  { id: "strength", label: "Strength", blurb: "The largest capability surface — per-muscle strength inferred from your lifts plus benchmark 1RMs, conditioned on your frame.", weight: DIM_WEIGHT.strength, color: DIM_INK, performed: true },
+  { id: "strength", label: "Strength", blurb: "How much you can lift, against people who train at your sex, height and age. Each muscle stands at its best lift.", weight: DIM_WEIGHT.strength, color: DIM_INK, performed: true },
   { id: "power", label: "Power", blurb: "Rate of force — how fast you can express strength. Jumps and throws vs your build.", weight: DIM_WEIGHT.power, color: DIM_INK, performed: true },
   { id: "muscular_endurance", label: "Endurance", blurb: "Reps and holds to local muscular fatigue — distinct from whole-body aerobic capacity.", weight: DIM_WEIGHT.muscular_endurance, color: DIM_INK, performed: true },
   { id: "aerobic", label: "Stamina", blurb: "Sustained aerobic output — age-graded running and VO₂ base.", weight: DIM_WEIGHT.aerobic, color: DIM_INK, performed: true },
@@ -20,7 +21,7 @@ export const DIMENSIONS: DimensionMeta[] = [
   { id: "mobility", label: "Mobility", blurb: "Range of motion per joint, conditioned on your build.", weight: DIM_WEIGHT.mobility, color: DIM_INK, performed: true },
   { id: "balance", label: "Balance & stability", blurb: "Postural and dynamic stability. Launches low-confidence — population norms are thin.", weight: DIM_WEIGHT.balance, color: DIM_INK, performed: true, lowConfidence: true },
   { id: "agility", label: "Agility & coordination", blurb: "Change of direction and coordination. Lowest-confidence — coming in a later release.", weight: DIM_WEIGHT.agility, color: DIM_INK, performed: true, lowConfidence: true },
-  { id: "body_composition", label: "Body composition", blurb: "Fat-vs-lean (FFMI + body-fat band), never BMI. Tracked, not ranked: it isn't an ability.", weight: DIM_WEIGHT.body_composition, color: DIM_INK, performed: true },
+  { id: "body_composition", label: "Weight and body fat", blurb: "Yours to change, so they're goals and never part of a rank.", weight: DIM_WEIGHT.body_composition, color: DIM_INK, performed: false },
   { id: "consistency", label: "Consistency", blurb: "Momentum — did you show up. Scored on its own track, never blended into the Peak Score.", weight: 0, color: DIM_INK, performed: false },
 ];
 
@@ -62,17 +63,19 @@ function leaf(l: Omit<CapabilityLeaf, "staleAfterDays"> & { staleAfterDays?: num
   return { staleAfterDays: l.staleAfterDays ?? STALE_DAYS[l.dimension] ?? 60, ...l };
 }
 
-const HC = "height_conditioned_strength" as const;
+// A new version makes stored lift scores play back from the log (game.ts replayLifts): raise it when a standard changes.
+const LIFT_NORM: NormalizerSpec = { method: "lift_standard", version: "3", conditionsOn: ["sex", "height", "age"] };
 
-// ── Inferred per-muscle strength leaves (§4.3) — body-map detail ─────────────
-// All `inferred`, normalized by height_conditioned_strength, fed passively by
-// logged sets via each exercise's muscleWeights. Launch low-confidence (bridge).
+// ── Per-muscle strength leaves (§4.3) — body-map detail ──────────────────────
+// Each stands at its best-ranked lift (engine/ranks.ts). A muscle with no lift anyone has
+// measured well (MUSCLE_LIFT) is carried but not scored. Strength is push, pull and legs in
+// equal parts, so the last two sub-categories wait for their muscles.
 const MUSCLE_SUBCAT: Record<MuscleGroup, string> = {
-  chest: "strength.push", front_delt: "strength.push", triceps: "strength.push",
-  side_delt: "strength.shoulders", rear_delt: "strength.shoulders", trap: "strength.shoulders",
+  chest: "strength.push", front_delt: "strength.push", side_delt: "strength.push", triceps: "strength.push",
   lat: "strength.pull", biceps: "strength.pull", forearms: "strength.pull",
-  quads: "strength.legs", glutes: "strength.legs", hamstrings: "strength.legs", calves: "strength.legs", tibialis: "strength.legs",
-  abs: "strength.core", obliques: "strength.core", lower_back: "strength.core",
+  quads: "strength.legs", glutes: "strength.legs", hamstrings: "strength.legs", lower_back: "strength.legs", calves: "strength.legs", tibialis: "strength.legs",
+  rear_delt: "strength.shoulders", trap: "strength.shoulders",
+  abs: "strength.core", obliques: "strength.core",
 };
 
 const MUSCLE_LABEL: Record<MuscleGroup, string> = {
@@ -97,18 +100,18 @@ const muscleLeaves: CapabilityLeaf[] = ALL_MUSCLES.map((mg) =>
     muscleGroups: [mg],
     movementPatterns: [],
     contributingExerciseIds: [],
-    normalizer: { method: HC, version: "1", conditionsOn: ["sex", "height", "age"] },
+    normalizer: LIFT_NORM,
     unit: "kg",
-    launchConfidenceCeiling: 0.5,
+    deferred: !MUSCLE_LIFT[mg],
   }),
 );
 
-// ── Direct benchmark lifts (§2.1) ────────────────────────────────────────────
+// ── The four lifts with a rank test (§2.1) ───────────────────────────────────
 const benchmarkLifts: CapabilityLeaf[] = [
-  leaf({ id: "strength.bench_1rm", label: "Bench press 1RM", dimension: "strength", subCategory: "strength.benchmark_lifts", kind: "direct", muscleGroups: ["chest", "front_delt", "triceps"], movementPatterns: ["horizontal_push"], contributingExerciseIds: ["barbell-bench-press"], normalizer: { method: HC, version: "1", conditionsOn: ["sex", "height", "age"] }, unit: "kg", launchConfidenceCeiling: 0.6 }),
-  leaf({ id: "strength.squat_1rm", label: "Back squat 1RM", dimension: "strength", subCategory: "strength.benchmark_lifts", kind: "direct", muscleGroups: ["quads", "glutes"], movementPatterns: ["squat"], contributingExerciseIds: ["barbell-back-squat"], normalizer: { method: HC, version: "1", conditionsOn: ["sex", "height", "age"] }, unit: "kg", launchConfidenceCeiling: 0.6 }),
-  leaf({ id: "strength.deadlift_1rm", label: "Deadlift 1RM", dimension: "strength", subCategory: "strength.benchmark_lifts", kind: "direct", muscleGroups: ["glutes", "hamstrings", "lower_back"], movementPatterns: ["hinge"], contributingExerciseIds: ["barbell-deadlift"], normalizer: { method: HC, version: "1", conditionsOn: ["sex", "height", "age"] }, unit: "kg", launchConfidenceCeiling: 0.6 }),
-  leaf({ id: "strength.ohp_1rm", label: "Overhead press 1RM", dimension: "strength", subCategory: "strength.benchmark_lifts", kind: "direct", muscleGroups: ["front_delt", "side_delt", "triceps"], movementPatterns: ["vertical_push"], contributingExerciseIds: ["barbell-overhead-press"], normalizer: { method: HC, version: "1", conditionsOn: ["sex", "height", "age"] }, unit: "kg", launchConfidenceCeiling: 0.6 }),
+  leaf({ id: "strength.bench_1rm", label: "Bench press 1RM", dimension: "strength", subCategory: "strength.benchmark_lifts", kind: "direct", muscleGroups: ["chest", "front_delt", "triceps"], movementPatterns: ["horizontal_push"], contributingExerciseIds: ["barbell-bench-press"], normalizer: LIFT_NORM, unit: "kg", viaMuscles: true }),
+  leaf({ id: "strength.squat_1rm", label: "Back squat 1RM", dimension: "strength", subCategory: "strength.benchmark_lifts", kind: "direct", muscleGroups: ["quads", "glutes"], movementPatterns: ["squat"], contributingExerciseIds: ["barbell-back-squat"], normalizer: LIFT_NORM, unit: "kg", viaMuscles: true }),
+  leaf({ id: "strength.deadlift_1rm", label: "Deadlift 1RM", dimension: "strength", subCategory: "strength.benchmark_lifts", kind: "direct", muscleGroups: ["glutes", "hamstrings", "lower_back"], movementPatterns: ["hinge"], contributingExerciseIds: ["barbell-deadlift"], normalizer: LIFT_NORM, unit: "kg", viaMuscles: true }),
+  leaf({ id: "strength.ohp_1rm", label: "Overhead press 1RM", dimension: "strength", subCategory: "strength.benchmark_lifts", kind: "direct", muscleGroups: ["front_delt", "side_delt", "triceps"], movementPatterns: ["vertical_push"], contributingExerciseIds: ["barbell-overhead-press"], normalizer: LIFT_NORM, unit: "kg", viaMuscles: true }),
 ];
 
 // ── Other performed dimensions ───────────────────────────────────────────────
@@ -158,30 +161,11 @@ const otherLeaves: CapabilityLeaf[] = [
   // agility — deferred (carried in taxonomy, not scored at launch)
   leaf({ id: "agility.5_10_5", label: "5-10-5 pro agility", dimension: "agility", subCategory: "agility.change_of_direction", kind: "direct", muscleGroups: [], movementPatterns: ["run"], contributingExerciseIds: [], normalizer: { method: "agility_norm", version: "1", conditionsOn: ["sex", "age"] }, unit: "sec", launchConfidenceCeiling: 0.35, deferred: true }),
   leaf({ id: "agility.t_test", label: "T-test", dimension: "agility", subCategory: "agility.coordination", kind: "direct", muscleGroups: [], movementPatterns: ["run"], contributingExerciseIds: [], normalizer: { method: "agility_norm", version: "1", conditionsOn: ["sex", "age"] }, unit: "sec", launchConfidenceCeiling: 0.33, deferred: true }),
-
-  // body_composition
-  leaf({ id: "body_composition.ffmi", label: "FFMI (lean mass)", dimension: "body_composition", subCategory: "body_composition.lean", kind: "direct", muscleGroups: [], movementPatterns: [], contributingExerciseIds: [], normalizer: { method: "ffmi", version: "1", conditionsOn: ["sex", "age"] }, unit: "kg/m2", launchConfidenceCeiling: 0.85 }),
-  leaf({ id: "body_composition.bf_band", label: "Body-fat band", dimension: "body_composition", subCategory: "body_composition.fat", kind: "direct", muscleGroups: [], movementPatterns: [], contributingExerciseIds: [], normalizer: { method: "bf_band", version: "1", conditionsOn: ["sex", "age"] }, unit: "percent", launchConfidenceCeiling: 0.85 }),
 ];
 
 export const LEAVES: CapabilityLeaf[] = [...benchmarkLifts, ...muscleLeaves, ...otherLeaves];
 
 export const LEAF_BY_ID: Record<string, CapabilityLeaf> = Object.fromEntries(LEAVES.map((l) => [l.id, l]));
-
-// Sub-category display labels.
-export const SUBCAT_LABEL: Record<string, string> = {
-  "strength.benchmark_lifts": "Benchmark Lifts",
-  "strength.push": "Push", "strength.shoulders": "Shoulders", "strength.pull": "Pull",
-  "strength.legs": "Legs", "strength.core": "Core",
-  "power.lower_body": "Lower Body", "power.upper_body": "Upper Body",
-  "me.upper_push": "Upper Push", "me.upper_pull": "Upper Pull", "me.core": "Core", "me.lower": "Lower",
-  "aerobic.running": "Running", "aerobic.vo2": "Aerobic Base", "aerobic.events": "Endurance Events",
-  "anaerobic.sprint": "Sprint", "anaerobic.power_endurance": "Power-Endurance",
-  "mobility.joint": "Joint ROM",
-  "balance.static": "Static", "balance.dynamic": "Dynamic",
-  "agility.change_of_direction": "Change of Direction", "agility.coordination": "Coordination",
-  "body_composition.lean": "Lean Mass", "body_composition.fat": "Leanness",
-};
 
 // True iff the leaf's dimension is part of the active product cut.
 export function isLeafEnabled(leafId: LeafId): boolean {

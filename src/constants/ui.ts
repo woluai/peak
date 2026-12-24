@@ -26,6 +26,7 @@ export const Z_INDEX = {
   sessionEditor: 82,   // a past workout being written or corrected (SessionEditor)
   routineEditor: 83,   // the routine builder (RoutineBuilder)
   exerciseDetail: 84,  // exercise/effort page (ExerciseDetail); every list of exercises can open it
+  standards: 86,       // strength standards (Standards); from an exercise or a stat
   picker: 90,          // exercise picker and the other sheets over a page
   exerciseForm: 92,    // your own exercise (ExerciseForm), from the picker or its page
   modal: 95,           // the clock on a timed set, and the undo bar

@@ -46,7 +46,7 @@ function Before({ leafId, onClose }: { leafId: LeafId; onClose: () => void }) {
   const { data } = s;
   const sys = data.unitSystem;
   const build = data.biometric?.build;
-  const at = useMemo(() => testStanding(leafId, data, nowISO()), [data, leafId]);
+  const at = useMemo(() => testStanding(leafId, data), [data, leafId]);
   const proto = BENCHMARK_BY_LEAF[leafId];
   if (!build || !proto) return null;
   const next = at && nextGrade(at.score);

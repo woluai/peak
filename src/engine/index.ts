@@ -1,53 +1,46 @@
 // Peak scoring engine — the integration surface the store/UI calls.
 //
 // recomputeAll(data, asOf) is the single pure entry point: it rebuilds leafScores
-// (from benchmark results [direct], composition [body_composition leaves], and
-// inferred muscle estimates [strength.<muscle>]), muscleEstimates, and the
-// consistency track from the raw event store, preserving trajectory history and
-// never fabricating an untested value. Selectors (getHeadlineAndDimensions,
-// getMethodologyNotes) and a scoreBenchmark helper round out the surface.
+// (from tests, logged evidence and every ranked lift), muscleEstimates, and the consistency track from the
+// raw event store, preserving trajectory history and never fabricating an untested
+// value. Selectors (getHeadlineAndDimensions, getMethodologyNotes) and a
+// scoreBenchmark helper round out the surface.
 //
 // PURE / DETERMINISTIC given (data, asOf).
 
 import type {
   BenchmarkResult,
   BuildSnapshot,
-  CompositionSnapshot,
   Headline,
   LeafId,
   LeafScore,
   MeasurementId,
   MethodologyNote,
   MuscleGroup,
-  MuscleGroupEstimate,
   PeakData,
-  Quantity,
   RawMeasurement,
-  ScorePoint,
+  Sex,
 } from "../types";
 import { MODELS, PEAK_CAP } from "../constants";
-import { LEAF_BY_ID } from "../data/capabilityTree";
-import { standardEquivFactor, variantConfidenceFactor } from "../data/benchmarkVariants";
+import { LEAF_BY_ID, LEAVES } from "../data/capabilityTree";
 import { lookupCohortDist, methodologyNoteFor } from "../data/distributions";
+import { MUSCLE_LIFT } from "../data/distributions/strength";
 import { buildCohort } from "./cohort";
-import { est1RM } from "./math";
 import {
   scoreLeafRaw,
   tierForPercentile,
   percentileInGaussian,
-  peakScoreFromPercentile,
   daysBetween,
   recencyFactor,
   leafConfidence,
   distributionDepthOf,
-  appendScorePoint,
 } from "./score";
 import { computeHeadline } from "./rollup";
 import type { DimensionRollup } from "./rollup";
-import { inferMuscleStrength } from "./infer";
+import { liftRanks, muscleRanks, standingOn, testMax, type LiftRank } from "./ranks";
 import { computeConsistency } from "./consistency";
 import { loggedEvidence } from "./evidence";
-import { compositionSnapshotFrom, compositionLeafPercentiles, applyFloorGuard } from "./composition";
+import { applyFloorGuard } from "./composition";
 
 // ── Re-exports: the UI imports engine helpers from one place ────────────────
 export {
@@ -60,7 +53,8 @@ export {
 } from "./score";
 export { computeHeadline, rollupDimension } from "./rollup";
 export type { DimensionRollup, SubcategoryRollup, Eligibility } from "./rollup";
-export { inferMuscleStrength } from "./infer";
+export { liftRanks } from "./ranks";
+export type { LiftRank } from "./ranks";
 export { regionTrainingForGroup } from "./regions";
 export type { RegionTraining, RegionTrainingResult } from "./regions";
 export { computeRecovery, recoveryColor, soreness, RECOVERY } from "./recovery";
@@ -68,18 +62,8 @@ export type { RecoverySnapshot, MuscleRecovery, Soreness } from "./recovery";
 export { computeConsistency } from "./consistency";
 export { backToBack, computeWeekStatus, matchItems, missedLately, mondayIndex, moveItem, planGrid, planIsEmpty, weekStreak, EMPTY_WEEK_DAYS } from "./weeklyPlan";
 export type { WeekStatus, WeekDayStatus, DayKind } from "./weeklyPlan";
-export { project, projectToTarget } from "./projection";
-export {
-  compositionSnapshotFrom,
-  idealWeightRange,
-  ffmiOf,
-  leanMassKg,
-  bfBandOf,
-  belowEssentialFloor,
-  effectiveBfForScoring,
-  applyFloorGuard,
-  muscularityPrior,
-} from "./composition";
+export { projectToTarget } from "./projection";
+export { compositionSnapshotFrom } from "./composition";
 export {
   ageYearsFrom,
   ageBandOf,
@@ -97,16 +81,11 @@ export {
  * The scalar is in the LEAF's declared unit (e.g. seconds for runs, kg for lifts,
  * reps for endurance). Returns null when the union has no usable value for the leaf.
  */
-export function rawScalarFor(leafId: LeafId, raw: RawMeasurement): number | null {
+export function rawScalarFor(leafId: LeafId, raw: RawMeasurement, sex: Sex): number | null {
   const leaf = LEAF_BY_ID[leafId];
   switch (raw.kind) {
-    case "max_load": {
-      // For a 1RM leaf, a multi-rep max_load is converted to est-1RM (Epley), then
-      // re-expressed onto the STANDARD movement's curve via the variant factor
-      // (1.0 for the standard / barbell). §4.2 flexible benchmarking.
-      const est1rm = est1RM(raw.load.value, raw.reps);
-      return est1rm * standardEquivFactor(raw.variantId);
-    }
+    case "max_load":
+      return testMax(raw, sex); // §4.2 — any variant, as the standard lift's one-rep max
     case "rep_max":
       return raw.reps; // bodyweight-movement rep counts
     case "time_for_distance":
@@ -122,9 +101,6 @@ export function rawScalarFor(leafId: LeafId, raw: RawMeasurement): number | null
       return raw.duration.value;
     case "rom":
       return raw.angle.value;
-    case "composition":
-      // Composition is handled via compositionSnapshotFrom, not this path.
-      return leaf?.unit === "kg/m2" ? raw.ffmi.value : raw.bodyFatPct.value;
     case "jump_height":
       return raw.height.value;
     case "throw_distance":
@@ -152,7 +128,7 @@ export function scoreBenchmark(
   asOf: string,
 ): BenchmarkResult {
   const leaf = LEAF_BY_ID[protocolLeafId];
-  const scalar = rawScalarFor(protocolLeafId, raw);
+  const scalar = rawScalarFor(protocolLeafId, raw, build.sex);
   const cohort = buildCohort(build);
   const dist = lookupCohortDist(protocolLeafId, cohort);
 
@@ -190,16 +166,11 @@ export function scoreBenchmark(
   const guardApplied = guarded !== scalar;
 
   const percentileRaw = percentileInGaussian(guarded, dist);
-  // A non-standard variant (e.g. dumbbell bench) is a converted measurement → an
-  // honest confidence haircut vs the literal standard test (§4.2).
-  const variantConf = raw.kind === "max_load" ? variantConfidenceFactor(raw.variantId) : 1.0;
   const confidence = leafConfidence(leaf, dist, {
     distributionDepth: distributionDepthOf(dist),
     measurementQuality: 1.0, // benchmark = top of the ladder
     recency: 1,
-    // a converted variant is shaded via the (un-capped) inference-chain factor, so the
-    // haircut survives even when the leaf's launch ceiling is below the variant factor.
-    inferenceChainLength: variantConf,
+    inferenceChainLength: 1,
   });
 
   return {
@@ -220,10 +191,6 @@ function latestBuild(data: PeakData): BuildSnapshot | null {
   return data.biometric?.build ?? null;
 }
 
-function latestComposition(data: PeakData): CompositionSnapshot | null {
-  return data.biometric?.latestComposition ?? null;
-}
-
 /** Most recent benchmark result per leaf (by performedAt). */
 function latestBenchmarkByLeaf(results: BenchmarkResult[]): Record<LeafId, BenchmarkResult> {
   const out: Record<LeafId, BenchmarkResult> = {};
@@ -232,90 +199,6 @@ function latestBenchmarkByLeaf(results: BenchmarkResult[]): Record<LeafId, Bench
     if (!cur || r.performedAt > cur.performedAt) out[r.leafId] = r;
   }
   return out;
-}
-
-/** Convert a MuscleGroupEstimate into a strength.<muscle> LeafScore (or null if untested). */
-function muscleEstimateToLeafScore(
-  est: MuscleGroupEstimate,
-  build: BuildSnapshot,
-  asOf: string,
-  existing: LeafScore | undefined,
-): LeafScore | null {
-  const leafId = `strength.${est.muscleGroup}`;
-  if (est.percentileRaw == null) return null; // untested → leaf stays absent
-  const priorHistory: ScorePoint[] = existing?.history ? [...existing.history] : [];
-  const point: ScorePoint = {
-    at: asOf,
-    percentileRaw: est.percentileRaw,
-    cappedPercentile: est.cappedPercentile,
-    normalizedValue: est.normalizedValue ?? undefined,
-  };
-  const raw: Quantity | undefined = est.estStrength ?? undefined;
-  return {
-    leafId,
-    raw,
-    rawSource: "logged_set",
-    contributingSetIds: est.contributingSetIds,
-    normalized: est.normalizedValue ?? undefined,
-    normalizerMethod: LEAF_BY_ID[leafId]?.normalizer.method,
-    normalizerVersion: LEAF_BY_ID[leafId]?.normalizer.version,
-    percentileRaw: est.percentileRaw,
-    cappedPercentile: est.cappedPercentile,
-    peakScore: est.peakScore,
-    tier: est.tier,
-    isPeak: (est.peakScore ?? 0) >= PEAK_CAP,
-    buildSnapshot: build,
-    confidence: est.confidence,
-    distributionId: undefined,
-    computedAt: asOf,
-    state: est.source === "inferred-strength" ? "inferred" : "measured",
-    coverage: 1,
-    eligible: true,
-    history: appendScorePoint(priorHistory, point),
-  };
-}
-
-/** Build a body_composition.* LeafScore from the composition snapshot, or null if untested. */
-function compositionLeafScore(
-  leafId: "body_composition.ffmi" | "body_composition.bf_band",
-  snap: CompositionSnapshot,
-  build: BuildSnapshot,
-  asOf: string,
-  existing: LeafScore | undefined,
-): LeafScore | null {
-  const pcts = compositionLeafPercentiles(snap);
-  const which = leafId === "body_composition.ffmi" ? pcts.ffmi : pcts.bf;
-  if (which.percentileRaw == null) return null;
-  const priorHistory: ScorePoint[] = existing?.history ? [...existing.history] : [];
-  const raw: Quantity | undefined =
-    leafId === "body_composition.ffmi" ? snap.ffmi ?? undefined : snap.bodyFatPct ?? undefined;
-  const point: ScorePoint = {
-    at: asOf,
-    percentileRaw: which.percentileRaw,
-    cappedPercentile: which.capped,
-  };
-  // Recompute confidence the same way compositionSnapshotFrom did for FFMI; reuse
-  // its provenance confidence for both leaves as a reasonable beta approximation.
-  const confidence = snap.provenance.confidence ?? null;
-  return {
-    leafId,
-    raw,
-    rawSource: "health_integration",
-    normalizerMethod: LEAF_BY_ID[leafId]?.normalizer.method,
-    normalizerVersion: LEAF_BY_ID[leafId]?.normalizer.version,
-    percentileRaw: which.percentileRaw,
-    cappedPercentile: which.capped,
-    peakScore: peakScoreFromPercentile(which.percentileRaw),
-    tier: which.tier,
-    isPeak: (peakScoreFromPercentile(which.percentileRaw) ?? 0) >= PEAK_CAP,
-    buildSnapshot: build,
-    confidence,
-    computedAt: asOf,
-    state: "measured",
-    coverage: 1,
-    eligible: true,
-    history: appendScorePoint(priorHistory, point),
-  };
 }
 
 /**
@@ -339,35 +222,33 @@ export function recomputeAll(data: PeakData, asOf: string): PeakData {
     };
   }
 
-  // 1) Direct benchmark leaves — score the latest result per leaf.
+  // 1) Direct benchmark leaves — score the latest result per leaf. Lifts come from step 2.
   const latestBench = latestBenchmarkByLeaf(data.benchmarkResults ?? []);
   for (const [leafId, result] of Object.entries(latestBench)) {
     const daysSince = daysBetween(result.performedAt, asOf);
     const leaf = LEAF_BY_ID[leafId];
-    const scalar = leaf ? rawScalarFor(leafId, result.raw) : null;
+    if (!leaf || leaf.viaMuscles) continue;
+    const scalar = rawScalarFor(leafId, result.raw, build.sex);
     if (scalar == null) continue;
-    // A converted variant (e.g. dumbbell bench) is shaded down vs the literal test.
-    const variantConf = result.raw.kind === "max_load" ? variantConfidenceFactor(result.raw.variantId) : 1.0;
     const score = scoreLeafRaw(leafId, scalar, result.buildSnapshot ?? build, {
       source: "benchmark",
       provenanceSource: "measured",
       state: "measured",
       asOf,
       // recency relative to when the benchmark was actually performed.
-      measurementQuality: recencyFactor(0, leaf?.staleAfterDays ?? 60),
-      // a converted variant (e.g. dumbbell bench) is shaded down vs the literal test.
-      inferenceChainLength: variantConf,
+      measurementQuality: recencyFactor(0, leaf.staleAfterDays),
+      inferenceChainLength: 1,
       existing: prevScores[leafId],
     });
     // Override recency-aware confidence using the true age of the benchmark.
-    if (score.confidence != null && leaf) {
+    if (score.confidence != null) {
       const dist = lookupCohortDist(leafId, buildCohort(result.buildSnapshot ?? build));
       if (dist) {
         score.confidence = leafConfidence(leaf, dist, {
           distributionDepth: distributionDepthOf(dist),
           measurementQuality: 1.0,
           recency: recencyFactor(daysSince, leaf.staleAfterDays),
-          inferenceChainLength: variantConf,
+          inferenceChainLength: 1,
         });
         score.state = daysSince > leaf.staleAfterDays ? "stale" : "measured";
       }
@@ -375,11 +256,9 @@ export function recomputeAll(data: PeakData, asOf: string): PeakData {
     leafScores[leafId] = score;
   }
 
-  // 1b) Runs and max-rep sets that prove more than the last test did. Barbell lifts are
-  // left to step 2, which already scores the same sets by muscle.
+  // 1b) Runs and max-rep sets that prove more than the last test did.
   for (const [leafId, ev] of Object.entries(loggedEvidence(data.sessions ?? [], asOf))) {
     const leaf = LEAF_BY_ID[leafId];
-    if (leaf.dimension === "strength") continue;
     const score = scoreLeafRaw(leafId, ev.value, build, {
       source: "logged_set",
       provenanceSource: "inferred-related",
@@ -393,28 +272,30 @@ export function recomputeAll(data: PeakData, asOf: string): PeakData {
     leafScores[leafId] = score;
   }
 
-  // 2) Inferred per-muscle strength → strength.<muscle> leaves.
-  const muscleEstimates = inferMuscleStrength(data.sessions ?? [], build, asOf);
-  for (const g of Object.keys(muscleEstimates) as MuscleGroup[]) {
-    const est = muscleEstimates[g];
-    if (!est) continue;
-    const leafId = `strength.${g}`;
-    // A direct benchmark for this leaf (if any) wins over inference.
-    if (leafScores[leafId]) continue;
-    const ls = muscleEstimateToLeafScore(est, build, asOf, prevScores[leafId]);
-    if (ls) leafScores[leafId] = ls;
+  // 2) Strength: the four lifts with a test, then each muscle at its best-ranked lift.
+  const ranks = liftRanks(data, asOf);
+  const lifted = (leafId: LeafId, kg: number, r: LiftRank): LeafScore => {
+    const tested = r.test != null;
+    const score = scoreLeafRaw(leafId, kg, build, {
+      source: tested ? "benchmark" : "logged_set",
+      provenanceSource: tested ? "measured" : "inferred-strength",
+      state: tested ? "measured" : "inferred",
+      asOf,
+      measurementQuality: (tested ? 1 : 0.85) * recencyFactor(daysBetween(r.at, asOf), LEAF_BY_ID[leafId].staleAfterDays),
+      inferenceChainLength: 1,
+      existing: prevScores[leafId],
+    });
+    if (r.old) score.state = "stale";
+    return (leafScores[leafId] = score);
+  };
+  for (const { id, viaMuscles, contributingExerciseIds: [lift] } of LEAVES) {
+    if (viaMuscles && ranks[lift]) lifted(id, ranks[lift].kg, ranks[lift]);
   }
-
-  // 3) Body-composition leaves from the latest composition snapshot.
-  let comp = latestComposition(data);
-  if (!comp && build.bodyweightKg != null) {
-    comp = compositionSnapshotFrom(build.bodyweightKg, build.bodyFatPct, build, { asOf });
-  }
-  if (comp) {
-    for (const leafId of ["body_composition.ffmi", "body_composition.bf_band"] as const) {
-      const ls = compositionLeafScore(leafId, comp, build, asOf, prevScores[leafId]);
-      if (ls) leafScores[leafId] = ls;
-    }
+  const muscleEstimates: PeakData["muscleEstimates"] = {};
+  for (const [muscle, r] of Object.entries(muscleRanks(ranks)) as [MuscleGroup, LiftRank][]) {
+    const kg = standingOn(MUSCLE_LIFT[muscle]!, r, buildCohort(build));
+    const { percentileRaw, peakScore } = lifted(`strength.${muscle}`, kg, r);
+    muscleEstimates[muscle] = { exerciseId: r.exerciseId, estStrength: { value: kg, unit: "kg" }, percentileRaw: percentileRaw!, peakScore: peakScore!, at: r.at };
   }
 
   return {

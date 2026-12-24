@@ -1,15 +1,18 @@
 // Peak — a goal as a ladder toward your ceiling: the score values you've reached,
 // where you are, the tiers still ahead and the target, plus the capabilities behind
-// it. Scores are the app's 0–100 rating. PURE given (goal, data, now); a date only
-// ever comes from a real projection.
+// it. Scores are the app's 0–100 rating. A goal for your weight or body fat has no score:
+// it runs from the last time you measured before setting it to the target. PURE given
+// (goal, data, now); a date only ever comes from a real projection.
 
 import type { CapabilityLeaf, GoalV3, PeakData, ScorePoint, TierId } from "../types";
-import { PROJ, TIER_BANDS } from "../constants";
+import { TIER_BANDS } from "../constants";
 import { DIM_META, LEAF_BY_ID, isDimensionEnabled, leavesForDimension, leavesForSubcategory } from "../data/capabilityTree";
 import { lookupCohortDist } from "../data/distributions";
 import { buildCohort } from "./cohort";
+import { leanKg, weeksTo, weightAt, type Range } from "./composition";
 import { testStanding } from "./game";
-import { peakScoreFromPercentile, rawAtPercentile } from "./score";
+import { liftRanks } from "./ranks";
+import { peakScoreFromPercentile, percentileInGaussian, rawAtPercentile } from "./score";
 import { rollupDimension } from "./rollup";
 import { projectToTarget } from "./projection";
 import { localDayKey } from "../utils/date";
@@ -39,15 +42,25 @@ export type GoalLadder = {
   leaves: LeafTrack[];         // tested first
   window: { low: Date; high: Date } | null;
   status: EtaStatus;
+  perWeek?: number;            // weight or body fat: how much it has moved a week, once there's a window
+  healthy?: Range | null;      // …and the weeks it takes at a healthy pace
 };
 
-const WEEK_MS = 7 * 86_400_000;
+const DAY_MS = 86_400_000, WEEK_MS = 7 * DAY_MS;
 const MAX_ETA_WEEKS = 260; // beyond five years the slope is noise, not a date
 
 const scoreOf = (percentile: number | null): number | null => {
   const s = peakScoreFromPercentile(percentile);
   return s == null ? null : Math.round(s * 100);
 };
+
+/** A goal's target as a percentile. */
+function targetOf(goal: GoalV3, data: PeakData): number | undefined {
+  const { nodeId, targetPercentileRaw, targetQuantity } = goal.target ?? {};
+  const build = data.biometric?.build;
+  const dist = nodeId && targetQuantity && build ? lookupCohortDist(nodeId, buildCohort(build)) : null;
+  return dist && targetQuantity ? percentileInGaussian(targetQuantity.value, dist) : targetPercentileRaw;
+}
 
 /** History gains a point on every recompute, so keep only where the value changed. */
 function track(leaf: CapabilityLeaf, data: PeakData): LeafTrack {
@@ -71,7 +84,67 @@ function dailyPoints(history: ScorePoint[]): ScorePoint[] {
   return [...byDay.values()];
 }
 
+/** When a trend reaches its target, or why nobody can say yet. */
+function arrival(points: ScorePoint[], target: number, now: Date): Pick<GoalLadder, "window" | "status" | "perWeek"> {
+  const proj = projectToTarget(points, target);
+  if (proj.state === "no_trend") return { window: null, status: "no_trend" };
+  if (proj.state === "insufficient_data") return { window: null, status: "few_points" };
+  // Weeks count from the newest result the projection was fitted on.
+  const from = new Date(points[points.length - 1].at).getTime();
+  const low = from + proj.etaWeeks.low * WEEK_MS, high = from + proj.etaWeeks.high * WEEK_MS;
+  if (proj.etaWeeks.high > MAX_ETA_WEEKS) return { window: null, status: "too_far" };
+  if (high <= now.getTime()) return { window: null, status: "few_points" }; // stale: the window already passed
+  return { window: { low: new Date(Math.max(low, now.getTime())), high: new Date(high) }, status: "ok", perWeek: proj.perWeek };
+}
+
+// ── Weight and body fat ──────────────────────────────────────────────────────
+export type BodyMeasure = "weight" | "fat";
+type Result = { at: Date; value: number };
+type BodyGoal = { id: BodyMeasure; target: number; points: Result[] };
+
+/** The measure a goal is about, when it's about the body itself. */
+export const bodyMeasureOf = (goal: GoalV3): BodyMeasure | null => {
+  const id = goal.target?.nodeId;
+  return goal.target?.targetQuantity && (id === "weight" || id === "fat") ? id : null;
+};
+
+/** A body goal and every result toward it, one a day, from the last before it was set (or else the first since). */
+function bodyGoal(goal: GoalV3, data: PeakData): BodyGoal | null {
+  const id = bodyMeasureOf(goal);
+  if (!id) return null;
+  const all = data.measurements.filter((m) => m.values[id] != null).reverse(); // oldest first
+  const start = Math.max(0, all.filter((m) => m.at <= goal.createdAt).length - 1);
+  const daily = new Map(all.slice(start).map((m) => [localDayKey(new Date(m.at)), { at: new Date(m.at), value: m.values[id]! }]));
+  return { id, target: goal.target!.targetQuantity!.value, points: [...daily.values()] };
+}
+
+/** How much of the way a value is, down or up. Within 0.05 is there, because that's how it reads on screen. */
+function shareOf(value: number, { target, points: [{ value: from }] }: BodyGoal): number {
+  if (Math.abs(target - value) < 0.05) return 1;
+  return target === from ? 0 : (value - from) / (target - from);
+}
+
+/** Getting there once is getting there: weight swings from day to day, and the next morning doesn't take it back. */
+const reachedBody = (b: BodyGoal) => b.points.some((p) => shareOf(p.value, b) >= 1);
+
+function bodyLadder(b: BodyGoal, data: PeakData, now: Date): GoalLadder {
+  const ladder: GoalLadder = { leaf: null, current: null, target: null, rungs: [], leaves: [], window: null, status: "few_points" };
+  const { points } = b, last = points[points.length - 1];
+  if (!last) return ladder;
+  if (reachedBody(b)) return { ...ladder, status: "reached" };
+  const latest = (id: BodyMeasure) => data.measurements.find((m) => m.values[id] != null)?.values[id];
+  const kg = latest("weight"), fat = latest("fat");
+  const goalKg = b.id === "weight" ? b.target : kg && fat && weightAt(leanKg(kg, fat), b.target);
+  if (kg && goalKg) ladder.healthy = weeksTo(kg, goalKg);
+  // A few days of weigh-ins are no trend.
+  if (last.at.getTime() - points[0].at.getTime() < 14 * DAY_MS) return ladder;
+  const eta = arrival(points.map((p) => ({ at: p.at.toISOString(), percentileRaw: null, cappedPercentile: null, normalizedValue: shareOf(p.value, b) })), 1, now);
+  return { ...ladder, ...eta, perWeek: eta.perWeek && eta.perWeek * (b.target - points[0].value) };
+}
+
 export function goalLadder(goal: GoalV3, data: PeakData, now: Date): GoalLadder {
+  const body = bodyGoal(goal, data);
+  if (body) return bodyLadder(body, data, now);
   const nodeId = goal.target?.nodeId;
   const leaf = (nodeId && LEAF_BY_ID[nodeId]) || null;
 
@@ -94,7 +167,7 @@ export function goalLadder(goal: GoalV3, data: PeakData, now: Date): GoalLadder 
     current = score == null ? null : Math.round(score * 100);
   }
 
-  const targetPercentile = goal.target?.targetPercentileRaw;
+  const targetPercentile = targetOf(goal, data);
   const target = scoreOf(targetPercentile ?? null);
   const reached = target != null && current != null && current >= target;
 
@@ -113,46 +186,36 @@ export function goalLadder(goal: GoalV3, data: PeakData, now: Date): GoalLadder 
   if (reached) status = "reached";
   else if (target == null) status = "no_target";
   else if (!leaf) status = "not_one_capability";
-  else {
-    const points = dailyPoints(data.leafScores[leaf.id]?.history ?? []);
-    const proj = projectToTarget(points, targetPercentile!);
-    if (proj.state === "no_trend") status = "no_trend";
-    else if (proj.state === "insufficient_data" || points.length < PROJ.minPoints) status = "few_points";
-    else {
-      // Weeks count from the newest score the projection was fitted on.
-      const from = new Date(points[points.length - 1].at).getTime();
-      const low = from + proj.etaWeeks.low * WEEK_MS;
-      const high = from + proj.etaWeeks.high * WEEK_MS;
-      if (proj.etaWeeks.high > MAX_ETA_WEEKS) status = "too_far";
-      else if (high <= now.getTime()) status = "few_points"; // stale: the window already passed
-      else {
-        status = "ok";
-        window = { low: new Date(Math.max(low, now.getTime())), high: new Date(high) };
-      }
-    }
-  }
+  else ({ window, status } = arrival(dailyPoints(data.leafScores[leaf.id]?.history ?? []), targetPercentile!, now));
 
   return { leaf, current, target, rungs, leaves, window, status };
 }
 
 export type GoalCourse = {
-  leafId: string;
-  points: { at: Date; value: number }[]; // real results in the test's own unit, oldest first
+  leafId: string;     // the test, or "weight" or "fat"
+  points: Result[];   // real results in their own unit, oldest first
   current: number;
   target: number;
-  progress: number; // 0..1 from nothing to the target
+  progress: number;   // 0..1: from nothing to the target, or from where a body goal began
 };
-/** A one-test goal in real numbers ("25:40, going for 24:00"); null when it hasn't been measured. */
-export function goalCourse(goal: GoalV3, data: PeakData, now: Date): GoalCourse | null {
+/** A goal with one number in real terms ("25:40, going for 24:00"); null when it hasn't been measured. */
+export function goalCourse(goal: GoalV3, data: PeakData): GoalCourse | null {
+  const body = bodyGoal(goal, data);
+  if (body) {
+    const last = body.points[body.points.length - 1];
+    return last ? { leafId: body.id, points: body.points, current: last.value, target: body.target, progress: reachedBody(body) ? 1 : Math.max(0, shareOf(last.value, body)) } : null;
+  }
   const leafId = goal.target?.nodeId;
-  const pct = goal.target?.targetPercentileRaw;
+  const pct = targetOf(goal, data);
   const build = data.biometric?.build;
-  const at = leafId && LEAF_BY_ID[leafId] ? testStanding(leafId, data, now.toISOString()) : null;
+  const at = leafId && LEAF_BY_ID[leafId] ? testStanding(leafId, data) : null;
   const dist = leafId && build ? lookupCohortDist(leafId, buildCohort(build)) : null;
   if (!leafId || pct == null || !at || !dist) return null;
   const history = dailyPoints(data.leafScores[leafId]?.history ?? []);
+  // A lift is read back from the log: the same kilos are another percentile at another age.
+  const lift = LEAF_BY_ID[leafId].viaMuscles && LEAF_BY_ID[leafId].contributingExerciseIds[0];
   const points = history
-    .map((p) => ({ at: new Date(p.at), value: rawAtPercentile(p.percentileRaw!, dist) }))
+    .map((p) => ({ at: new Date(p.at), value: (lift && liftRanks(data, p.at)[lift]?.kg) || rawAtPercentile(p.percentileRaw!, dist) }))
     .filter((p, i, all) => i === 0 || i === all.length - 1 || Math.round(p.value) !== Math.round(all[i - 1].value));
   const target = rawAtPercentile(pct, dist);
   if (points.length) points[points.length - 1].value = at.value;

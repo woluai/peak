@@ -40,12 +40,13 @@ test("a plan younger than one full week never reads as adherence", () => {
 });
 
 test("coverage: fewer tested than the headline needs", () => {
-  const l = findLimiter(data({ leafScores: { "strength.bench_1rm": leaf("strength.bench_1rm", 0.5) } }), now);
+  const l = findLimiter(data({ leafScores: { "strength.chest": leaf("strength.chest", 0.5) } }), now);
   expect(l).toEqual({ kind: "coverage", tested: 1, needed: 3 });
 });
 
 test("weakest: enough tested, adherence fine", () => {
-  const ids: [string, number][] = [["strength.bench_1rm", 0.6], ["strength.squat_1rm", 0.3], ["strength.ohp_1rm", 0.8]];
+  // The bench test is the lowest, but a lift counts through its muscles, so it's never named itself.
+  const ids: [string, number][] = [["strength.chest", 0.6], ["strength.quads", 0.3], ["strength.front_delt", 0.8], ["strength.bench_1rm", 0.1]];
   const l = findLimiter(data({ leafScores: Object.fromEntries(ids.map(([id, p]) => [id, leaf(id, p)])) }), now);
-  expect(l).toMatchObject({ kind: "weakest", leafId: "strength.squat_1rm", score: 30 });
+  expect(l).toMatchObject({ kind: "weakest", leafId: "strength.quads", score: 30 });
 });

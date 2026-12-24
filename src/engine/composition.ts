@@ -1,368 +1,75 @@
-// Peak scoring engine — body composition (§3.3–§3.6.1).
-//
-// Two primitives, never BMI: FFMI (fat-free mass index) captures muscularity,
-// the body-fat band captures leanness. Both conditioned only on sex+age (height
-// is already divided out of FFMI, §3.3, so it is NOT a conditioning covariate).
-// Ideal weight rises with muscle (§3.4). A healthy-floor guard (§3.6.1) prevents
-// any mass-relative leaf from rewarding dangerously sub-essential leanness.
-//
-// PURE / DETERMINISTIC given (inputs, build, asOf).
+// Peak — the body itself (§3.3–§3.6): lean mass, what's healthy to weigh with it, and how fast that can
+// change. Weight and body fat are yours to change, so they're goals and never part of a rank.
+// Body fat is in percent throughout. The studies are in docs/STANDARDS.md → "Weight and body fat".
 
-import type {
-  BandDefinition,
-  BfBand,
-  BuildSnapshot,
-  CapabilityLeaf,
-  CompMethod,
-  CompositionSnapshot,
-  MuscleGroup,
-  Provenance,
-  Quantity,
-} from "../types";
-import { LEAF_BY_ID } from "../data/capabilityTree";
-import { buildCohort } from "./cohort";
+import type { BuildSnapshot, CapabilityLeaf, CompMethod, CompositionSnapshot, Sex } from "../types";
 import { lookupCohortDist } from "../data/distributions";
-import { bandDefinitionForSex } from "../data/distributions/composition";
-import { percentileInGaussian, tierForPercentile, cappedOf, leafConfidence, distributionDepthOf } from "./score";
+import { buildCohort } from "./cohort";
 import { round1 } from "./math";
-import { PEAK_CAP } from "../constants";
+import { normalCdf } from "./score";
 
-// ── Primitives (§3.3) ───────────────────────────────────────────────────────
+export type Range = [low: number, high: number];
+const perM2 = (heightCm: number) => (heightCm / 100) ** 2;
 
-/** Lean (fat-free) mass in kg from bodyweight and body-fat fraction. */
-export function leanMassKg(bodyweightKg: number, bodyFatPct: number): number {
-  const bf = toBfFraction(bodyFatPct);
-  return bodyweightKg * (1 - bf);
+/** Every range below was measured on adults, so nobody younger is held to one or offered a body goal. */
+export const isAdult = (b: Pick<BuildSnapshot, "ageYears">): boolean => b.ageYears >= 18;
+
+export const leanKg = (kg: number, fat: number): number => kg * (1 - fat / 100);
+/** What this much lean mass weighs at a body fat. */
+export const weightAt = (lean: number, fat: number): number => lean / (1 - fat / 100);
+
+/** Healthy body fat by age, from 20, 40 and 60: Gallagher et al. 2000, 1,626 adults. */
+export const HEALTHY_FAT: Record<"male" | "female", Range[]> = { male: [[8, 20], [11, 22], [13, 25]], female: [[21, 33], [23, 34], [24, 36]] };
+/** …at one age. Null without a sex: men's and women's ranges don't even meet, so there's no one answer. */
+export const healthyFat = (sex: Sex, age: number): Range | null => (sex === "unspecified" ? null : HEALTHY_FAT[sex][age < 40 ? 0 : age < 60 ? 1 : 2]);
+/** What's healthy to weigh with the muscle someone has. */
+export const healthyKg = ({ sex, ageYears }: BuildSnapshot, kg: number, fat: number): Range | null =>
+  (healthyFat(sex, ageYears)?.map((f) => weightAt(leanKg(kg, fat), f)) ?? null) as Range | null;
+/** The least body fat a goal can ask for: the limit college wrestling holds men and women to (Jagim et al. 2024). */
+export const leastFat = (sex: Sex): number => (sex === "female" ? 12 : 5);
+/** The least weight a goal can ask for: under a body mass index of 18.5, WHO calls it underweight. */
+export const leastKg = (heightCm: number): number => 18.5 * perM2(heightCm);
+
+/** What the middle half of people who train weigh at a height: 3,140 Americans who do strength work twice a week (NHANES 1999–2006). */
+export const usualKg = (sex: Sex, heightCm: number): Range =>
+  [sex === "male" ? 23.6 : 21.7, sex === "female" ? 28.5 : 29.7].map((bmi) => bmi * perM2(heightCm)) as Range;
+
+/** The share of people who train with less muscle for their height: body scans of 2,374 of the same people.
+ *  Lean mass over height squared barely changes with age or height there, so neither is asked for. */
+export function muscleAhead(sex: Sex, lean: number, heightCm: number): number {
+  const [middle, spread] = sex === "female" ? [16, 0.13] : [20, 0.122];
+  return normalCdf(Math.log(lean / perM2(heightCm) / middle) / spread);
 }
+
+/** A healthy pace in shares of body weight a week, slow then fast. Down 0.5 to 1% keeps the most muscle
+ *  (Helms 2014, Garthe 2011); up half that adds the least fat (Iraki 2019). */
+export const paceOf = (from: number, to: number): Range => (to < from ? [0.005, 0.01] : [0.0025, 0.005]);
+/** Weeks from one weight to another at that pace, the quickest first. */
+export const weeksTo = (from: number, to: number): Range =>
+  [...paceOf(from, to)].reverse().map((share) => Math.max(1, Math.round(Math.abs(Math.log(to / from)) / share))) as Range;
 
 /**
- * §3.3 — FFMI = lean_mass / height_m². We use the RAW (un-normalized) FFMI; the
- * +6.1×(1.8−height_m) height-normalization is intentionally NOT applied here,
- * because §3.3 conditions the FFMI percentile on sex+age and treats height as
- * already divided out by the /height² term. Documenting the choice: raw FFMI
- * keeps height out of the metric exactly once (no double-count), matching the
- * spec's covariate set.
- */
-export function ffmiOf(leanMass: number, heightCm: number): number {
-  const hM = heightCm / 100;
-  if (hM <= 0) return 0;
-  return leanMass / (hM * hM);
-}
-
-/** §3.6 — which body-fat band a BF% falls into, per the sex's band edges (lower-inclusive). */
-export function bfBandOf(bodyFatPct: number, band: BandDefinition): BfBand {
-  const bf = toBfFraction(bodyFatPct);
-  const order: BfBand[] = ["essential", "athletic", "fitness", "average", "high"];
-  for (const b of order) {
-    const [lo, hi] = band.edges[b];
-    if (bf >= lo && bf < hi) return b;
-  }
-  // Above the top edge → "high"; below the lowest → "essential".
-  return bf < band.edges.essential[0] ? "essential" : "high";
-}
-
-/** §3.6.1 — is the user below the essential-fat floor (triggers the guard)? */
-export function belowEssentialFloor(bodyFatPct: number, band: BandDefinition): boolean {
-  return toBfFraction(bodyFatPct) < band.essentialFloorBf;
-}
-
-/**
- * §3.6 — the body-fat value to PERCENTILE against the population BF Gaussian, so the
- * leaf is scored as a TARGET BAND with a healthy floor rather than "leaner is always
- * better". Without this transform a raw `lowerIsBetter` percentile rewards sub-essential
- * leanness as ~99th percentile (the §3.6 violation). The transform:
- *   • above the target center → score the real BF% (leaner reads better through the
- *     overweight→fit range, exactly as the population curve says);
- *   • between the essential floor and the target center → PLATEAU at the target center
- *     (you've reached ideal leanness; being leaner is not "more capable", §3.4);
- *   • below the essential floor → REFLECT past the center (center + (floor − bf)) so a
- *     dangerously-lean reading scores BELOW the healthy target, never above it.
- * Fed through percentileInGaussian with the bf_band dist's lowerIsBetter=true.
- */
-export function effectiveBfForScoring(bodyFatPct: number, band: BandDefinition): number {
-  const bf = toBfFraction(bodyFatPct);
-  const center = band.targetCenterBf;
-  const floor = band.essentialFloorBf;
-  if (bf >= center) return bf;
-  if (bf >= floor) return center;
-  return center + (floor - bf);
-}
-
-// ── Derived ideal weight (§3.4) ─────────────────────────────────────────────
-
-/**
- * §3.4 — ideal_weight = target_lean / (1 − target_bf). The target BF% is the
- * CENTER of the healthy/athletic band (never the essential floor). We surface a
- * small range around the center (±~2 percentage points of BF, mapped through the
- * same inversion) framed as a goal, never a judgment.
- */
-export function idealWeightRange(leanMass: number, band: BandDefinition): { low: Quantity; high: Quantity } {
-  const center = band.targetCenterBf;
-  // A modest BF spread around the center to express a range rather than a point.
-  const spread = 0.02;
-  const lowBf = clampFrac(center - spread);
-  const highBf = clampFrac(center + spread);
-  // Leaner target (lowBf) → lower bodyweight; fatter target (highBf) → higher.
-  const wLow = leanMass / (1 - lowBf);
-  const wHigh = leanMass / (1 - highBf);
-  return {
-    low: { value: round1(Math.min(wLow, wHigh)), unit: "kg" },
-    high: { value: round1(Math.max(wLow, wHigh)), unit: "kg" },
-  };
-}
-
-// ── Healthy-floor guard for mass-relative leaves (§3.6.1) ───────────────────
-
-/**
- * §3.6.1 — for a mass-relative leaf, if the user is below the essential-fat
- * floor, recompute the EFFECTIVE raw as if BF% were at the floor: remove the
- * mass advantage gained purely from being sub-floor before percentiling. Raw is
- * preserved unchanged by the caller; only the value fed to the percentiler is
- * adjusted, and provenance is stamped "...+floor_guard".
- *
- * Approximation (documented): a sub-floor athlete's bodyweight would rise to
- * `floorAdjustedBodyweight = leanMass / (1 − floorBf)` if topped back up to the
- * floor. Mass-relative performance scales ~ (bodyweight)^(-k) (lighter → better),
- * so we scale the raw by (actualBW / floorBW)^k toward what it would be at the
- * floor. k = 1/3 is used as a conservative allometric exponent on body mass
- * (~mass^(2/3) force vs mass → relative ~ mass^(-1/3)). For lowerIsBetter raws
- * (run/sprint times) the direction inverts: at the heavier floor weight the time
- * would be SLOWER, so the effective raw is scaled UP by the same factor.
+ * §3.6.1 — nobody earns a better result by starving for it. For a leaf where being light helps, someone under
+ * the least healthy body fat is scored as if they were at it: their result is moved by (their weight ÷ that
+ * weight)^⅓, toward slower or fewer. The result itself is kept as it was done.
  */
 export function applyFloorGuard(rawValue: number, build: BuildSnapshot, leaf: CapabilityLeaf): number {
-  if (!leaf.massRelative) return rawValue;
-  const bw = build.bodyweightKg;
-  const bf = build.bodyFatPct;
-  if (bw == null || bf == null) return rawValue;
-
-  const band = bandDefinitionForSex(sexForBand(build.sex));
-  if (!belowEssentialFloor(bf, band)) return rawValue;
-
-  const lean = leanMassKg(bw, bf);
-  const floorBw = lean / (1 - band.essentialFloorBf);
-  if (floorBw <= 0 || bw <= 0) return rawValue;
-
-  const k = 1 / 3;
-  const factor = Math.pow(bw / floorBw, k); // < 1 (actual is lighter than floor)
-  // Determine direction from the cohort distribution if available.
-  const cohort = buildCohort(build);
-  const dist = lookupCohortDist(leaf.id, cohort);
-  const lowerIsBetter = dist?.lowerIsBetter ?? false;
-
-  if (lowerIsBetter) {
-    // Heavier (at floor) → slower → larger time. factor<1 ⇒ divide to inflate.
-    return rawValue / factor;
-  }
-  // Heavier (at floor) → less reps/height/VO2 → smaller value. factor<1 ⇒ multiply to shrink.
-  return rawValue * factor;
+  const { bodyweightKg: kg, bodyFatPct: fat, sex } = build;
+  if (!leaf.massRelative || !kg || fat == null || fat >= leastFat(sex)) return rawValue;
+  const factor = Math.cbrt(kg / weightAt(leanKg(kg, fat), leastFat(sex))); // under 1
+  return lookupCohortDist(leaf.id, buildCohort(build))?.lowerIsBetter ? rawValue / factor : rawValue * factor;
 }
 
-// ── Composition snapshot (§3.3–§3.6) ────────────────────────────────────────
-
-export type CompositionOpts = {
-  asOf: string;
-  /** measurement ladder rung that produced the BF% (dexa > bia > tape > inferred). */
-  method?: CompMethod;
-  /** existing snapshot, for confidence/recency context (unused in beta beyond ladder). */
-};
-
-/**
- * §3.3–§3.6 — build a CompositionSnapshot from bodyweight + (optional) BF%.
- * Fills ffmi, leanMass, bfBand, FFMI/BF percentiles (via lookupCohortDist for
- * body_composition.ffmi / body_composition.bf_band), idealWeight, bandDefinition,
- * measurementLadder, and provenance. When BF% is null we cannot derive lean mass
- * / FFMI / band, so those stay null and source is "untested" (the inferred-from-
- * strength prior path is left to muscularityPrior + a future calibration step).
- */
-export function compositionSnapshotFrom(
-  bodyweightKg: number,
-  bodyFatPct: number | null,
-  build: BuildSnapshot,
-  opts: CompositionOpts,
-): CompositionSnapshot {
-  const band = bandDefinitionForSex(sexForBand(build.sex));
-  const cohort = buildCohort(build);
-
-  if (bodyFatPct == null) {
-    // No fat measurement → composition is low-coverage, NOT zero-filled (§4.5 #3).
-    const provenance: Provenance = {
-      source: "untested",
-      confidence: null,
-      asOf: opts.asOf,
-      method: "none",
-    };
-    return {
-      bodyweight: { value: round1(bodyweightKg), unit: "kg" },
-      bodyFatPct: null,
-      ffmi: null,
-      leanMass: null,
-      bandDefinition: band,
-      bfBand: null,
-      ffmiPercentile: null,
-      bfPercentile: null,
-      measurementLadder: "none",
-      derivedIdealWeight: undefined,
-      provenance,
-      measuredAt: opts.asOf,
-    };
-  }
-
-  const bf = toBfFraction(bodyFatPct);
-  const lean = leanMassKg(bodyweightKg, bf);
-  const ffmi = ffmiOf(lean, build.heightCm);
-  const bfBand = bfBandOf(bf, band);
-
-  // FFMI percentile: higher FFMI = more muscle = better.
-  const ffmiDist = lookupCohortDist("body_composition.ffmi", cohort);
-  const ffmiPercentile = ffmiDist ? percentileInGaussian(ffmi, ffmiDist) : null;
-
-  // BF band percentile: scored against a target band with a healthy floor (§3.6).
-  // effectiveBfForScoring plateaus the reward at the target center and reflects
-  // sub-essential leanness back down, so being leaner-than-ideal never out-scores the
-  // healthy target — fixing the old monotone "leaner = higher percentile" that read a
-  // dangerous 4% body-fat at ~99.8th.
-  const bfDist = lookupCohortDist("body_composition.bf_band", cohort);
-  const bfPercentile = bfDist
-    ? percentileInGaussian(effectiveBfForScoring(bodyFatPct, band), bfDist)
-    : null;
-
-  const idealWeight = idealWeightRange(lean, band);
-  const ladder: CompMethod = opts.method ?? "inferred_from_strength";
-
-  const provenance: Provenance = {
-    source: "measured",
-    confidence: ffmiDist
-      ? leafConfidence(LEAF_BY_ID["body_composition.ffmi"], ffmiDist, {
-          distributionDepth: distributionDepthOf(ffmiDist),
-          measurementQuality: measurementQualityForLadder(ladder),
-          recency: 1,
-          inferenceChainLength: 1,
-        })
-      : null,
-    asOf: opts.asOf,
-    method: methodLabelForLadder(ladder),
-  };
-
+/** Weight and body fat as they stood at one time. Without body fat there's no lean mass to give. */
+export function compositionSnapshotFrom(kg: number, fat: number | null, build: BuildSnapshot, { asOf, method = "bia" }: { asOf: string; method?: CompMethod }): CompositionSnapshot {
+  const lean = fat == null ? null : leanKg(kg, fat);
   return {
-    bodyweight: { value: round1(bodyweightKg), unit: "kg" },
-    bodyFatPct: { value: round1(bf * 100), unit: "percent" },
-    ffmi: { value: round1(ffmi), unit: "kg/m2" },
-    leanMass: { value: round1(lean), unit: "kg" },
-    bandDefinition: band,
-    bfBand,
-    ffmiPercentile,
-    bfPercentile,
-    measurementLadder: ladder,
-    derivedIdealWeight: idealWeight,
-    provenance,
-    measuredAt: opts.asOf,
+    bodyweight: { value: round1(kg), unit: "kg" },
+    bodyFatPct: fat == null ? null : { value: round1(fat), unit: "percent" },
+    ffmi: lean == null ? null : { value: round1(lean / perM2(build.heightCm)), unit: "kg/m2" },
+    leanMass: lean == null ? null : { value: round1(lean), unit: "kg" },
+    measurementLadder: fat == null ? "none" : method,
+    provenance: { source: fat == null ? "untested" : "measured", confidence: null, asOf, method: fat == null ? "none" : `composition:${method}` },
+    measuredAt: asOf,
   };
 }
-
-/**
- * §3.5 — the Peak-unique move: infer a muscularity prior from logged strength.
- * Example: benching ~1.4× bodyweight ⇒ demonstrably muscular, revise the lean-
- * mass expectation upward. Returns a [0,1] prior (0.5 = build-median muscularity)
- * or null when there is no usable strength signal / no bodyweight. In the beta
- * this is an explicit prior, never a measurement — always overridden by real
- * composition data and carrying lower confidence at the call site.
- */
-export function muscularityPrior(
-  estStrengthByMuscle: Partial<Record<MuscleGroup, number>>,
-  build: BuildSnapshot,
-): number | null {
-  const bw = build.bodyweightKg;
-  if (bw == null || bw <= 0) return null;
-
-  // Use the chest est-strength (bench proxy) as the headline muscularity signal,
-  // falling back to the strongest available group. Map strength-to-bodyweight
-  // ratio onto a saturating [0,1] prior centered so ~1.0× BW bench ≈ 0.5.
-  const chest = estStrengthByMuscle.chest;
-  const best = chest ?? maxVal(estStrengthByMuscle);
-  if (best == null) return null;
-
-  const ratio = best / bw; // strength / bodyweight
-  // Saturating logistic-ish map: 0.5 at ratio 1.0, ~0.78 at 1.4, ~0.22 at 0.6.
-  const prior = 1 / (1 + Math.exp(-2.5 * (ratio - 1.0)));
-  return clampFrac(prior);
-}
-
-/**
- * §3.3 — score the two body-composition leaves into a {ffmi, bf_band} percentile
- * pair plus tiers/confidence, reusing compositionSnapshotFrom's percentiles. Used
- * by recomputeAll to produce body_composition.* LeafScores.
- */
-export function compositionLeafPercentiles(snap: CompositionSnapshot): {
-  ffmi: { percentileRaw: number | null; capped: number | null; tier: ReturnType<typeof tierForPercentile> | null };
-  bf: { percentileRaw: number | null; capped: number | null; tier: ReturnType<typeof tierForPercentile> | null };
-} {
-  const fp = snap.ffmiPercentile ?? null;
-  const bp = snap.bfPercentile ?? null;
-  return {
-    ffmi: {
-      percentileRaw: fp,
-      capped: cappedOf(fp),
-      tier: fp == null ? null : tierForPercentile(fp),
-    },
-    bf: {
-      percentileRaw: bp,
-      capped: cappedOf(bp),
-      tier: bp == null ? null : tierForPercentile(bp),
-    },
-  };
-}
-
-// ── local helpers ───────────────────────────────────────────────────────────
-
-function clampFrac(v: number): number {
-  return Math.max(0, Math.min(1, v));
-}
-
-/**
- * Normalize a body-fat input to a FRACTION in [0,1], accepting either convention:
- * a value > 1 is interpreted as a PERCENT (e.g. 15 → 0.15); a value ≤ 1 is already
- * a fraction. All real body-fat values (≈3–50%) disambiguate cleanly. The data
- * layer's BF distribution + band edges are fractions, so this is the single
- * conversion boundary (the canonical UI/type unit for bodyFatPct is percent).
- */
-function toBfFraction(v: number): number {
-  const f = v > 1 ? v / 100 : v;
-  return clampFrac(f);
-}
-
-function maxVal(rec: Partial<Record<MuscleGroup, number>>): number | null {
-  let m: number | null = null;
-  for (const k of Object.keys(rec) as MuscleGroup[]) {
-    const v = rec[k];
-    if (v != null && (m == null || v > m)) m = v;
-  }
-  return m;
-}
-
-/** unspecified sex → use the male band as a neutral default for the floor math (§5.2 pools elsewhere). */
-function sexForBand(sex: BuildSnapshot["sex"]): "male" | "female" {
-  return sex === "female" ? "female" : "male";
-}
-
-function measurementQualityForLadder(m: CompMethod): number {
-  switch (m) {
-    case "dexa":
-      return 1.0;
-    case "bia":
-      return 0.85;
-    case "tape_navy":
-      return 0.7;
-    case "inferred_from_strength":
-      return 0.45;
-    case "none":
-      return 0.3;
-  }
-}
-
-function methodLabelForLadder(m: CompMethod): string {
-  return m === "inferred_from_strength" ? "inferred_from_strength" : `composition:${m}`;
-}
-
-// PEAK_CAP imported for documentation parity with score.ts capping; re-exported
-// nowhere — the cap is applied via cappedOf().
-void PEAK_CAP;

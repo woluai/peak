@@ -1,9 +1,9 @@
 // Peak scoring engine — the per-leaf two-step pipeline (§2.2–§2.5).
 //
 // Step 1 (normalize): strip build effect via the leaf's pre-declared normalizer
-// conditioning only on sex/height/age. In the beta the data layer hands us a
-// cohort-conditioned Gaussian on the RAW measure, so "normalize" reduces to the
-// within-cohort standardized z mapped to [0,1].
+// conditioning only on sex/height/age. In the beta the data
+// layer hands us a cohort-conditioned Gaussian on the RAW measure, so "normalize"
+// reduces to the within-cohort standardized z mapped to [0,1].
 // Step 2 (percentile): the percentile of the raw value inside that Gaussian IS
 // the build-relative empirical percentile (uncapped `percentileRaw`).
 //
@@ -26,11 +26,11 @@ import type {
   ScorePoint,
   TierId,
 } from "../types";
-import { PEAK_CAP, PEAK_SCORE, CONF_FLOOR, TIER_BANDS, STALE_DAYS } from "../constants";
+import { PEAK_CAP, CONF_FLOOR, TIER_BANDS, STALE_DAYS } from "../constants";
 import { LEAF_BY_ID } from "../data/capabilityTree";
 import { buildCohort } from "./cohort";
 import { lookupCohortDist } from "../data/distributions";
-import { invNormCdf } from "../data/distributions/_shared";
+import { invNormCdf, scoreAtZ, zAtScore } from "../data/distributions/_shared";
 
 // ── Math primitives ──────────────────────────────────────────────────────────
 
@@ -70,11 +70,6 @@ export function cappedOf(p: number | null): number | null {
 }
 
 // ── Peak Score transform (§2.6) — percentile → "closeness to the ultimate you" ──
-// Anchors precomputed once from PEAK_SCORE (z of the floor/ceil percentiles).
-const PEAK_FLOOR_Z = invNormCdf(PEAK_SCORE.floorPctl);
-const PEAK_CEIL_Z = invNormCdf(PEAK_SCORE.ceilPctl);
-const PEAK_SCORE_SPAN = PEAK_CEIL_Z - PEAK_FLOOR_Z;
-
 /**
  * §2.6 — map a build-relative population PERCENTILE to a Peak Score in [0,1]
  * ("how close are you to your trained ceiling"), or null for untested.
@@ -90,19 +85,21 @@ const PEAK_SCORE_SPAN = PEAK_CEIL_Z - PEAK_FLOOR_Z;
  */
 export function peakScoreFromPercentile(percentile: number | null): number | null {
   if (percentile == null) return null;
-  const z = invNormCdf(clamp(percentile, 0.001, 0.999));
-  return clamp((z - PEAK_FLOOR_Z) / PEAK_SCORE_SPAN, 0, 1);
+  return clamp(scoreAtZ(invNormCdf(clamp(percentile, 0.001, 0.999))), 0, 1);
 }
 
 /** The percentile behind a Peak Score: the inverse of peakScoreFromPercentile. */
-export const percentileFromPeakScore = (score: number): number => normalCdf(PEAK_FLOOR_Z + clamp(score, 0, 1) * PEAK_SCORE_SPAN);
+export const percentileFromPeakScore = (score: number): number => normalCdf(zAtScore(clamp(score, 0, 1)));
 
 /** The raw result sitting at a percentile: the inverse of percentileInGaussian. */
 export function rawAtPercentile(percentile: number, dist: CohortDist): number {
   const z = invNormCdf(clamp(percentile, 0.001, 0.999));
   const v = dist.mean + (dist.lowerIsBetter ? -z : z) * dist.sd;
-  return dist.transform === "log1p" ? Math.expm1(v) : v;
+  return dist.transform === "log1p" ? Math.expm1(v) : dist.transform === "log" ? Math.exp(v) : v;
 }
+
+/** The raw result where a 0–100 score starts. Scores show rounded, so half a point under already reads as it. */
+export const rawAtScore = (score: number, dist: CohortDist): number => rawAtPercentile(percentileFromPeakScore((score - 0.49) / 100), dist);
 
 // ── Step 2: empirical percentile in the cohort Gaussian (§2.2) ─────────────────
 
@@ -121,9 +118,10 @@ export function percentileInGaussian(raw: number, dist: CohortDist): number {
 }
 
 /** Map a raw value into the distribution's measurement space (identity unless a
- *  `transform` is set; `log1p` for right-skewed, zero-floored metrics). */
+ *  `transform` is set; `log1p` for right-skewed, zero-floored metrics, `log` for loads). */
 export function distSpace(raw: number, dist: CohortDist): number {
   if (dist.transform === "log1p") return Math.log1p(Math.max(0, raw));
+  if (dist.transform === "log") return Math.log(Math.max(1e-6, raw));
   return raw;
 }
 

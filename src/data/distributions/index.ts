@@ -1,15 +1,16 @@
 // Peak — cohort-conditioned distribution layer (§2.2, §5.2, §5.4). THE KEY DELIVERABLE.
 //
 // The data↔engine boundary: the engine asks for a leaf's cohort-conditioned distribution
-// of the RAW measure; this layer answers by interpolating its hard-coded published norms
-// (+ the strength bridge model, §5.3). The percentile of a raw value within the returned
-// Gaussian IS the build-relative empirical percentile.
+// of the RAW measure; this layer answers by interpolating its hard-coded published norms.
+// The percentile of a raw value within the returned Gaussian IS the empirical percentile,
+// except for lifts: they're placed on the same curve by where people who train sit (§5.3).
 //
 // Contract (the only hard contract the engine relies on — the two exported functions):
 //   lookupCohortDist(leafId, cohort): CohortDist | null
 //     - returns a NON-NULL CohortDist for EVERY non-deferred leaf in LEAVES (so the
 //       engine never lacks a distribution for a tested, eligible leaf).
-//     - returns null ONLY for `deferred` leaves (agility, §7.3) or an unknown leaf id.
+//     - returns null ONLY for `deferred` leaves (agility, and muscles without a standard) or an
+//       unknown leaf id.
 //   methodologyNoteFor(leafId, cohort): MethodologyNote  (always non-null, §5.6)
 //
 // Each per-dimension builder returns null for leaves it does not own; dispatch picks
@@ -27,7 +28,6 @@ import { powerCohortDist } from "./power";
 import { muscularEnduranceCohortDist } from "./bodyweightMovements";
 import { mobilityCohortDist } from "./mobility";
 import { balanceCohortDist } from "./balance";
-import { compositionCohortDist } from "./composition";
 
 // Ordered dispatch: leaf ids are disjoint across builders, so order is irrelevant to
 // correctness; kept dimension-grouped for readability.
@@ -39,7 +39,6 @@ const BUILDERS: ((leafId: LeafId, cohort: Cohort) => CohortDist | null)[] = [
   muscularEnduranceCohortDist,
   mobilityCohortDist,
   balanceCohortDist,
-  compositionCohortDist,
 ];
 
 /**
@@ -72,12 +71,12 @@ function fallbackDist(leafId: LeafId, cohort: Cohort): CohortDist {
 
 /**
  * §2.2 / §5.2 — the cohort-conditioned distribution of the RAW measure for one leaf.
- * Non-null for every non-deferred leaf; null for deferred (agility) or unknown ids.
+ * Non-null for every non-deferred leaf; null for deferred or unknown ids.
  */
 export function lookupCohortDist(leafId: LeafId, cohort: Cohort): CohortDist | null {
   const leaf = LEAF_BY_ID[leafId];
 
-  // Deferred leaves (agility) may legitimately return null — not scored at launch (§7.3).
+  // Deferred leaves may legitimately return null — nothing to score them against yet.
   if (leaf?.deferred) return null;
 
   for (const build of BUILDERS) {
@@ -103,29 +102,19 @@ export function methodologyNoteFor(leafId: LeafId, cohort: Cohort): MethodologyN
   if (leaf?.deferred) {
     return {
       distributionId: makeDistId(leafId, cohort),
-      dataSourceLabel:
-        "Agility is deferred — carried in the taxonomy but not scored at launch (§7.3). " +
-        "Published change-of-direction norms are the sparsest seed.",
+      dataSourceLabel: `${leaf.label}: not scored, because the published numbers are too thin.`,
       provenance: "seed_population",
-      coldStartNote: "Deferred to a later release; no percentile is shown for this leaf at launch.",
-      assumptions: ["Lowest-confidence dimension; awaiting sufficient seed/first-party data."],
+      assumptions: [],
     };
   }
 
   const dist = lookupCohortDist(leafId, cohort) ?? fallbackDist(leafId, cohort);
 
-  const isBridge =
-    leaf?.dimension === "strength" && leaf?.normalizer.method === "height_conditioned_strength";
-
-  const coldStartNote = isBridge
-    ? "Your strength percentile is currently ESTIMATED from population strength standards " +
-      "adjusted for your height (the bridge model, allometric b=2/3, §5.3) — not yet from " +
-      "Peak's own users. The height adjustment is an inference, so confidence is lower and the " +
-      "tier band is shown wider. It sharpens as Peak accumulates height-conditioned data."
-    : dist.firstPartyWeight < 0.2
-      ? "Early cohort — backed mostly by seeded population data, not yet Peak's own users; the " +
-        "source is labeled and first-party data is weighted in over time (§5.4)."
-      : undefined;
+  // A lift's note already says who it's compared with.
+  const coldStartNote = dist.firstPartyWeight < 0.2 && leaf?.dimension !== "strength"
+    ? "Early cohort — backed mostly by seeded population data, not yet Peak's own users; the " +
+      "source is labeled and first-party data is weighted in over time (§5.4)."
+    : undefined;
 
   return {
     distributionId: dist.distributionId,
@@ -135,7 +124,3 @@ export function methodologyNoteFor(leafId: LeafId, cohort: Cohort): MethodologyN
     assumptions: dist.assumptions ?? [],
   };
 }
-
-// Re-export composition + anthropometric helpers from the distributions barrel.
-export { bandDefinitionForSex } from "./composition";
-export { representativeBodyweightKg, bodyweightSdKg } from "./nhanesAnthro";

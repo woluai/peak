@@ -1,14 +1,18 @@
-// Peak — your body over time: weight, body fat and tape measurements, each with its own line.
+// Peak — your body: weight and body fat on You with what's healthy and your goals for them, and everything
+// you measure over time, each with its own line.
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { usePeak } from "../store";
 import { C } from "../theme";
-import { Chip, GhostButton, PrimaryButton, Section, inputStyle, nums, proseStyle } from "./ui";
+import { Chip, GhostButton, PrimaryButton, Section, heroNum, inputStyle, labelStyle, nums, proseStyle, unitStyle } from "./ui";
+import { goalName, rangeText, testGap } from "./game";
 import { Page } from "./Page";
-import { plain } from "./list";
+import { LinkRow, plain } from "./list";
 import { WhenFields } from "./workout/When";
 import { axisOf, fmtDay, joinFig } from "./feed/format";
 import { Trend } from "../viz/Trend";
+import { healthyKg, isAdult, leanKg, muscleAhead, usualKg, weightAt, type Range } from "../engine/composition";
+import { bodyMeasureOf, goalCourse } from "../engine/goalLadder";
 import { numOf } from "../engine/workoutDraft";
 import { lengthToCm, weightToKg } from "../units";
 import { uid } from "../utils/id";
@@ -24,16 +28,84 @@ const axisFor = (id: MeasureId, sys: UnitSystem) => axisOf(id === "weight" ? "kg
 export const measured = (id: MeasureId, v: number, sys: UnitSystem): string => { const a = axisFor(id, sys); return joinFig(a.fig(a.of(v))); };
 const FIRST = 10; // rows before "Show all"
 
+// ── On You ───────────────────────────────────────────────────────────────────
+/** Your weight and body fat beside what's healthy for you, and your goals for them. Never a rank. */
+export function BodySection() {
+  const s = usePeak();
+  const { data } = s, sys = data.unitSystem, build = data.biometric?.build;
+  if (!build) return null;
+  const { bodyweightKg: kg, bodyFatPct: fat, sex, heightCm } = build;
+  const measure = () => s.set({ measureOpen: true });
+  if (!kg) {
+    return (
+      <Section name="Weight and body fat">
+        <p style={{ ...proseStyle, margin: "0 0 14px" }}>Add your weight to see how it compares at your height, and to set a goal for it.</p>
+        <GhostButton onClick={measure}>Add your weight</GhostButton>
+      </Section>
+    );
+  }
+  const weight = axisFor("weight", sys).fig(axisFor("weight", sys).of(kg));
+  const people = sex === "male" ? "men" : sex === "female" ? "women" : "people";
+  const goals = data.goals.filter(bodyMeasureOf);
+  const usual = usualKg(sex, heightCm), healthy = fat != null ? healthyKg(build, kg, fat) : null;
+  return (
+    <Section name="Weight and body fat" aside={<GhostButton onClick={measure} style={{ margin: "-6px 0" }}>Update</GhostButton>}>
+      <div style={{ ...nums, display: "flex", alignItems: "baseline", gap: 6 }}>
+        <span style={heroNum(40)}>{weight.value}</span><span style={unitStyle}>{weight.unit}</span>
+        {fat != null && <span style={{ marginLeft: 10, fontSize: 17, color: C.inkDust }}>{measured("fat", fat, sys)} body fat</span>}
+      </div>
+      {isAdult(build) && (
+        <>
+          <Track
+            kg={kg} range={healthy ?? usual} label={healthy ? "healthy for you" : "usual at your height"} sys={sys}
+            goals={goals.flatMap((g) => { const v = g.target!.targetQuantity!.value; return g.target!.nodeId === "weight" ? [v] : fat != null ? [weightAt(leanKg(kg, fat), v)] : []; })}
+          />
+          <p style={{ ...proseStyle, ...nums, marginBottom: 8 }}>
+            {fat != null
+              ? `More muscle for your height than about ${Math.max(1, Math.min(9, Math.round(muscleAhead(sex, leanKg(kg, fat), heightCm) * 10)))} in 10 ${sex === "female" ? "women" : "men"} who train.`
+              : `Half the ${people} your height who train weigh ${rangeText("weight", usual, sys)}. Add your body fat to see how much of yours is muscle.`}
+          </p>
+          {goals.map((g) => {
+            const c = goalCourse(g, data);
+            return <LinkRow key={g.id} value={!c ? undefined : c.progress < 1 ? `${testGap(c.leafId, c.current, c.target, sys)} to go` : "Reached"} onClick={() => s.set({ goalDetailId: g.id })}>{goalName(g, sys)}</LinkRow>;
+          })}
+          <LinkRow onClick={() => s.set({ goalOpen: "body_composition" })}>Set a goal</LinkRow>
+          <LinkRow onClick={() => s.set({ standards: ["body"] })}>Where these ranges come from</LinkRow>
+        </>
+      )}
+    </Section>
+  );
+}
+
+/** A range on a line, you as a coral dot, and a ring wherever a goal would put you. */
+function Track({ kg, range, label, goals, sys }: { kg: number; range: Range; label: string; goals: number[]; sys: UnitSystem }) {
+  const all = [...range, kg, ...goals], low = Math.min(...all), high = Math.max(...all), pad = (high - low) * 0.12;
+  const x = (v: number) => ((v - low + pad) / (high - low + 2 * pad)) * 100;
+  const mark = (v: number, style: CSSProperties) => <span key={v} style={{ position: "absolute", top: 25, left: `calc(${x(v)}% - 6px)`, width: 12, height: 12, borderRadius: 6, boxSizing: "border-box", ...style }} />;
+  const text = (top: number): CSSProperties => ({ position: "absolute", top, left: `${(x(range[0]) + x(range[1])) / 2}%`, transform: "translateX(-50%)", whiteSpace: "nowrap" });
+  return (
+    <div role="img" aria-label={`${measured("weight", kg, sys)}. ${label}: ${rangeText("weight", range, sys)}`} style={{ ...labelStyle, ...nums, position: "relative", height: 62, marginTop: 20 }}>
+      <span style={text(0)}>{label}</span>
+      <span style={{ position: "absolute", top: 28, left: 0, right: 0, height: 6, borderRadius: 3, background: C.hair }} />
+      <span style={{ position: "absolute", top: 28, left: `${x(range[0])}%`, width: `${x(range[1]) - x(range[0])}%`, height: 6, borderRadius: 3, background: C.easy }} />
+      {goals.map((v) => mark(v, { border: `2.5px solid ${C.ink}`, background: C.ground }))}
+      {mark(kg, { background: C.accent, boxShadow: `0 0 0 2px ${C.ground}` })}
+      <span style={{ ...text(44), color: C.inkDust }}>{rangeText("weight", range, sys)}</span>
+    </div>
+  );
+}
+
+// ── Over time ────────────────────────────────────────────────────────────────
 export function Body() {
   const s = usePeak();
-  return s.bodyOpen ? <Measurements /> : null;
+  return <>{s.bodyOpen && <Measurements />}{s.measureOpen && <Entry onClose={() => s.set({ measureOpen: false })} />}</>;
 }
 
 function Measurements() {
   const s = usePeak();
   const { measurements: log, unitSystem: sys } = s.data;
   const [picked, setPicked] = useState<MeasureId>("weight");
-  const [editing, setEditing] = useState<Measurement | "new" | null>(null);
+  const [editing, setEditing] = useState<Measurement | null>(null);
   const [all, setAll] = useState(false);
   const has = MEASURES.filter(([id]) => log.some((m) => m.values[id] != null));
   const [id, name] = has.find(([x]) => x === picked) ?? has[0] ?? MEASURES[0];
@@ -44,7 +116,7 @@ function Measurements() {
   return (
     <>
       <Page z={Z_INDEX.page} back="You" onBack={() => s.set({ bodyOpen: false })} title="Weight and measurements"
-        foot={<PrimaryButton onClick={() => setEditing("new")}>Add measurements</PrimaryButton>}>
+        foot={<PrimaryButton onClick={() => s.set({ measureOpen: true })}>Add measurements</PrimaryButton>}>
         {!points.length ? <p style={proseStyle}>Weigh yourself or get the tape out, and the changes show up here.</p> : (
           <>
             {has.length > 1 && (
@@ -65,7 +137,7 @@ function Measurements() {
           </>
         )}
       </Page>
-      {editing && <Entry of={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
+      {editing && <Entry of={editing} onClose={() => setEditing(null)} />}
     </>
   );
 }

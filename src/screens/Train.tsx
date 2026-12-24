@@ -5,7 +5,7 @@ import { usePeak, type ActiveSession } from "../store";
 import { SCREEN_STYLE, STICKY_TOP, contentPad } from "./layoutPresets";
 import { C, radius } from "../theme";
 import { GhostButton, PrimaryButton, Section, h2Style, heroNum, nums, panelStyle, proseStyle } from "../components/ui";
-import { Check, GradeBar, objectiveText, testGap, testValue, toNext } from "../components/game";
+import { Check, GradeBar, goalName, objectiveText, testGap, testValue, toNext, weeksText } from "../components/game";
 import { CoachButton, Icon, IconDisc, WORKOUT_ICON } from "../components/Icon";
 import { LinkRow } from "../components/list";
 import { Picture } from "../components/feed/FeedList";
@@ -15,7 +15,7 @@ import { computeWeekStatus, matchItems, type WeekDayStatus } from "../engine";
 import { routineMuscles } from "../engine/sessionDetail";
 import { doneSets } from "../engine/workoutDraft";
 import { buildFeed, sessionMinutes, type SessionItem } from "../engine/feed";
-import { aboutWhen, etaText, goalCourse, goalLadder, type GoalCourse, type GoalLadder } from "../engine/goalLadder";
+import { aboutWhen, bodyMeasureOf, etaText, goalCourse, goalLadder, type GoalCourse, type GoalLadder } from "../engine/goalLadder";
 import { STAT_BY_ID, STAT_OF_TYPE, canMakeUp, findRoutine, isMet, objectivesFor, planItemText, whatMoved } from "../engine/game";
 import { EXERCISE_BY_ID } from "../data/exercises";
 import type { GoalV3, Session, UnitSystem, WeeklyPlanItem } from "../types";
@@ -39,7 +39,7 @@ export function Train() {
   return (
     <div style={SCREEN_STYLE}>
       <div style={contentPad()}>
-        <TopBar title={lead?.name ?? "Train"} onTitle={lead && (() => s.set({ goalDetailId: lead.id }))} />
+        <TopBar title={lead ? goalName(lead, data.unitSystem) : "Train"} onTitle={lead && (() => s.set({ goalDetailId: lead.id }))} />
         {lead && <LeadGoal goal={lead} now={now} />}
 
         {week.hasPlan ? (
@@ -81,10 +81,10 @@ export function Train() {
 
         <Section name={others.length ? "Other goals" : "Goals"} top={32}>
           {others.map((g) => <GoalRow key={g.id} goal={g} now={now} />)}
-          {lead ? <LinkRow onClick={() => s.set({ goalOpen: true })}>New goal</LinkRow> : (
+          {lead ? <LinkRow onClick={() => s.set({ goalOpen: "strength" })}>New goal</LinkRow> : (
             <>
               <p style={{ ...proseStyle, margin: "0 0 14px" }}>Pick something to aim for, and this page shows how close you are.</p>
-              <GhostButton onClick={() => s.set({ goalOpen: true })}>New goal</GhostButton>
+              <GhostButton onClick={() => s.set({ goalOpen: "strength" })}>New goal</GhostButton>
             </>
           )}
         </Section>
@@ -110,24 +110,26 @@ const toGo = (...x: Parameters<typeof testGap>) => `${testGap(...x).replace(/^(\
 
 // ── The goal ────────────────────────────────────────────────────────────────
 function LeadGoal({ goal, now }: { goal: GoalV3; now: Date }) {
-  const s = usePeak();
+  const s = usePeak(), sys = s.data.unitSystem;
   const ladder = goalLadder(goal, s.data, now);
-  const course = useMemo(() => goalCourse(goal, s.data, now), [goal, s.data]);
+  const course = useMemo(() => goalCourse(goal, s.data), [goal, s.data]);
+  const body = bodyMeasureOf(goal);
   const line = ladder.window ? `On course for ${aboutWhen(ladder.window)}`
     : ladder.status === "reached" ? "You're there"
     : ladder.status === "no_trend" ? "Not moving toward it yet"
     : ladder.status === "too_far" ? "A long way off at this pace"
+    : ladder.healthy ? `${weeksText(ladder.healthy)} at a healthy pace`
     : "A date needs a few more results";
   return (
     <>
       <p style={{ margin: "0 0 18px", fontSize: 15, lineHeight: "22px", color: C.inkDust }}>{line}</p>
-      <button onClick={() => s.set({ goalDetailId: goal.id })} aria-label={`${goal.name}, open the goal`} style={{ display: "block", width: "calc(100% + 48px)", margin: "0 -24px", padding: 0, border: "none", background: "none", color: C.ink, textAlign: "left", cursor: "pointer" }}>
+      <button onClick={() => s.set({ goalDetailId: goal.id })} aria-label={`${goalName(goal, sys)}, open the goal`} style={{ display: "block", width: "calc(100% + 48px)", margin: "0 -24px", padding: 0, border: "none", background: "none", color: C.ink, textAlign: "left", cursor: "pointer" }}>
         {course && course.points.length > 1
-          ? <Course course={course} ladder={ladder} now={now} sys={s.data.unitSystem} />
+          ? <Course course={course} ladder={ladder} now={now} sys={sys} />
           : (
             <span style={{ ...panelStyle, display: "block", margin: 0 }}>
-              <span style={{ ...heroNum(34), display: "block", lineHeight: "42px" }}>{course ? testValue(course.leafId, course.current, s.data.unitSystem) : ladder.current != null ? `${ladder.current} / 100` : "Not tested yet"}</span>
-              <span style={{ ...nums, fontSize: 15, color: C.inkDust }}>{course ? toGo(course.leafId, course.current, course.target, s.data.unitSystem) : ladder.target != null ? `Going for ${ladder.target} / 100` : "No target set"}</span>
+              <span style={{ ...heroNum(34), display: "block", lineHeight: "42px" }}>{course ? testValue(course.leafId, course.current, sys) : ladder.current != null ? `${ladder.current} / 100` : body ? "Not measured yet" : "Not tested yet"}</span>
+              <span style={{ ...nums, fontSize: 15, color: C.inkDust }}>{course ? (course.progress < 1 ? toGo(course.leafId, course.current, course.target, sys) : "Reached") : body ? "Add a weigh-in to start" : ladder.target != null ? `Going for ${ladder.target} / 100` : "No target set"}</span>
             </span>
           )}
       </button>
@@ -146,7 +148,10 @@ function Course({ course: { leafId, points, current, target }, ladder, now, sys 
   const t1 = end ?? t0 + (now.getTime() - t0) * 1.5;
   const x = (t: number) => LEFT + ((t - t0) / Math.max(1, t1 - t0)) * (RIGHT - LEFT);
   const span = target - points[0].value;
-  const y = (v: number) => 150 - Math.max(-0.1, Math.min(1, span ? (v - points[0].value) / span : 1)) * (150 - TOP);
+  // The way to a target leads up, a faster 5 km too. Only a weight that's meant to come down is drawn coming down.
+  const falls = span < 0 && (leafId === "weight" || leafId === "fat");
+  const [from, to] = falls ? [TOP, 150] : [150, TOP];
+  const y = (v: number) => from + Math.max(-0.1, Math.min(1, span ? (v - points[0].value) / span : 1)) * (to - from);
   const line = points.map((p) => `${x(p.at.getTime()).toFixed(1)} ${y(p.value).toFixed(1)}`).join("L");
   const xNow = x(now.getTime()), xLast = x(last.at.getTime());
   const goal = testValue(leafId, target, sys, "target");
@@ -154,26 +159,28 @@ function Course({ course: { leafId, points, current, target }, ladder, now, sys 
   const months: { label: string; x: number }[] = [];
   for (const d = new Date(points[0].at.getFullYear(), points[0].at.getMonth() + 1, 1); d.getTime() < t1; d.setMonth(d.getMonth() + 1)) {
     const at = x(d.getTime());
-    if (at > 66 && Math.abs(at - xNow) > 46 && at < 296) months.push({ label: d.toLocaleDateString("en-US", { month: "short" }), x: at });
+    if (at > 66 && Math.abs(at - xNow) > 46 && at < 284) months.push({ label: d.toLocaleDateString("en-US", { month: "short" }), x: at });
   }
   const said = `${testValue(leafId, current, sys)} now, going for ${goal}${ladder.window ? `, likely ${aboutWhen(ladder.window)}` : ""}`;
   return (
     <svg viewBox={`0 0 ${W} 204`} width="100%" role="img" aria-label={said} style={{ display: "block", ...nums }}>
       <rect width={W} height={204} fill={C.panel} />
-      {band && <rect x={RIGHT - band / 2} y={TOP} width={band} height={BASE - TOP} fill={C.overlay} />}
+      {band && <rect x={RIGHT - band / 2} y={falls ? 92 : TOP} width={band} height={BASE - (falls ? 92 : TOP)} fill={C.overlay} />}
       <path d={`M${line}L${xLast} ${BASE}L${x(t0)} ${BASE}Z`} fill={C.overlay} />
       <path d={`M0 ${BASE}H${W}`} stroke={C.hair} />
       <path d={`M${xNow} ${BASE - 7}V${BASE}`} stroke={C.ink} strokeWidth={1.5} />
       {end != null
-        ? <path d={`M${xLast} ${y(last.value)}L${RIGHT} ${TOP}`} stroke={C.inkDust} strokeWidth={2} strokeDasharray=".1 6" strokeLinecap="round" />
-        : <path d={`M${xLast} ${TOP}H${RIGHT}`} stroke={C.ghost} strokeWidth={1.5} strokeDasharray="4 5" />}
+        ? <path d={`M${xLast} ${y(last.value)}L${RIGHT} ${to}`} stroke={C.inkDust} strokeWidth={2} strokeDasharray=".1 6" strokeLinecap="round" />
+        : <path d={`M${xLast} ${to}H${RIGHT}`} stroke={C.ghost} strokeWidth={1.5} strokeDasharray="4 5" />}
       <path d={`M${line}`} fill="none" stroke={C.accent} strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" />
       {points.slice(0, -1).filter((_, i, a) => a.length < 7 || i === 0).map((p) => <circle key={p.at.getTime()} cx={x(p.at.getTime())} cy={y(p.value)} r={4} fill={C.accent} />)}
       <circle cx={xLast} cy={y(last.value)} r={6} fill="#fff" />
-      <circle cx={RIGHT} cy={TOP} r={6} fill={C.panel} stroke="#fff" strokeWidth={2.5} />
-      <text x={24} y={52} fill={C.ink} fontSize={34} fontWeight={600} letterSpacing="-.022em">{testValue(leafId, current, sys)}</text>
-      <text x={24} y={76} fill={C.inkDust} fontSize={14}>{ladder.status === "reached" ? "Target reached" : `${toGo(leafId, current, target, sys)}`}</text>
-      <text x={RIGHT - 16} y={TOP - 3} fill={C.ink} fontSize={14} fontWeight={600} textAnchor="end">{goal}</text>
+      <circle cx={RIGHT} cy={to} r={6} fill={C.panel} stroke="#fff" strokeWidth={2.5} />
+      <g textAnchor={falls ? "end" : "start"}>
+        <text x={falls ? 366 : 24} y={52} fill={C.ink} fontSize={34} fontWeight={600} letterSpacing="-.022em">{testValue(leafId, current, sys)}</text>
+        <text x={falls ? 366 : 24} y={76} fill={C.inkDust} fontSize={14}>{ladder.status === "reached" ? "Target reached" : toGo(leafId, current, target, sys)}</text>
+      </g>
+      <text x={RIGHT - 16} y={falls ? to + 13 : to - 3} fill={C.ink} fontSize={14} fontWeight={600} textAnchor="end">{goal}</text>
       <g fontSize={13} fill={C.inkDust}>
         <text x={24} y={190}>{points[0].at.toLocaleDateString("en-US", { month: "short" })}</text>
         {months.map((m) => <text key={m.x} x={m.x} y={190} textAnchor="middle">{m.label}</text>)}
@@ -188,14 +195,14 @@ function GoalRow({ goal, now }: { goal: GoalV3; now: Date }) {
   const s = usePeak();
   const sys = s.data.unitSystem;
   const ladder = goalLadder(goal, s.data, now);
-  const course = goalCourse(goal, s.data, now);
+  const course = goalCourse(goal, s.data);
   const value = course ? testValue(course.leafId, course.current, sys) : ladder.current != null ? `${ladder.current}` : "";
   const share = course?.progress ?? (ladder.current != null && ladder.target ? Math.min(1, ladder.current / ladder.target) : 0);
-  const line = course && course.progress < 1 ? `${toGo(course.leafId, course.current, course.target, sys)}${ladder.window ? `, likely ${aboutWhen(ladder.window)}` : ""}` : !course && ladder.current == null ? "Not tested yet" : etaText(ladder, now);
+  const line = course && course.progress < 1 ? `${toGo(course.leafId, course.current, course.target, sys)}${ladder.window ? `, likely ${aboutWhen(ladder.window)}` : ""}` : !course && ladder.current == null ? (bodyMeasureOf(goal) ? "Not measured yet" : "Not tested yet") : etaText(ladder, now);
   return (
     <button className="pk-press" onClick={() => s.set({ goalDetailId: goal.id })} style={{ display: "block", width: "100%", padding: "6px 0 12px", border: "none", background: "none", color: C.ink, textAlign: "left", cursor: "pointer" }}>
       <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
-        <span style={{ fontSize: 16, fontWeight: 560 }}>{goal.name}</span>
+        <span style={{ fontSize: 16, fontWeight: 560 }}>{goalName(goal, sys)}</span>
         <span style={{ ...nums, fontSize: 19, fontWeight: 600 }}>{value}</span>
       </span>
       <span style={{ display: "block", height: 6, margin: "8px 0 7px", borderRadius: 3, background: C.hair }}>

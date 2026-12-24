@@ -1,390 +1,218 @@
-// Peak — strength distributions via PER-MOVEMENT REFERENCE LADDERS (§5.3, rebuilt).
+// Peak — how much people who train can lift, by sex, height and age. The ranks and the
+// standards pages both read this file. docs/STANDARDS.md has the sources and the working.
 //
-// ── Why this replaced the old proxy model ────────────────────────────────────
-// The previous scheme percentiled every muscle against ONE of the four compound lifts
-// scaled by a fixed `frac` (chest = bench×0.5, calves = squat×0.25 …). The cancellation
-// that made `frac` disappear in the z-score only holds when the LOGGED exercise loads the
-// muscle with exactly that `frac` — true for bench→chest, FALSE for every isolation lift.
-// A seated-calf-raise (muscleWeight 1.0) scored against a squat×0.25 mean read the 99.9th
-// percentile; curls/lateral-raises read ~98th. The fix is structural: compare like with
-// like. Each muscle has a REFERENCE MOVEMENT with its own published ×bodyweight standard,
-// and a logged lift is percentiled against the standard for its OWN movement.
+//   level   the middle of people who train, at one usual height: lab tests pooled by Nuzzo et al. 2024
+//           (CC BY 4.0) beside the 393 people of Isenmann et al. 2026
+//   height  how a lift grows with it: CrossFit athletes' own bests (CC BY 4.0) and a 2017 survey of lifters (CC0)
+//   age     how a lift moves with it: OpenPowerlifting, each lifter's best raw, drug-tested result since 2015
+//           (public domain)
+//   others  studies that tested a lift, set against one of those three by the same people, or by
+//           people of the same sex, age, size and training (STUDIES)
 //
-// ── The model ────────────────────────────────────────────────────────────────
-// A StrengthReference is a movement (bench, row, curl, calf-raise…) with:
-//   • five ×bodyweight tier loads (beginner→elite), per sex — StrengthLevel/ExRx;
-//   • the GENERAL-POPULATION percentile each tier occupies (NOT the percentile among
-//     logging lifters — StrengthLevel "Intermediate" is the median of a trained, self-
-//     selected subset, ≈ the 90th+ of all adults; only ~35% of US men even strength-train).
-//     This is the §5.3 fix for the old curve that put a trained-intermediate lift at the
-//     70th and read ordinary lifts far too high.
-// referenceDist() places those tier loads at a representative bodyweight for the user's
-// HEIGHT (NHANES anthro, §5.4), least-squares-fits a Gaussian through them at their
-// general-population percentiles, rescales allometrically (strength ∝ mass^(2/3)) to the
-// cohort bodyweight, and applies the age-decline multiplier. Each per-muscle leaf and each
-// benchmark lift is just the dist of its reference movement; the inference engine
-// (§4.3) percentiles a logged lift's est-1RM against the reference its exercise maps to.
-// Every percentile is tagged seed-population / low-confidence and sharpens with first-party
-// data (BLEND_K / OQ-9).
-//
-// Sources: StrengthLevel strength-standards (per-movement ×BW ladders, tens of millions of
-// logged lifts), ExRx Weightlifting Standards (cross-check), CDC/NHIS muscle-strengthening
-// prevalence (general-population re-anchoring), NHANES anthropometrics, NIH/Harvard (age).
+// Body weight is left out: it's yours to change, so it's a goal (engine/goalLadder.ts), and a rank mustn't
+// move with it. A weight here is the one that gets logged: one dumbbell of a pair, or everything a
+// pull-up lifts, body weight included.
 
-import type { Cohort, CohortDist, LeafId, MuscleGroup, Sex } from "../../types";
+import type { Cohort, CohortDist, ExerciseDef, LeafId, MuscleGroup, Sex } from "../../types";
 import { BLEND_K } from "../../constants";
-import { representativeBodyweightKg, bodyweightSdKg } from "./nhanesAnthro";
-import { makeDistId, sexKey, strengthAgeFactor, firstPartyWeight, fitGaussianTiersLog1p } from "./_shared";
+import { firstPartyWeight, interp, invNormCdf, makeDistId, sexKey, zAtScore } from "./_shared";
 
-const ALLOMETRIC_B = 2 / 3; // §5.3 — strength ∝ mass^(2/3)
+type MF = readonly [men: number, women: number];
+export type Main = "bench" | "squat" | "deadlift";
 
-// Reference bodyweight the ×BW tier loads are read at (NHANES representative weight of an
-// average-height adult of each sex), so the allometric rescale to a typical user is ~identity.
-const STANDARD_BW: Record<"male" | "female", number> = { male: 77, female: 61 };
+const pick = (v: MF, sex: Sex): number => v[sexKey(sex) === "female" ? 1 : 0];
 
-export type StrengthReferenceId =
-  | "barbell-bench-press" | "barbell-overhead-press" | "lateral-raise" | "reverse-fly"
-  | "triceps-pushdown" | "barbell-row" | "barbell-shrug" | "barbell-curl" | "wrist-curl"
-  | "barbell-back-squat" | "romanian-deadlift" | "hip-thrust" | "barbell-deadlift"
-  | "calf-raise" | "cable-crunch" | "cable-woodchop" | "tibialis-raise";
+// ── The three lifts everything hangs from ────────────────────────────────────
+/** The people in the lab tests are about this tall. */
+const TYPICAL_CM: MF = [178, 165];
+const AGES = [14.5, 16.5, 18.5, 21, 24, 27.5, 32.5, 37.5, 42.5, 47.5, 52.5, 57.5, 62.5, 67.5, 72.5, 78];
+/** `kg` is the middle of people who train at TYPICAL_CM and 25 to 34. A lift goes with height to the power
+ *  `height`, so 10 cm is worth about 3% on the bench and deadlift and under 2% on the squat. `age` is each
+ *  age's middle result as a share of 25 to 34, among that many `lifters`. */
+export const MAINS: Record<Main, { kg: MF; height: number; lifters: number; age: number[] }> = {
+  bench: { kg: [104, 53], height: 0.6, lifters: 333_873, age: [0.623, 0.782, 0.87, 0.947, 0.975, 1, 1.012, 1.011, 1.011, 0.973, 0.936, 0.883, 0.813, 0.739, 0.688, 0.584] },
+  squat: { kg: [139, 82], height: 0.3, lifters: 280_034, age: [0.646, 0.811, 0.905, 0.968, 0.992, 1, 0.992, 0.968, 0.938, 0.889, 0.835, 0.79, 0.713, 0.636, 0.568, 0.477] },
+  deadlift: { kg: [160, 102], height: 0.6, lifters: 301_112, age: [0.679, 0.831, 0.913, 0.975, 1, 1, 0.993, 0.98, 0.946, 0.913, 0.879, 0.839, 0.785, 0.732, 0.655, 0.596] },
+};
+/** Everyone in those competition results, once each: raw, drug-tested, since 2015. */
+export const LIFTERS = 347_543;
 
-type StrengthReference = {
-  primaryMuscle: MuscleGroup;
-  male: number[];   // [beginner,novice,intermediate,advanced,elite] as ×bodyweight, BOTH-HANDS / barbell-equivalent scale
-  female: number[];
-  genPctl: number[]; // general-population percentile each tier occupies (NOT among lifters)
-  confidence: number; // confidenceBasis for the seed
-  exercises: string[]; // catalog exercise ids scored against this reference (effectiveLoadKg scale)
+/** How far people of one sex, height and age who train spread around their middle: one standard deviation, in logs. */
+const SPREAD = 0.25;
+
+/** Men's bench by years of lifting, as a share of the typical number (658 men, Nuzzo et al. 2024). */
+export const BENCH_BY_YEARS: [years: string, share: number][] = [
+  ["Under 6 months", 0.59], ["6 months to 2 years", 0.82], ["3 or 4 years", 0.9], ["5 or 6 years", 1.03], ["7 years or more", 1.15],
+];
+
+// ── Who measured what ────────────────────────────────────────────────────────
+/** `women` is how many of the people were women; the two studies that don't say (Saeterbakken 2017, Wong 2013) count none. */
+export type Study = { by: string; people: number; women: number; url: string };
+const pmc = (id: number) => `https://pmc.ncbi.nlm.nih.gov/articles/PMC${id}`;
+const pubmed = (id: number) => `https://pubmed.ncbi.nlm.nih.gov/${id}/`;
+export const STUDIES = {
+  an2026: { by: "An 2026", people: 13, women: 0, url: pmc(13541996) },
+  andersen2014: { by: "Andersen 2014", people: 15, women: 0, url: pubmed(24662157) },
+  ari2025: { by: "Arı 2025", people: 27, women: 0, url: pmc(12560331) },
+  baker2004: { by: "Baker 2004", people: 42, women: 0, url: pubmed(15320678) },
+  camara2016: { by: "Camara 2016", people: 20, women: 0, url: pubmed(26840440) },
+  campos2020: { by: "Campos 2020", people: 13, women: 0, url: pmc(7706677) },
+  carbone2020: { by: "Carbone 2020", people: 17, women: 0, url: pmc(7725042) },
+  chen2026: { by: "Chen 2026", people: 133, women: 64, url: pmc(13218461) },
+  coope2026: { by: "Coope 2026", people: 56, women: 28, url: pmc(12845468) },
+  cotterman2005: { by: "Cotterman 2005", people: 32, women: 16, url: pubmed(15705030) },
+  garciaRamos2021: { by: "García-Ramos 2021", people: 24, women: 12, url: pubmed(31296136) },
+  isenmann2026: { by: "Isenmann 2026", people: 393, women: 197, url: pmc(13338387) },
+  johnson2009: { by: "Johnson 2009", people: 58, women: 23, url: pubmed(19387371) },
+  jurik2025: { by: "Jurik 2025", people: 30, women: 18, url: pmc(12051315) },
+  lake2017: { by: "Lake 2017", people: 11, women: 0, url: pubmed(29910442) },
+  lockie2017: { by: "Lockie 2017", people: 20, women: 0, url: pmc(5765782) },
+  lockie2018: { by: "Lockie 2018", people: 26, women: 6, url: pmc(6162370) },
+  marquez2025: { by: "Márquez 2025", people: 14, women: 0, url: pmc(12641881) },
+  naunton2026: { by: "Naunton 2026", people: 36, women: 18, url: pmc(13060652) },
+  nietoHips2023: { by: "Nieto-Acevedo 2023 (deadlift and hip thrust)", people: 32, women: 16, url: pmc(10048953) },
+  nietoRows2023: { by: "Nieto-Acevedo 2023 (rows)", people: 28, women: 14, url: pmc(10675667) },
+  saeterbakken2011: { by: "Saeterbakken 2011", people: 12, women: 0, url: pubmed(21225489) },
+  saeterbakken2013: { by: "Saeterbakken 2013", people: 15, women: 0, url: pubmed(23096062) },
+  saeterbakken2017: { by: "Saeterbakken 2017", people: 12, women: 0, url: pmc(5504579) },
+  sigvaldsen2023: { by: "Sigvaldsen 2023", people: 28, women: 6, url: pmc(10343053) },
+  swinton2011: { by: "Swinton 2011", people: 19, women: 0, url: pubmed(21659894) },
+  tillaar2012: { by: "van den Tillaar 2012", people: 11, women: 0, url: pubmed(22158100) },
+  west2023: { by: "West 2023", people: 33, women: 9, url: pmc(10655824) },
+  wong2013: { by: "Wong 2013", people: 29, women: 0, url: pmc(3761768) },
+  zeitz2020: { by: "Zeitz 2020", people: 22, women: 9, url: pmc(7466681) },
+} satisfies Record<string, Study>;
+/** The pooled tests, for a link: its people are counted per lift, in `pooled`. */
+export const NUZZO = { by: "Nuzzo 2024", url: pmc(10933212) };
+
+export type Standard = {
+  of: Main;
+  share: MF;                                              // of a typical bench, squat or deadlift
+  by?: (keyof typeof STUDIES)[];                          // who tested it
+  pooled?: readonly [studies: number, people: number, women: number]; // more tests of it, from the ones Nuzzo pooled
+  derived?: string;                                       // worked out from two others, rather than measured beside one
+  like?: string;                                          // the exercise whose numbers it uses
+  spread?: number;                                        // how much people differ on it, where that isn't SPREAD
+  note?: string;                                          // what to know before trusting it
 };
 
-// ── The reference ladders (researched; population-anchored) ──────────────────
-// NOTE on scale: loads are on the effectiveLoadKg scale (both-hands total / barbell-
-// equivalent), matching what the inference engine feeds in. lateral-raise & reverse-fly
-// standards are published PER DUMBBELL, so their multiples are DOUBLED here to the
-// both-hands total that effectiveLoadKg produces for per-arm dumbbell entries.
-const REFERENCES: Record<StrengthReferenceId, StrengthReference> = {
-  "barbell-bench-press": {
-    primaryMuscle: "chest", male: [0.5, 0.75, 1.25, 1.75, 2.0], female: [0.25, 0.5, 0.75, 1.0, 1.5],
-    genPctl: [0.22, 0.4, 0.92, 0.985, 0.997], confidence: 0.6,
-    exercises: ["barbell-bench-press", "dumbbell-bench-press", "incline-bench-press", "machine-chest-press", "decline-bench-press", "incline-dumbbell-press", "incline-machine-press", "smith-bench-press", "floor-press", "dip", "cable-fly", "dumbbell-fly", "pec-deck", "low-to-high-cable-fly", "high-to-low-cable-fly", "incline-cable-fly", "svend-press", "dumbbell-pullover"],
-  },
-  "barbell-overhead-press": {
-    primaryMuscle: "front_delt", male: [0.35, 0.55, 0.8, 1.1, 1.4], female: [0.2, 0.35, 0.5, 0.75, 1.0],
-    genPctl: [0.25, 0.45, 0.9, 0.985, 0.997], confidence: 0.6,
-    exercises: ["barbell-overhead-press", "dumbbell-shoulder-press", "arnold-press", "push-press", "machine-shoulder-press", "landmine-press", "bradford-press", "z-press", "dumbbell-front-raise", "cable-front-raise"],
-  },
-  "lateral-raise": {
-    primaryMuscle: "side_delt", male: [0.1, 0.2, 0.4, 0.6, 0.9], female: [0.1, 0.2, 0.3, 0.4, 0.6],
-    genPctl: [0.55, 0.72, 0.93, 0.985, 0.997], confidence: 0.45,
-    exercises: ["lateral-raise", "cable-lateral-raise", "machine-lateral-raise", "leaning-cable-lateral-raise"],
-  },
-  "reverse-fly": {
-    primaryMuscle: "rear_delt", male: [0.1, 0.2, 0.5, 0.8, 1.2], female: [0.1, 0.2, 0.3, 0.5, 0.8],
-    genPctl: [0.55, 0.72, 0.93, 0.985, 0.997], confidence: 0.45,
-    exercises: ["reverse-pec-deck", "bent-over-rear-delt-fly", "cable-rear-delt-fly", "face-pull"],
-  },
-  "triceps-pushdown": {
-    primaryMuscle: "triceps", male: [0.2, 0.4, 0.65, 0.95, 1.4], female: [0.1, 0.2, 0.4, 0.65, 0.95],
-    genPctl: [0.4, 0.6, 0.9, 0.985, 0.997], confidence: 0.5,
-    exercises: ["triceps-pushdown", "rope-pushdown", "skullcrusher", "ez-bar-skullcrusher", "dumbbell-skullcrusher", "close-grip-bench", "jm-press", "tate-press", "overhead-triceps-extension", "single-arm-overhead-cable-extension", "machine-triceps-extension", "triceps-kickback", "bench-dip"],
-  },
-  "barbell-row": {
-    primaryMuscle: "lat", male: [0.5, 0.75, 1.0, 1.5, 1.75], female: [0.25, 0.4, 0.65, 0.9, 1.2],
-    genPctl: [0.55, 0.74, 0.91, 0.985, 0.997], confidence: 0.6,
-    exercises: ["barbell-row", "dumbbell-row", "seated-cable-row", "lat-pulldown", "pendlay-row", "t-bar-row", "chest-supported-row", "meadows-row", "seal-row", "machine-row", "kroc-row", "renegade-row", "wide-grip-pulldown", "close-grip-pulldown", "neutral-grip-pulldown", "single-arm-lat-pulldown", "straight-arm-pulldown", "chinup", "pullup"],
-  },
-  "barbell-shrug": {
-    primaryMuscle: "trap", male: [0.5, 1.0, 1.5, 2.25, 3.25], female: [0.25, 0.5, 1.0, 1.5, 2.25],
-    genPctl: [0.55, 0.74, 0.91, 0.985, 0.997], confidence: 0.45,
-    exercises: ["barbell-shrug", "dumbbell-shrug", "rack-pull", "prone-y-raise", "upright-row"],
-  },
-  "barbell-curl": {
-    primaryMuscle: "biceps", male: [0.2, 0.4, 0.6, 0.85, 1.15], female: [0.1, 0.2, 0.4, 0.6, 0.85],
-    genPctl: [0.56, 0.75, 0.92, 0.985, 0.997], confidence: 0.55,
-    exercises: ["barbell-curl", "dumbbell-curl", "hammer-curl", "preacher-curl", "incline-dumbbell-curl", "concentration-curl", "reverse-curl", "cable-curl", "spider-curl", "ez-bar-curl", "drag-curl", "zottman-curl", "cable-hammer-curl", "machine-preacher-curl", "bayesian-cable-curl", "cross-body-hammer-curl"],
-  },
-  "wrist-curl": {
-    primaryMuscle: "forearms", male: [0.15, 0.35, 0.75, 1.25, 2.0], female: [0.1, 0.25, 0.5, 1.0, 1.75],
-    genPctl: [0.55, 0.74, 0.91, 0.985, 0.997], confidence: 0.4,
-    exercises: ["wrist-curl", "reverse-wrist-curl", "behind-the-back-wrist-curl", "wrist-roller", "plate-pinch-hold", "farmer-carry", "suitcase-carry", "dead-hang"],
-  },
-  "barbell-back-squat": {
-    primaryMuscle: "quads", male: [0.75, 1.25, 1.5, 2.25, 2.75], female: [0.5, 0.75, 1.25, 1.5, 2.0],
-    genPctl: [0.55, 0.78, 0.92, 0.985, 0.998], confidence: 0.6,
-    exercises: ["barbell-back-squat", "barbell-front-squat", "leg-press", "goblet-squat", "leg-extension", "hack-squat", "smith-squat", "box-step-up", "belt-squat", "zercher-squat", "pendulum-squat", "single-leg-press", "walking-lunge", "bulgarian-split-squat", "reverse-lunge", "lateral-lunge", "curtsy-lunge", "sissy-squat", "pistol-squat", "cossack-squat"],
-  },
-  "romanian-deadlift": {
-    primaryMuscle: "hamstrings", male: [0.75, 1.0, 1.5, 2.0, 2.75], female: [0.5, 0.75, 1.0, 1.5, 1.75],
-    genPctl: [0.55, 0.78, 0.92, 0.985, 0.998], confidence: 0.55,
-    exercises: ["romanian-deadlift", "leg-curl", "seated-leg-curl", "standing-leg-curl", "stiff-leg-deadlift", "single-leg-romanian-deadlift", "good-morning", "nordic-curl", "glute-ham-raise"],
-  },
-  "hip-thrust": {
-    primaryMuscle: "glutes", male: [0.5, 1.0, 1.75, 2.5, 3.5], female: [0.5, 1.0, 1.5, 2.25, 3.0],
-    genPctl: [0.5, 0.75, 0.9, 0.98, 0.997], confidence: 0.5,
-    exercises: ["hip-thrust", "glute-bridge", "single-leg-hip-thrust", "cable-pull-through", "cable-glute-kickback", "glute-kickback-machine", "hip-abduction-machine", "frog-pump", "banded-lateral-walk"],
-  },
-  "barbell-deadlift": {
-    primaryMuscle: "lower_back", male: [1.0, 1.5, 2.0, 2.5, 3.0], female: [0.5, 1.0, 1.25, 1.75, 2.5],
-    genPctl: [0.55, 0.8, 0.93, 0.99, 0.999], confidence: 0.6,
-    exercises: ["barbell-deadlift", "sumo-deadlift", "trap-bar-deadlift", "back-extension"],
-  },
-  "calf-raise": {
-    primaryMuscle: "calves", male: [0.5, 1.0, 1.75, 2.75, 4.0], female: [0.25, 0.75, 1.25, 2.25, 3.25],
-    genPctl: [0.5, 0.74, 0.9, 0.98, 0.997], confidence: 0.45,
-    exercises: ["calf-raise", "seated-calf-raise", "donkey-calf-raise", "leg-press-calf-raise", "single-leg-calf-raise"],
-  },
-  "cable-crunch": {
-    primaryMuscle: "abs", male: [0.25, 0.5, 1.0, 1.5, 2.25], female: [0.25, 0.5, 1.0, 1.5, 2.25],
-    genPctl: [0.55, 0.76, 0.9, 0.97, 0.995], confidence: 0.45,
-    exercises: ["cable-crunch", "hanging-leg-raise", "ab-wheel-rollout", "hanging-knee-raise", "captains-chair-knee-raise", "toes-to-bar", "decline-situp", "v-up", "dragon-flag", "l-sit"],
-  },
-  "cable-woodchop": {
-    primaryMuscle: "obliques", male: [0.1, 0.25, 0.5, 0.85, 1.25], female: [0.05, 0.1, 0.2, 0.35, 0.55],
-    genPctl: [0.55, 0.75, 0.89, 0.97, 0.995], confidence: 0.4,
-    exercises: ["cable-woodchop", "pallof-press", "oblique-crunch"],
-  },
-  "tibialis-raise": {
-    primaryMuscle: "tibialis", male: [0.1, 0.2, 0.35, 0.55, 0.8], female: [0.08, 0.15, 0.28, 0.45, 0.65],
-    genPctl: [0.5, 0.72, 0.88, 0.97, 0.995], confidence: 0.4,
-    exercises: ["tibialis-raise"],
-  },
+const MEASURED: Record<string, Standard> = {
+  "barbell-bench-press": { of: "bench", share: [1, 1], by: ["isenmann2026"], pooled: [72, 1544, 169] },
+  "incline-bench-press": { of: "bench", share: [0.88, 0.9], by: ["garciaRamos2021", "saeterbakken2017"] },
+  "smith-bench-press": { of: "bench", share: [0.94, 0.94], by: ["cotterman2005", "saeterbakken2011", "tillaar2012"] },
+  "dumbbell-bench-press": { of: "bench", share: [0.42, 0.42], by: ["saeterbakken2011", "tillaar2012"] },
+  "incline-dumbbell-press": { of: "bench", share: [0.37, 0.37], by: ["garciaRamos2021", "saeterbakken2011", "saeterbakken2017", "tillaar2012"], derived: "the flat dumbbell press and the incline barbell press" },
+  "machine-chest-press": { of: "bench", share: [0.96, 0.755], pooled: [7, 342, 166] },
+
+  "barbell-overhead-press": { of: "bench", share: [0.6, 0.605], by: ["ari2025", "campos2020", "garciaRamos2021", "zeitz2020"] },
+  "dumbbell-shoulder-press": { of: "bench", share: [0.28, 0.28], by: ["saeterbakken2013", "wong2013"] },
+  "lateral-raise": { of: "bench", share: [0.16, 0.16], by: ["campos2020", "naunton2026"] },
+
+  "close-grip-bench": { of: "bench", share: [0.935, 0.935], by: ["lockie2017", "lockie2018", "saeterbakken2017"] },
+  skullcrusher: { of: "bench", share: [0.43, 0.335], by: ["jurik2025"] },
+  "overhead-triceps-extension": { of: "bench", share: [0.32, 0.32], by: ["wong2013"] },
+  "barbell-curl": { of: "bench", share: [0.48, 0.39], by: ["an2026", "ari2025", "wong2013"], pooled: [6, 193, 127] },
+  "dumbbell-curl": { of: "bench", share: [0.23, 0.2], by: ["jurik2025"] },
+  "hammer-curl": { of: "bench", share: [0.21, 0.177], by: ["wong2013"] },
+
+  "lat-pulldown": { of: "bench", share: [0.85, 0.67], by: ["andersen2014", "ari2025"], pooled: [5, 153, 49] },
+  // The groups land at .98, .98 and 1.19 of a typical bench in men, .95 and 1.29 in women: middles weighted by people.
+  // Most of a pull-up is body weight, so people differ less on it: 13% inside a study (Baker, Johnson), against 16 to 18% on the bench.
+  pullup: { of: "bench", share: [1.03, 1.12], spread: 0.19, by: ["baker2004", "coope2026", "johnson2009"], note: "The two studies with women are a third apart, so the women's numbers are rough." },
+  "barbell-row": { of: "bench", share: [0.97, 1.09], by: ["nietoRows2023"] },
+  "seal-row": { of: "bench", share: [0.97, 1], by: ["chen2026", "marquez2025", "nietoRows2023", "sigvaldsen2023"] },
+  "dumbbell-row": { of: "bench", share: [0.6, 0.6], by: ["naunton2026"] },
+
+  "barbell-back-squat": { of: "squat", share: [1, 1], by: ["isenmann2026"], pooled: [27, 548, 98] },
+  "smith-squat": { of: "squat", share: [1.09, 1.09], by: ["cotterman2005"] },
+  "barbell-deadlift": { of: "deadlift", share: [1, 1], by: ["isenmann2026"], pooled: [2, 54, 26], note: "The studies disagree, so the level also leans on 100,000 CrossFit athletes, who deadlift about a quarter more than they squat." },
+  "trap-bar-deadlift": { of: "deadlift", share: [1.045, 1.045], by: ["camara2016", "lake2017", "swinton2011"] },
+  "romanian-deadlift": { of: "deadlift", share: [0.8, 0.8], by: ["west2023"] },
+  "hip-thrust": { of: "deadlift", share: [1.22, 1.29], by: ["carbone2020", "nietoHips2023"] },
 };
-
-// The reference whose distribution backs each per-muscle leaf (strength.<muscle>).
-const MUSCLE_TO_REF: Record<MuscleGroup, StrengthReferenceId> = {
-  chest: "barbell-bench-press", front_delt: "barbell-overhead-press", side_delt: "lateral-raise",
-  rear_delt: "reverse-fly", triceps: "triceps-pushdown", biceps: "barbell-curl", forearms: "wrist-curl",
-  lat: "barbell-row", trap: "barbell-shrug", lower_back: "barbell-deadlift",
-  quads: "barbell-back-squat", hamstrings: "romanian-deadlift", glutes: "hip-thrust",
-  calves: "calf-raise", tibialis: "tibialis-raise", abs: "cable-crunch", obliques: "cable-woodchop",
+const like = (id: string, ids: string[]) => Object.fromEntries(ids.map((x) => [x, { ...MEASURED[id], like: id }]));
+const STANDARDS: Record<string, Standard> = {
+  ...MEASURED,
+  ...like("skullcrusher", ["ez-bar-skullcrusher"]),
+  ...like("barbell-curl", ["ez-bar-curl"]),
+  ...like("lat-pulldown", ["wide-grip-pulldown", "close-grip-pulldown", "neutral-grip-pulldown"]),
+  ...like("pullup", ["chinup", "weighted-pullup", "assisted-pullup"]),
+  ...like("barbell-row", ["pendlay-row"]),
+  ...like("barbell-deadlift", ["sumo-deadlift"]), // competition deadlifts are pulled either way
 };
+export const RANKED_LIFTS = Object.keys(STANDARDS);
+export const standardFor = (exerciseId: string): Standard | null => STANDARDS[exerciseId] ?? null;
 
-// The reference backing each direct benchmark-lift leaf.
-const LEAF_TO_REF: Record<string, StrengthReferenceId> = {
-  "strength.bench_1rm": "barbell-bench-press",
-  "strength.squat_1rm": "barbell-back-squat",
-  "strength.deadlift_1rm": "barbell-deadlift",
-  "strength.ohp_1rm": "barbell-overhead-press",
-};
+/** How many studies, and people in them, stand behind a standard. */
+export const evidenceFor = ({ by = [], pooled = [0, 0, 0] }: Standard): { studies: number; people: number; women: number } => ({
+  studies: pooled[0] + by.length,
+  people: pooled[1] + by.reduce((n, id) => n + STUDIES[id].people, 0),
+  women: pooled[2] + by.reduce((n, id) => n + STUDIES[id].women, 0),
+});
 
-// exerciseId → the reference(s) it is scored against (inverted from REFERENCES.exercises).
-// An exercise can feed more than one muscle's reference (a chin-up scores both lat and biceps).
-const EXERCISE_TO_REFS: Record<string, StrengthReferenceId[]> = (() => {
-  const m: Record<string, StrengthReferenceId[]> = {};
-  for (const [refId, ref] of Object.entries(REFERENCES) as [StrengthReferenceId, StrengthReference][]) {
-    for (const ex of ref.exercises) (m[ex] ??= []).push(refId);
-  }
-  return m;
-})();
-
-/** The strength reference(s) a logged exercise is scored against (empty if none). */
-export function referencesForExercise(exerciseId: string): StrengthReferenceId[] {
-  return EXERCISE_TO_REFS[exerciseId] ?? [];
+/** Why an exercise gets no rank: a lift needs two studies or twenty people, and the studies have to agree. */
+export function whyNoStandard(ex: ExerciseDef): string {
+  if (ex.custom) return "No rank: there's nothing to compare an exercise of your own with.";
+  if (ex.id.includes("leg-press")) return "No rank: across 17 studies the typical leg press ranges sevenfold, so the weight says more about the machine than about you.";
+  if (ex.equipment === "machine" || ex.equipment === "cable") return "No rank: this weight changes from one gym's machine to the next, so there is no fair number to compare it with.";
+  return "No rank: there isn't enough research on this one to trust a number yet.";
 }
 
-/** The muscle a reference primarily scores. */
-export function muscleForReference(refId: StrengthReferenceId): MuscleGroup {
-  return REFERENCES[refId].primaryMuscle;
+// ── What someone should lift ─────────────────────────────────────────────────
+/** What people who train weigh at a height: a body mass index near 26 for men and 24 for women in lab tests, in
+ *  CrossFit athletes' profiles and in the national body scans. */
+export const typicalBodyweightKg = (sex: Sex, heightCm: number): number => pick([26, 24], sex) * (heightCm / 100) ** 2;
+
+/** The middle of people who train, for someone's sex, height and age. */
+export function typicalKg(exerciseId: string, { sex, heightCm, ageYears }: Cohort): number | null {
+  const std = STANDARDS[exerciseId];
+  if (!std) return null;
+  const main = MAINS[std.of];
+  const age = interp(ageYears, AGES.map((a, i) => ({ x: a, y: main.age[i] })));
+  return pick(main.kg, sex) * (heightCm / pick(TYPICAL_CM, sex)) ** main.height * age * pick(std.share, sex);
 }
 
-// ── Bodyweight REP standards (calisthenics) ──────────────────────────────────
-// A pull-up / chin-up / dip at bodyweight is a REP feat, not a load feat: its published
-// standard is "how many strict reps," not an estimated 1RM. Scoring it by converting reps
-// → est-1RM and ranking THAT on the barbell-row / -bench LOAD curve badly over-credits it —
-// a single bodyweight pull-up is far more common in the population than rowing your whole
-// bodyweight on a bar, yet both read as "1.0×BW = intermediate," so 5 pull-ups came out
-// ~96th. Instead we rank the REP COUNT against a rep ladder, then map that percentile back
-// onto the muscle's load scale (both ladders are log1p-Gaussian, so EQUAL PERCENTILE =
-// EQUAL Z — standardize the reps, read the load at the same z). A calisthenics-only lifter's
-// inferred muscle then equals the rep-standard percentile exactly, and it still combines
-// cleanly with any barbell work on the same leaf.
-//
-// Rep ladders: StrengthLevel community rep standards (millions of logged sets;
-// https://strengthlevel.com/strength-standards/pull-ups), placed at GENERAL-POPULATION
-// percentiles — calisthenics have a high zero-floor (most adults can't do many reps), so
-// even "novice" sits above the median but nowhere near elite (same §5.3 re-anchoring the
-// load ladders use). Female lower tiers (StrengthLevel novice <1) are approximated and
-// carry lower confidence.
-export type BwRepReferenceId = "pullup-reps" | "chinup-reps" | "dip-reps";
+/** How much people who train differ on a lift, as a standard deviation of its logarithm. */
+export const spreadOf = (exerciseId: string): number => STANDARDS[exerciseId]?.spread ?? SPREAD;
 
-type BwRepReference = {
-  primaryMuscle: MuscleGroup;
-  male: number[];    // [beginner, novice, intermediate, advanced, elite] strict reps
-  female: number[];
-  genPctl: number[]; // general-population percentile each rep tier occupies
-  confidence: number;
-  exercises: string[];
-};
+// The scoring curve is laid over that spread so the typical lift starts B, and one person in
+// twenty who trains reaches S. A lift's percentile is a place on that curve, not a share of people.
+// Scores show rounded, so B and S start half a point under 55 and 85 (score.ts, rawAtScore).
+const [Z_B, Z_S] = [zAtScore(0.5451), zAtScore(0.8451)];
+const WIDEN = invNormCdf(0.95) / (Z_S - Z_B);
 
-const BW_REP_REFERENCES: Record<BwRepReferenceId, BwRepReference> = {
-  // Male: novice 5 / int 14 / adv 25 / elite 37 reps (StrengthLevel, 4.8M lifts).
-  "pullup-reps": {
-    primaryMuscle: "lat",
-    male: [1, 5, 14, 25, 37], female: [1, 2, 6, 15, 26],
-    genPctl: [0.5, 0.7, 0.9, 0.975, 0.995], confidence: 0.5,
-    exercises: ["pullup"],
-  },
-  // Male: novice 6 / int 14 / adv 24 / elite 35 reps (StrengthLevel, 1.2M lifts).
-  "chinup-reps": {
-    primaryMuscle: "lat",
-    male: [1, 6, 14, 24, 35], female: [1, 2, 6, 13, 22],
-    genPctl: [0.5, 0.7, 0.9, 0.975, 0.995], confidence: 0.5,
-    exercises: ["chinup"],
-  },
-  // Male: novice 8 / int 20 / adv 34 / elite 49 reps (StrengthLevel, 2.1M lifts).
-  "dip-reps": {
-    primaryMuscle: "chest",
-    male: [1, 8, 20, 34, 49], female: [1, 2, 10, 22, 35],
-    genPctl: [0.45, 0.68, 0.88, 0.97, 0.994], confidence: 0.5,
-    exercises: ["dip"],
-  },
-};
-
-const EXERCISE_TO_BW_REP: Record<string, BwRepReferenceId> = (() => {
-  const m: Record<string, BwRepReferenceId> = {};
-  for (const [id, ref] of Object.entries(BW_REP_REFERENCES) as [BwRepReferenceId, BwRepReference][])
-    for (const ex of ref.exercises) m[ex] = id;
-  return m;
-})();
-
-/** The bodyweight-rep standard a calisthenics movement is scored against (null if none). */
-export function bwRepReferenceForExercise(exerciseId: string): BwRepReferenceId | null {
-  return EXERCISE_TO_BW_REP[exerciseId] ?? null;
-}
-
-/** The muscle a bodyweight-rep standard scores. */
-export function bwRepMuscle(refId: BwRepReferenceId): MuscleGroup {
-  return BW_REP_REFERENCES[refId].primaryMuscle;
-}
-
-/** Confidence basis for a bodyweight-rep standard (seed). */
-export function bwRepConfidence(refId: BwRepReferenceId): number {
-  return BW_REP_REFERENCES[refId].confidence;
-}
-
-/** Cohort rep distribution (mean/sd in log1p space) for a bodyweight-rep standard. */
-function bwRepDist(refId: BwRepReferenceId, cohort: Cohort): { mean: number; sd: number } {
-  const ref = BW_REP_REFERENCES[refId];
-  const tiers = sexKey(cohort.sex) === "female" ? ref.female : ref.male;
-  const fit = fitGaussianTiersLog1p(tiers, ref.genPctl, false);
-  // Rep capacity declines with age much like strength (multiplicative → additive in log).
-  const meanT = fit.mean + Math.log(strengthAgeFactor(cohort.ageYears));
-  return { mean: meanT, sd: Math.max(fit.sd, 0.3) };
-}
-
-/** Weighted calisthenics → equivalent bodyweight reps (Epley equivalence on the est-1RM).
- *  Unweighted (or unknown bodyweight) → the rep count unchanged. Continuous at addedKg=0. */
-export function equivalentBodyweightReps(reps: number, addedKg: number, bodyweightKg: number | null): number {
-  if (bodyweightKg == null || bodyweightKg <= 0 || addedKg <= 0) return reps;
-  const ratio = (bodyweightKg + addedKg) / bodyweightKg;
-  return Math.max(0, 30 * (ratio * (1 + reps / 30) - 1));
-}
-
-/**
- * Map a bodyweight REP performance to the equivalent LOAD on the muscle's strength
- * reference, so calisthenics combine with barbell work on one scale. Both the rep ladder
- * and the load ladder are log1p-Gaussian, so equal percentile = equal z: standardize the
- * reps in rep-space, then read the load at that same z. Percentiling the returned load
- * against the muscle's own leaf dist round-trips back to the rep-standard percentile.
- */
-export function bwRepEquivalentLoad(refId: BwRepReferenceId, effReps: number, cohort: Cohort): number {
-  const rep = bwRepDist(refId, cohort);
-  const z = rep.sd > 0 ? (Math.log1p(Math.max(0, effReps)) - rep.mean) / rep.sd : 0;
-  const load = referenceDist(MUSCLE_TO_REF[bwRepMuscle(refId)], cohort); // mean/sd in log1p load-space
-  return Math.expm1(load.mean + load.sd * z);
-}
-
-/**
- * Cohort distribution (in LOG1P space) for a strength reference movement at the target
- * cohort. Strength in the general population is right-skewed and zero-floored — most adults
- * can't perform a loaded barbell movement at all, so the published tier ladder sits ABOVE
- * the population median. A linear Gaussian fit through tiers that are all above the median
- * extrapolates a nonsensical lower half and leaks large sub-zero probability mass (female
- * squat read CV > 1.3). Fitting in ln(1+load) space keeps the curve strictly non-negative,
- * models the skew, AND turns the allometric bodyweight rescale into a clean additive shift:
- * a load that scales by `s` shifts the log-mean by ln(s). Returns mean/sd in log1p space with
- * transform set, so percentileInGaussian maps the raw load the same way.
- */
-export function referenceDist(refId: StrengthReferenceId, cohort: Cohort): { mean: number; sd: number; transform: "log1p" } {
-  const ref = REFERENCES[refId];
-  const sk = sexKey(cohort.sex);
-  const tiers = sk === "female" ? ref.female : ref.male;
-  const refBw = STANDARD_BW[sk];
-
-  const bw = representativeBodyweightKg(cohort.sex, cohort.heightCm);
-  const fit = fitGaussianTiersLog1p(tiers.map((m) => m * refBw), ref.genPctl, false);
-
-  // Multiplicative load scale (allometric + age) → additive shift of the log-mean.
-  const ageF = strengthAgeFactor(cohort.ageYears);
-  const logScale = ALLOMETRIC_B * Math.log(bw / refBw) + Math.log(ageF);
-  const meanT = fit.mean + logScale;
-
-  // Allometric spread from within-height bodyweight variation (additive in log space).
-  const bwSd = bodyweightSdKg(cohort.sex, cohort.heightCm);
-  const alloT = ALLOMETRIC_B * Math.log((bw + bwSd) / bw);
-  const sdT = Math.sqrt(fit.sd * fit.sd + alloT * alloT);
-
-  return { mean: meanT, sd: Math.max(sdT, 0.18), transform: "log1p" };
-}
-
-const ASSUMPTIONS = (cohort: Cohort, refId: StrengthReferenceId): string[] => {
-  const a = [
-    "Scored against the published ×bodyweight standard for THIS movement (StrengthLevel/ExRx), " +
-      `re-expressed to your height via NHANES anthropometrics (the bridge model, §5.3).`,
-    "Tier ladder placed at GENERAL-POPULATION percentiles — a trained-intermediate lift reads " +
-      "well above average (it is the median of logging lifters, ~the 90th of all adults), not the median.",
-    `Allometric scaling b=${ALLOMETRIC_B.toFixed(3)} (strength ∝ mass^(2/3)); reference movement ${refId}.`,
-    "Lowest-confidence seed tier; sharpens as first-party height-conditioned data accrues (small K).",
-  ];
-  if (cohort.sex === "unspecified")
-    a.push("Sex unspecified → male-coded strength norms used as a conservative fallback.");
-  return a;
-};
-
-function distFromReference(leafId: LeafId, refId: StrengthReferenceId, cohort: Cohort, confidence: number, label: string): CohortDist {
-  const K = BLEND_K.strength;
-  const nObserved = 0;
-  const { mean, sd, transform } = referenceDist(refId, cohort);
+export function liftDist(exerciseId: string, cohort: Cohort): CohortDist | null {
+  const std = STANDARDS[exerciseId];
+  const typical = typicalKg(exerciseId, cohort);
+  if (!std || typical == null) return null;
+  const { studies } = evidenceFor(std), sd = WIDEN * spreadOf(exerciseId);
   return {
-    mean, sd, transform, lowerIsBetter: false,
-    seedSources: ["SYMMETRIC_STRENGTH", "EXRX", "NHANES_ANTHRO", "MILITARY_FITNESS"],
+    mean: Math.log(typical) - sd * Z_B, sd, transform: "log", lowerIsBetter: false,
+    seedSources: ["NUZZO_2024", "CROSSFIT", "LIFTERS_2017", "OPENPOWERLIFTING", "LIFT_STUDIES"],
     curveProvenance: "seed_population",
-    confidenceBasis: confidence,
-    distributionId: makeDistId(leafId, cohort),
-    K, nObserved, firstPartyWeight: firstPartyWeight(nObserved, K),
-    dataSourceLabel: label,
-    assumptions: ASSUMPTIONS(cohort, refId),
+    confidenceBasis: std.share[0] === 1 ? 0.8 : studies > 1 ? 0.7 : 0.5,
+    distributionId: makeDistId("strength", cohort), // one method for every lift, so one note
+    K: BLEND_K.strength, nObserved: 0, firstPartyWeight: firstPartyWeight(0, BLEND_K.strength),
+    dataSourceLabel: "Lifts are compared with people who train, at your sex, height and age.",
+    assumptions: [
+      `Lab tests of people who train give the level. CrossFit athletes and a survey of lifters give how it changes with height, and ${LIFTERS.toLocaleString("en-US")} powerlifters how it changes with age.`,
+      "Body weight isn't part of it: it's yours to change, so it can't move a rank.",
+      "Other lifts come from studies that let them be set against the bench press, squat or deadlift.",
+      ...(cohort.sex === "unspecified" ? ["Sex unspecified → male-coded norms used as fallback."] : []),
+    ],
   };
 }
 
-/** Cohort distribution for a benchmark lift OR an inferred per-muscle leaf. Returns
- *  null for non-strength leaves. */
-export function strengthCohortDist(leafId: LeafId, cohort: Cohort): CohortDist | null {
-  // Direct benchmark lift?
-  const benchRef = LEAF_TO_REF[leafId];
-  if (benchRef) {
-    return distFromReference(
-      leafId, benchRef, cohort, 0.6,
-      "Population strength standards (StrengthLevel/ExRx) for this lift, adjusted for your height via the " +
-        "bridge model — not yet from Peak's own users.",
-    );
-  }
-
-  // Inferred per-muscle leaf? id is `strength.<muscle>`.
-  if (leafId.startsWith("strength.")) {
-    const mg = leafId.slice("strength.".length) as MuscleGroup;
-    const refId = MUSCLE_TO_REF[mg];
-    if (refId) {
-      return distFromReference(
-        leafId, refId, cohort, REFERENCES[refId].confidence,
-        `Inferred ${mg.replace("_", " ")} strength, scored against population ${refId.replace(/-/g, " ")} ` +
-          "standards adjusted for your height (bridge model) — not yet from Peak's own users.",
-      );
-    }
-  }
-
-  return null;
-}
-
-// Re-export so the bridge's anthropometric helpers stay importable from this module.
-export type { Sex };
+/** The lift each muscle's number is given in. The muscles left out have no standard yet. */
+export const MUSCLE_LIFT: Partial<Record<MuscleGroup, string>> = {
+  chest: "barbell-bench-press", front_delt: "barbell-overhead-press", side_delt: "lateral-raise", triceps: "close-grip-bench",
+  lat: "lat-pulldown", biceps: "barbell-curl",
+  quads: "barbell-back-squat", hamstrings: "romanian-deadlift", glutes: "hip-thrust", lower_back: "barbell-deadlift",
+};
+const LEAF_LIFT: Record<LeafId, string> = {
+  "strength.bench_1rm": "barbell-bench-press", "strength.squat_1rm": "barbell-back-squat",
+  "strength.deadlift_1rm": "barbell-deadlift", "strength.ohp_1rm": "barbell-overhead-press",
+  ...Object.fromEntries(Object.entries(MUSCLE_LIFT).map(([muscle, id]) => [`strength.${muscle}`, id])),
+};
+export const strengthCohortDist = (leafId: LeafId, cohort: Cohort): CohortDist | null =>
+  LEAF_LIFT[leafId] ? liftDist(LEAF_LIFT[leafId], cohort) : null;

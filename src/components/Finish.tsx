@@ -4,10 +4,12 @@ import { useMemo, useState } from "react";
 import { usePeak } from "../store";
 import { C } from "../theme";
 import { FullScreenOverlay, PrimaryButton, Section, heroNum, nums, proseStyle, unitStyle } from "./ui";
-import { Check, GradeBar, GradeUp, aGrade, objectiveText, points } from "./game";
+import { Check, GradeBar, GradeUp, R, aGrade, objectiveText, points } from "./game";
+import { LinkRow } from "./list";
+import { strongerThan } from "./Standards";
 import { BestLine } from "./feed/visuals";
 import { bestLine, count, figStat, joinFig } from "./feed/format";
-import { STATS, gradeOf, nextGrade, stepOf, whatMoved, type StatDef } from "../engine/game";
+import { STATS, gradeOf, newRanks, nextGrade, stepOf, whatMoved, type StatDef } from "../engine/game";
 import { buildFeed, type SessionItem } from "../engine/feed";
 import { computeWeekStatus } from "../engine";
 import { EXERCISE_BY_ID } from "../data/exercises";
@@ -21,6 +23,7 @@ export function Finish() {
   return session ? <Result key={session.id} session={session} /> : null;
 }
 
+const nameOf = (id: string) => EXERCISE_BY_ID[id]?.name ?? id;
 type Change = { stat: StatDef; before: number | null; after: number; ranked: boolean };
 
 function Result({ session }: { session: Session }) {
@@ -28,6 +31,7 @@ function Result({ session }: { session: Session }) {
   const { data } = s;
   const sys = data.unitSystem;
   const { before, after } = useMemo(() => whatMoved(data, session.id, nowISO()), [data, session.id]);
+  const lifts = useMemo(() => newRanks(data, session.id, nowISO()), [data, session.id]);
   const item = useMemo(() => buildFeed(data, new Date()).find((i): i is SessionItem => i.kind === "session" && i.id === session.id)!, [data, session.id]);
   const week = computeWeekStatus(data.weeklyPlan, data.sessions, new Date());
 
@@ -39,27 +43,38 @@ function Result({ session }: { session: Session }) {
   const [lead, ...rest] = changes;
   const held = STATS.filter((x) => after.stats[x.id] != null && !changes.some((c) => c.stat.id === x.id));
 
-  // The letter takes the screen only when one was earned, not for a first measurement.
-  const [reveal, setReveal] = useState(!!lead?.ranked && lead.before != null);
+  // A letter takes the screen only when one was earned, not for a first measurement: the stat's, or else the best lift's.
+  const statUp = lead?.ranked && lead.before != null ? lead : null;
+  const liftUp = lifts.find((x) => x.was);
+  const [reveal, setReveal] = useState(!!(statUp || liftUp));
   const next = lead && nextGrade(lead.after);
   const award = session.award;
   const met = award?.objectives.filter((o) => o.met).length ?? 0;
 
   return (
     <FullScreenOverlay z={Z_INDEX.finish}>
-      {reveal && lead && (
+      {reveal && statUp && (
         <GradeUp
-          g={gradeOf(lead.after)}
-          kicker={lead.stat.name}
-          line={`${lead.stat.name} is no longer ${aGrade(gradeOf(lead.before!))}.`}
-          sub={next ? `${points(next.from - lead.after)} to ${next.g}.` : undefined}
+          g={gradeOf(statUp.after)}
+          kicker={statUp.stat.name}
+          line={`${statUp.stat.name} is no longer ${aGrade(gradeOf(statUp.before!))}.`}
+          sub={next ? `${points(next.from - statUp.after)} to ${next.g}.` : undefined}
+          onDone={() => setReveal(false)}
+        />
+      )}
+      {reveal && !statUp && liftUp && (
+        <GradeUp
+          g={gradeOf(liftUp.is.score)}
+          kicker={nameOf(liftUp.is.exerciseId)}
+          line={`${nameOf(liftUp.is.exerciseId)} is no longer ${aGrade(gradeOf(liftUp.was!.score))}.`}
+          sub={`${strongerThan(liftUp.is.beats, session.build.sex)}.`}
           onDone={() => setReveal(false)}
         />
       )}
       <div style={{ flex: 1, overflowY: "auto", padding: "68px 24px 40px" }}>
         <div style={{ ...nums, fontSize: 15, lineHeight: "22px", color: C.inkDust }}>{[session.title, ...item.stats.map((x) => (x.unit === "count" ? count(x.value, x.label.toLowerCase().slice(0, -1)) : joinFig(figStat(x, sys))))].join(" · ")}</div>
         <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 600, letterSpacing: "-0.01em", color: C.ink, margin: "6px 0 0" }}>
-          {!lead ? "Session done" : lead.before == null ? `Your first ${lead.stat.name} rank` : `${lead.stat.name} went up`}
+          {!lead ? (lifts.length ? count(lifts.length, "new rank") : "Session done") : lead.before == null ? `Your first ${lead.stat.name} rank` : `${lead.stat.name} went up`}
         </h1>
 
         {lead ? (
@@ -78,10 +93,25 @@ function Result({ session }: { session: Session }) {
                 <span style={heroNum(112)}>{week.doneCount}</span><span style={unitStyle}>of {week.planCount} this week</span>
               </div>
             )}
-            <p style={{ ...proseStyle, marginTop: 16 }}>
-              No rank moved today, and that's normal. Most sessions build toward a change rather than show one.
-            </p>
+            {!lifts.length && (
+              <p style={{ ...proseStyle, marginTop: 16 }}>
+                No rank moved today, and that's normal. Most sessions build toward a change rather than show one.
+              </p>
+            )}
           </>
+        )}
+
+        {lifts.length > 0 && (
+          <Section name="New ranks" aside="by lift" top={34}>
+            <div style={{ marginTop: -10 }}>
+              {lifts.map(({ is, was }) => (
+                <LinkRow key={is.exerciseId} onClick={() => s.set({ exDetail: { kind: "strength", exerciseId: is.exerciseId } })}
+                  value={<>{was && <><R g={gradeOf(was.score)} /><span aria-label="to"> → </span></>}<R g={gradeOf(is.score)} style={{ fontSize: 17 }} /></>}>
+                  {nameOf(is.exerciseId)}
+                </LinkRow>
+              ))}
+            </div>
+          </Section>
         )}
 
         {item.records.length > 0 && (
@@ -92,7 +122,7 @@ function Result({ session }: { session: Session }) {
 
         {(data.weeklyPlan != null || !!award?.objectives.length) && <Section name="Objectives" aside={award?.objectives.length ? `${met} of ${award.objectives.length} met` : undefined} top={34}>
           {award?.objectives.map((o) => (
-            <Line key={o.exerciseId} on={o.met} text={`${EXERCISE_BY_ID[o.exerciseId]?.name ?? o.exerciseId}: ${objectiveText(o, sys)}`} right={o.met ? undefined : "next time"} />
+            <Line key={o.exerciseId} on={o.met} text={`${nameOf(o.exerciseId)}: ${objectiveText(o, sys)}`} right={o.met ? undefined : "next time"} />
           ))}
           {award?.planned
             ? <Line on text={award.planned === "makeup" ? "Made up a missed session" : "Finished the planned session"} />

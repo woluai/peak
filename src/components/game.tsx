@@ -7,7 +7,9 @@ import { GRADES, nextGrade, stepOf, type Letter } from "../engine/game";
 import { LEAF_BY_ID } from "../data/capabilityTree";
 import { EXERCISE_BY_ID } from "../data/exercises";
 import { fmtClock, fmtHeight, kgToDisplay, lengthUnit, loadToDisplay, metersToLengthDisplay, weightUnit } from "../units";
-import type { BuildSnapshot, LeafId, Objective, UnitSystem } from "../types";
+import { bodyMeasureOf, type BodyMeasure } from "../engine/goalLadder";
+import type { Range } from "../engine/composition";
+import type { BuildSnapshot, GoalV3, LeafId, Objective, UnitSystem } from "../types";
 
 const WIDTHS = GRADES.map((x, i) => (GRADES[i + 1]?.from ?? 100) - x.from);
 
@@ -41,6 +43,32 @@ export function Mark({ g, size, dim, style }: { g: Letter | null; size: number; 
 
 /** A rank letter inside a sentence or a row. */
 export const R = ({ g, style }: { g: Letter | null; style?: CSSProperties }) => <span style={{ flexShrink: 0, fontWeight: 700, color: g ? rankColor(g) : C.inkDust, ...style }}>{g ?? "–"}</span>;
+
+/** What each rank takes, S first: the ones reached are ticked, the next one is larger with what's left to do.
+ *  `score` is null when there's no result yet. */
+export function Ladder({ score, value, left, aside }: { score: number | null; value: (from: number) => string; left?: string; aside?: (g: Letter) => string }) {
+  const step = score == null ? -1 : stepOf(score);
+  return (
+    <>
+      {[...GRADES].reverse().map((x) => {
+        const i = GRADES.indexOf(x);
+        const done = i <= step, isNext = i === step + 1 && score != null;
+        return (
+          <div key={x.g} style={{ position: "relative", display: "flex", alignItems: "center", gap: 12, height: isNext ? 64 : 48 }}>
+            {isNext && <span style={{ position: "absolute", left: -12, top: 12, bottom: 12, width: 2, borderRadius: 1, background: C.accent }} />}
+            <Mark g={x.g} size={isNext ? 34 : 24} style={{ width: 30 }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ ...nums, fontSize: isNext ? 22 : 16, fontWeight: isNext ? 600 : 500, color: isNext ? C.ink : done ? C.inkDust : C.inkWorn }}>{i ? value(x.from) : "Where everyone starts"}</div>
+              {isNext && left && <div style={{ ...nums, fontSize: 14, color: C.inkDust, marginTop: 2 }}>{left}</div>}
+            </div>
+            {aside && i > 0 && <span style={{ ...nums, fontSize: 14, color: C.inkWorn }}>{aside(x.g)}</span>}
+            {done && <span role="img" aria-label="Reached" style={{ fontSize: 15, color: C.ink }}>✓</span>}
+          </div>
+        );
+      })}
+    </>
+  );
+}
 
 /** An objective is met or it isn't. */
 export const Check = ({ on, size = 20 }: { on: boolean; size?: number }) => (
@@ -126,11 +154,15 @@ const up = (v: number, as: As, dp = 0) => {
   const f = 10 ** dp;
   return as === "target" ? Math.ceil(v * f - 1e-6) / f : Math.round(v * f) / f;
 };
+/** A test's unit. "weight" and "fat" are the body's own, and go by their names. */
+const unitOf = (leafId: LeafId): string => LEAF_BY_ID[leafId]?.unit ?? leafId;
 /** A result in the unit it's shown in, rounded. Targets round toward the harder side,
  *  so hitting the number on screen always counts. */
 function shown(leafId: LeafId, value: number, sys: UnitSystem, as: As): number {
-  switch (LEAF_BY_ID[leafId]?.unit) {
+  switch (unitOf(leafId)) {
     case "kg": return up(kgToDisplay(value, sys, 3), as);
+    case "weight": return kgToDisplay(value, sys, 1); // your own, and neither way is the harder one
+    case "fat": return Math.round(value * 10) / 10;
     case "sec": {
       if (!lowerIsBetter(leafId)) return up(value, as);
       const f = value < 20 ? 10 : 1; // sprints keep a decimal
@@ -143,15 +175,16 @@ function shown(leafId: LeafId, value: number, sys: UnitSystem, as: As): number {
 const inMeters = (leafId: LeafId) => leafId === "power.med_ball_throw" || leafId === "anaerobic.max_effort_60s";
 
 function withUnit(leafId: LeafId, v: number, sys: UnitSystem): string {
-  switch (LEAF_BY_ID[leafId]?.unit) {
-    case "kg": return `${v}\u00a0${weightUnit(sys)}`;
+  switch (unitOf(leafId)) {
+    case "kg": case "weight": return `${v}\u00a0${weightUnit(sys)}`;
+    case "fat": return `${v}%`;
     case "sec": return v < 20 && lowerIsBetter(leafId) ? `${v.toFixed(1)}\u00a0s` : fmtClock(v);
     case "degree": return `${v}°`;
     case "m": return `${v}\u00a0${inMeters(leafId) ? "m" : lengthUnit(sys)}`;
     default: return String(v);
   }
 }
-/** A result on a test in human units. */
+/** A result on a test, or your weight or body fat, in human units. */
 export const testValue = (leafId: LeafId, value: number, sys: UnitSystem, as: As = "result"): string => withUnit(leafId, shown(leafId, value, sys, as), sys);
 
 /** A target as something to do: "5 km in 25:53 or faster", "39 push-ups in one set". */
@@ -177,3 +210,14 @@ export function testGap(leafId: LeafId, value: number, target: number, sys: Unit
     default: return withUnit(leafId, Math.round(gap * 10) / 10, sys);
   }
 }
+
+/** What a goal is called. One for your weight or body fat names itself, so it follows the unit. */
+export function goalName(goal: GoalV3, sys: UnitSystem): string {
+  const id = bodyMeasureOf(goal);
+  return id ? `Get to ${testValue(id, goal.target!.targetQuantity!.value, sys)}${id === "fat" ? " body fat" : ""}` : goal.name;
+}
+/** "70 to 81 kg", "8 to 20%". */
+export const rangeText = (id: BodyMeasure, [low, high]: Range, sys: UnitSystem, dp = 0): string =>
+  id === "fat" ? `${low} to ${high}%` : `${kgToDisplay(low, sys, dp)} to ${kgToDisplay(high, sys, dp)}\u00a0${weightUnit(sys)}`;
+/** "5 to 11 weeks". */
+export const weeksText = ([low, high]: Range): string => (low === high ? `${low} ${low === 1 ? "week" : "weeks"}` : `${low} to ${high} weeks`);

@@ -1,11 +1,9 @@
-// Peak — what the exercise page knows beyond the log itself: the muscles an exercise works, where it
-// puts you for your build, and where its numbers are heading. PURE.
+// Peak — what the exercise page knows beyond the log itself: the muscles an exercise works, and where
+// its numbers are heading. PURE.
 
-import type { ExerciseDef, MuscleGroup, MuscleRegion, PeakData } from "../types";
-import { peakScoreFromPercentile } from "./score";
+import type { ExerciseDef, MuscleGroup, MuscleRegion } from "../types";
 import { groupHasSubRegions, regionLabel, regionSharesForExercise } from "../data/muscleRegions";
 import { muscleLabel } from "../data/exerciseCatalog";
-import { LEAF_BY_ID } from "../data/capabilityTree";
 
 /** What the page opens on: an exercise, or runs like one of yours. */
 export type ExerciseDetailSpec =
@@ -49,19 +47,6 @@ export function buildMusclesWorked(ex: ExerciseDef): MuscleWorked[] {
       regions,
     };
   });
-}
-
-// ── Where you stand ──────────────────────────────────────────────────────────
-export type Rating = { score: number; of: string | null };   // 0..1; `of` is the muscle it was worked out from, null when this very lift was tested
-/** A test of this lift, else the strength worked out for its main muscle, so an inference never passes for a test. */
-export function ratingOf(data: PeakData, ex: ExerciseDef): Rating | null {
-  for (const leaf of Object.values(LEAF_BY_ID)) {
-    const score = leaf.contributingExerciseIds?.includes(ex.id) ? peakScoreFromPercentile(data.leafScores[leaf.id]?.percentileRaw ?? null) : null;
-    if (score != null) return { score, of: null };
-  }
-  const main = ex.primaryMuscles[0];
-  const score = main ? peakScoreFromPercentile(data.muscleEstimates[main]?.percentileRaw ?? null) : null;
-  return score != null ? { score, of: muscleLabel(main) } : null;
 }
 
 // ── Where it's heading ───────────────────────────────────────────────────────

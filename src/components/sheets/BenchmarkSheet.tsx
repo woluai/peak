@@ -1,9 +1,9 @@
-// Peak — the sheet that records a test result (§4.1, §4.2), and weight with body fat.
-// Gated on the store's benchOpen flag. The instructions live on the rank test page.
+// Peak — the sheet that records a test result (§4.1, §4.2). Gated on the store's benchOpen
+// flag. The instructions live on the rank test page.
 import { useEffect, useState } from "react";
 import { usePeak } from "../../store";
 import { Sheet, Field, Chip, PrimaryButton, UnitToggle, DurationInput } from "../ui";
-import { est1RM } from "../../engine/math";
+import { testMax } from "../../engine/ranks";
 import { BENCHMARK_BY_LEAF, standardDistanceKm, eventNeedsHours } from "../../data/benchmarks";
 import { variantsForLeaf } from "../../data/benchmarkVariants";
 import { testName } from "../game";
@@ -14,32 +14,7 @@ import {
 import { NumInput, num } from "./shared";
 
 export function BenchmarkSheet() {
-  const s = usePeak();
-  if (!s.benchOpen) return null;
-  return s.benchLeaf?.startsWith("body_composition.") ? <CompositionSheet /> : <ResultSheet />;
-}
-
-function CompositionSheet() {
-  const s = usePeak();
-  const sys = s.data.unitSystem;
-  const known = s.data.biometric?.build;
-  const [weight, setWeight] = useState(known?.bodyweightKg ? String(kgToDisplay(known.bodyweightKg, sys, 1)) : "");
-  const [fat, setFat] = useState(known?.bodyFatPct ? String(known.bodyFatPct) : "");
-  const w = num(weight);
-  const f = num(fat);
-  const ok = w != null && w > 0 && (fat === "" || (f != null && f >= 3 && f <= 60));
-  return (
-    <Sheet title="Weight and body fat" onClose={() => s.set({ benchOpen: false, benchLeaf: null })}>
-      <Field label={`Weight (${weightUnit(sys)})`}>
-        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}><UnitToggle kind="weight" /></div>
-        <NumInput value={weight} onChange={setWeight} placeholder={sys === "imperial" ? "172" : "78"} step="0.1" />
-      </Field>
-      <Field label="Body fat (%)" hint="From a scale, calipers or a scan. Leave it empty if you don't know.">
-        <NumInput value={fat} onChange={setFat} placeholder="Optional" step="0.5" />
-      </Field>
-      <PrimaryButton disabled={!ok} onClick={() => s.setComposition(weightToKg(w!, sys), f ?? null)}>Save</PrimaryButton>
-    </Sheet>
-  );
+  return usePeak().benchOpen ? <ResultSheet /> : null;
 }
 
 function ResultSheet() {
@@ -132,12 +107,11 @@ function ResultSheet() {
   const raw = build();
   const onSave = () => { if (raw) { s.addBenchmark(leafId, raw); resetFields(); } };
 
-  // Live standard-equivalent preview for a converted variant (e.g. dumbbell bench).
+  // What a converted variant (a dumbbell bench) comes to on the lift it ranks.
   let equivNote: string | null = null;
-  if (raw?.kind === "max_load" && activeVariant && !activeVariant.isStandard) {
-    const std = variants.find((v) => v.isStandard) ?? variants[0];
-    const equivKg = est1RM(raw.load.value, raw.reps) * activeVariant.toStandardFactor;
-    equivNote = `≈ ${kgToDisplay(equivKg, sys, 0)} ${weightUnit(sys)} ${std?.label?.toLowerCase() ?? "standard"}-equivalent 1RM`;
+  if (raw && activeVariant && !activeVariant.isStandard) {
+    const kg = testMax(raw, s.data.biometric?.build.sex ?? "unspecified");
+    if (kg) equivNote = `Worth about ${kgToDisplay(kg, sys, 0)} ${weightUnit(sys)} for one rep on the ${testName(proto.leafId).toLowerCase()}.`;
   }
 
   return (

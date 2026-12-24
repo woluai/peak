@@ -7,35 +7,26 @@ import { usePeak } from "../store";
 import { C, heat, radius } from "../theme";
 import {
   Row, Dot, GhostButton, PrimaryButton, SourceTag, FullScreenOverlay,
-  pctLabel, score100, nums, heroNum, panelStyle, unitStyle, labelStyle,
+  nums, heroNum, panelStyle, unitStyle, labelStyle,
 } from "../components/ui";
-import { R } from "../components/game";
+import { R, toNext } from "../components/game";
 import { Icon, WORKOUT_ICON } from "../components/Icon";
 import { Z_INDEX } from "../constants/ui";
 import { LEAF_BY_ID, DIM_META, isLeafEnabled } from "../data/capabilityTree";
 import { BENCHMARK_BY_LEAF } from "../data/benchmarks";
-import { PEAK_CAP } from "../constants";
 import { computeHeadline } from "../engine/rollup";
 import { missedLately, planGrid, type PlanGrid } from "../engine/weeklyPlan";
-import { gradeOf, nextGrade, planItemText } from "../engine/game";
+import { gradeOf, nextGrade, planItemText, toNextRank } from "../engine/game";
 import { findLimiter, testedLeaves, type Limiter, type PlanDay, type ScoreDot } from "../engine/limiter";
 import { localDayKey } from "../utils/date";
 import type { LeafScore, Projection, MethodologyNote, WeeklyPlanItem } from "../types";
 
-export function projLabel(p: Projection): { text: string; color: string } {
-  switch (p.state) {
-    case "ok": {
-      // Already past the projection target: a "0–0 wks" range says nothing.
-      if (p.etaWeeks.high <= 0) return { text: `Already past the ${Math.round(PEAK_CAP * 100)}th percentile`, color: C.positive };
-      if (p.etaWeeks.low > 104) return { text: "More than two years away", color: C.inkDust };
-      const [low, high] = [Math.max(1, Math.round(p.etaWeeks.low)), Math.max(1, Math.round(p.etaWeeks.high))];
-      return { text: `about ${low === high ? low : `${low}–${high}`} week${high === 1 ? "" : "s"}${p.saturating ? ", slowing" : ""}`, color: C.positive };
-    }
-    case "no_trend":
-      return { text: "No trend yet, keep logging", color: C.inkDust };
-    case "insufficient_data":
-      return { text: "Need more data to project", color: C.inkWorn };
-  }
+/** "9 points to B, about 4–9 weeks at this pace." */
+function whenNext(score: number, p: Projection): string {
+  if (!nextGrade(score)) return "At the top rank.";
+  if (p.state !== "ok") return `${toNext(score)}. ${p.state === "no_trend" ? "No trend yet, keep logging." : "A date needs more results."}`;
+  const [low, high] = [Math.max(1, Math.round(p.etaWeeks.low)), Math.max(1, Math.round(p.etaWeeks.high))];
+  return `${toNext(score)}, ${low > 104 ? "more than two years" : `about ${low === high ? low : `${low}–${high}`} week${high === 1 ? "" : "s"}`} at this pace.`;
 }
 
 // The seed data cites spec sections ("§5.4"); drop those from anything shown.
@@ -217,7 +208,7 @@ function GainAnswer() {
     <>
       <p style={{ ...say, marginBottom: 20 }}>Your lowest scores have the most room, so these move your overall rank fastest.</p>
       <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
-        {weakest.map((ls) => <Opportunity key={ls.leafId} ls={ls} proj={projLabel(s.projectLeaf(ls.leafId))} onRetest={BENCHMARK_BY_LEAF[ls.leafId] ? () => s.openTest(ls.leafId) : undefined} />)}
+        {weakest.map((ls) => <Opportunity key={ls.leafId} ls={ls} onRetest={BENCHMARK_BY_LEAF[ls.leafId] ? () => s.openTest(ls.leafId) : undefined} />)}
       </div>
     </>
   );
@@ -227,7 +218,7 @@ function GainAnswer() {
 const untestedLeaves = (data: ReturnType<typeof usePeak>["data"]) =>
   Object.keys(BENCHMARK_BY_LEAF).filter((id) => {
     const leaf = LEAF_BY_ID[id];
-    return leaf && !leaf.deferred && leaf.dimension !== "body_composition" && isLeafEnabled(id) && data.leafScores[id]?.percentileRaw == null;
+    return leaf && !leaf.deferred && isLeafEnabled(id) && data.leafScores[id]?.percentileRaw == null;
   });
 
 function UntestedAnswer() {
@@ -250,7 +241,7 @@ function ScoresAnswer() {
   const { methodology } = usePeak().derived;
   return (
     <>
-      <p style={{ ...say, marginBottom: 20 }}>Each result is placed among people of your sex, age and height, then measured against how far a trained body like yours can go. These are the sources.</p>
+      <p style={{ ...say, marginBottom: 20 }}>Your lifts are ranked against people who train, of your sex, height and age. Everything else is placed among everyone of your sex, height and age. These are the sources.</p>
       <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>{methodology.map((n) => <Methodology key={n.distributionId} note={n} />)}</div>
     </>
   );
@@ -266,7 +257,7 @@ function LimiterAnswer({ limiter, opening }: { limiter: Limiter; opening?: boole
       </>
     );
   }
-  const proj = limiter.kind === "weakest" ? s.projectLeaf(limiter.leafId) : null;
+  const proj = limiter.kind === "weakest" ? toNextRank(s.data.leafScores[limiter.leafId]) : null;
   return (
     <>
       {opening ? <h2 style={lead}>{verdictOf(limiter)}.</h2> : <p style={{ ...say, marginBottom: 18 }}>{verdictOf(limiter)}.</p>}
@@ -295,7 +286,7 @@ function LimiterPanel({ limiter: l, proj, testedDimensions }: {
   proj: Projection | null;
   testedDimensions: number;
 }) {
-  let tone: string, word: string, value: ReactNode, unit: string, caption: string, chart: ReactNode, todo: string;
+  let tone: string, word: string, value: ReactNode, unit: ReactNode, caption: string, chart: ReactNode, todo: string;
 
   if (l.kind === "adherence") {
     const full = l.weeks.length - 1;
@@ -323,14 +314,10 @@ function LimiterPanel({ limiter: l, proj, testedDimensions }: {
     todo = `Test ${left === 1 ? "one more capability" : `${left} more capabilities`}${area} to see your overall rank.`;
   } else {
     const p = proj!;
-    // proj/1 targets the PEAK_CAP percentile (not score 100); once past it "ok" says nothing about direction.
-    const past = p.state === "ok" && p.etaWeeks.high === 0;
-    [tone, word] = p.state === "ok" && !past ? [C.positive, "improving"] : [C.inkWorn, past ? "lowest of yours" : p.state === "no_trend" ? "flat" : "no trend yet"];
+    [tone, word] = p.state === "ok" ? [C.positive, "improving"] : [C.inkWorn, p.state === "no_trend" ? "flat" : "no trend yet"];
     value = <><span style={heroNum(44)}>{l.score}</span><span style={unitStyle}>&nbsp;/ 100</span></>;
-    unit = "of your ceiling";
-    caption = p.state === "ok" && !past
-      ? `${Math.round(PEAK_CAP * 100)}th percentile at this rate: ${projLabel(p).text.toLowerCase()}`
-      : "Each dot is a change in this score.";
+    unit = <>rank <R g={gradeOf(l.score)} />, your lowest</>;
+    caption = p.state === "ok" ? whenNext(l.score, p) : "Each dot is a change in this score.";
     chart = <ScoreChart dots={l.history} />;
     todo = `Re-test ${l.label.charAt(0).toLowerCase()}${l.label.slice(1)} after three or four weeks of training it.`;
   }
@@ -404,7 +391,7 @@ function ScoreChart({ dots }: { dots: ScoreDot[] }) {
   const span = Date.parse(dots[dots.length - 1]?.at ?? "") - t0;
   const x = (at: string) => (span > 0 ? PAD + ((Date.parse(at) - t0) / span) * (W - 2 * PAD) : W - PAD);
   const y = (v: number) => PAD + 14 + (1 - (v - lo) / (hi - lo || 1)) * (H - 2 * PAD - 14);
-  const label = next ? `${next.g} starts at ${target}` : "Your ceiling, 100";
+  const label = next ? `${next.g} starts at ${target}` : "The top, 100";
   return (
     <div>
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`Score history ${scores.join(", ")}. ${label}.`} style={{ display: "block", overflow: "visible" }}>
@@ -423,7 +410,7 @@ function ScoreChart({ dots }: { dots: ScoreDot[] }) {
   );
 }
 
-function Opportunity({ ls, proj, onRetest }: { ls: LeafScore; proj: { text: string }; onRetest?: () => void }) {
+function Opportunity({ ls, onRetest }: { ls: LeafScore; onRetest?: () => void }) {
   const score = Math.round((ls.peakScore ?? 0) * 100);
   const leaf = LEAF_BY_ID[ls.leafId];
   return (
@@ -431,11 +418,11 @@ function Opportunity({ ls, proj, onRetest }: { ls: LeafScore; proj: { text: stri
       <div style={{ ...nums, display: "flex", alignItems: "baseline", gap: 10 }}>
         <R g={gradeOf(score)} style={{ fontSize: 17 }} />
         <span style={{ flex: 1, fontSize: 16, fontWeight: 600, color: C.ink }}>{leaf?.label ?? ls.leafId}</span>
-        <span style={{ fontSize: 19, fontWeight: 600, color: C.ink }}>{score100(ls.peakScore)}</span>
+        <span style={{ fontSize: 19, fontWeight: 600, color: C.ink }}>{score}</span>
       </div>
       <div style={{ height: 6, margin: "10px 0 8px", borderRadius: 3, background: C.hair }}><div style={{ width: `${score}%`, height: 6, borderRadius: 3, background: heat(score) }} /></div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 36, ...nums, fontSize: 14, lineHeight: "19px", color: C.inkDust }}>
-        <span>{pctLabel(ls.percentileRaw)} percentile for {leaf ? DIM_META[leaf.dimension].label.toLowerCase() : "this"}. {proj.text.replace(/^a/, "A")}.</span>
+        <span>{whenNext(score, toNextRank(ls))}</span>
         {onRetest && <GhostButton style={{ flexShrink: 0 }} onClick={onRetest}>Re-test</GhostButton>}
       </div>
     </div>

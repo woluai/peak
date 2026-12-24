@@ -7,6 +7,7 @@
 import type { PeakData, RawMeasurement, RunMap, Session, WorkoutType } from "../types";
 import { ACTIVITIES, activityOf, buildSessionSummary, cardioOf, type SessionSummary } from "./sessionDetail";
 import { NO_BESTS, beats, bestsWith, type Bests } from "./lifts";
+import { scoreBenchmark } from "./index";
 import { peakScoreFromPercentile } from "./score";
 import { mondayIndex } from "./weeklyPlan";
 import { LEAF_BY_ID } from "../data/capabilityTree";
@@ -257,7 +258,9 @@ export function buildFeed(data: PeakData, now: Date): FeedItem[] {
   const tests: TestItem[] = [...data.benchmarkResults]
     .sort((a, b) => a.performedAt.localeCompare(b.performedAt))
     .map((r) => {
-      const result: TestResult = { at: r.performedAt, raw: r.raw, peak: peakScoreFromPercentile(r.percentileRaw) };
+      // A lift is scored as its own page does it, for today's standards and body weight.
+      const { percentileRaw } = data.biometric && LEAF_BY_ID[r.leafId]?.viaMuscles ? scoreBenchmark(r.leafId, r.raw, data.biometric.build, r.performedAt) : r;
+      const result: TestResult = { at: r.performedAt, raw: r.raw, peak: peakScoreFromPercentile(percentileRaw) };
       const prev = lastTest.get(r.leafId) ?? null;
       lastTest.set(r.leafId, result);
       return { ...result, kind: "test", id: r.id, day: localDayKey(new Date(r.performedAt)), label: LEAF_BY_ID[r.leafId]?.label ?? r.leafId, prev };

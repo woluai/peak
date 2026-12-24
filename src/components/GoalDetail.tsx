@@ -1,17 +1,23 @@
 // Peak — full-page GOAL detail in "gate tracks" form: the current score, one 0–100
 // track per capability behind the goal (where it has been, where you are, the
-// target gate), and the expected window on a date axis. Every date comes from
-// goalLadder's real projection; otherwise the page says what's missing.
+// target gate), and the expected window on a date axis. A goal for your weight or body
+// fat has its own line instead. Every date comes from goalLadder's real projection;
+// otherwise the page says what's missing.
 
 import type { CSSProperties } from "react";
 import { usePeak } from "../store";
 import { C } from "../theme";
 import { FullScreenOverlay, GhostButton, Section, heroNum, unitStyle, proseStyle, labelStyle, nums } from "./ui";
-import { goalLadder, etaText, shortDate, type GoalLadder, type LeafTrack } from "../engine/goalLadder";
+import { goalLadder, goalCourse, bodyMeasureOf, etaText, shortDate, type BodyMeasure, type GoalLadder, type LeafTrack } from "../engine/goalLadder";
+import { paceOf, type Range } from "../engine/composition";
+import { goalName, rangeText, testGap, testValue, weeksText } from "./game";
+import { axisOf } from "./feed/format";
+import { LineChart } from "../viz/Trend";
 import { DIM_META } from "../data/capabilityTree";
 import { BENCHMARK_BY_LEAF } from "../data/benchmarks";
 import { PROJ } from "../constants";
 import { Z_INDEX } from "../constants/ui";
+import type { GoalV3 } from "../types";
 
 export function GoalDetail() {
   const s = usePeak();
@@ -20,6 +26,7 @@ export function GoalDetail() {
 
   const now = new Date();
   const ladder = goalLadder(goal, s.data, now);
+  const body = bodyMeasureOf(goal);
   const close = () => s.set({ goalDetailId: null });
 
   return (
@@ -31,14 +38,15 @@ export function GoalDetail() {
           style={{ display: "flex", alignItems: "center", gap: 6, height: 32, margin: "0 0 0 -4px", padding: "0 4px", border: "none", background: "none", color: C.inkDust, fontSize: 15, cursor: "default" }}
         >
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden><path d="M10 4L6 8l4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          Train
+          {s.tab === "you" ? "You" : "Train"}
         </button>
       </div>
 
       <div style={{ flex: 1, overflowY: "auto", padding: "0 24px 40px" }}>
         <div style={{ fontSize: 15, color: C.inkDust }}>{DIM_META[goal.dimension]?.label}</div>
-        <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 600, letterSpacing: "-0.01em", color: C.ink, margin: "6px 0 0" }}>{goal.name}</h1>
+        <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 600, letterSpacing: "-0.01em", color: C.ink, margin: "6px 0 0" }}>{goalName(goal, s.data.unitSystem)}</h1>
 
+        {body ? <BodyGoal goal={goal} id={body} ladder={ladder} now={now} /> : (<>
         <div style={{ ...nums, display: "flex", alignItems: "baseline", gap: 8, marginTop: 20 }}>
           {ladder.current == null ? (
             <span style={{ fontSize: 28, fontWeight: 600, color: C.ink }}>Not tested</span>
@@ -51,27 +59,78 @@ export function GoalDetail() {
           {ladder.target != null && <span style={{ ...unitStyle, marginLeft: "auto" }}>target {ladder.target}</span>}
         </div>
 
-        <Section name="Gate tracks" top={32}>
-          {ladder.leaves.map((t) => (
-            <Track
-              key={t.leaf.id}
-              track={t}
-              gate={ladder.leaf ? ladder.target : null}
-              now={now}
-              onTest={BENCHMARK_BY_LEAF[t.leaf.id] ? () => s.openTest(t.leaf.id) : undefined}
-            />
-          ))}
-        </Section>
+        {ladder.leaves.length > 0 && (
+          <Section name="Gate tracks" top={32}>
+            {ladder.leaves.map((t) => (
+              <Track
+                key={t.leaf.id}
+                track={t}
+                gate={ladder.leaf ? ladder.target : null}
+                now={now}
+                onTest={BENCHMARK_BY_LEAF[t.leaf.id] ? () => s.openTest(t.leaf.id) : undefined}
+              />
+            ))}
+          </Section>
+        )}
 
         <Section name="When">
           <Timeline ladder={ladder} now={now} />
         </Section>
+        </>)}
 
         <GhostButton style={{ marginTop: 40, color: C.inkDust }} onClick={() => { s.removeGoal(goal.id); close(); }}>
           Remove goal
         </GhostButton>
       </div>
     </FullScreenOverlay>
+  );
+}
+
+/** Your weight or body fat since the goal was set, and when it gets there. */
+function BodyGoal({ goal, id, ladder, now }: { goal: GoalV3; id: BodyMeasure; ladder: GoalLadder; now: Date }) {
+  const s = usePeak(), sys = s.data.unitSystem;
+  const course = goalCourse(goal, s.data), axis = axisOf(id === "weight" ? "kg" : "%", sys), w = ladder.window;
+  const fig = course && axis.fig(axis.of(course.current));
+  const point = (at: number, v: number) => ({ at: new Date(at).toISOString(), value: axis.of(v) });
+  // A healthy pace is a share of your weight, so body fat's is only told in weeks.
+  const pace = course && id === "weight" ? (paceOf(course.current, course.target).map((x) => x * course.current) as Range) : null;
+  const weekly = ladder.perWeek ?? 0, down = weekly < 0;
+  const healthy = pace && `${rangeText(id, pace, sys, 1)} a week`;
+  return (
+    <>
+      <div style={{ ...nums, display: "flex", alignItems: "baseline", gap: 8, marginTop: 20 }}>
+        {fig ? <><span style={heroNum(64)}>{fig.value}</span><span style={unitStyle}>{fig.unit}</span></> : <span style={{ fontSize: 28, fontWeight: 600, color: C.ink }}>Not measured</span>}
+        {course && course.progress < 1 && <span style={{ ...unitStyle, marginLeft: "auto" }}>{testGap(id, course.current, course.target, sys)} to go</span>}
+      </div>
+      {course && course.points.length > 1 && (
+        <div style={{ marginTop: 24 }}>
+          <LineChart h={150} points={course.points.map((p) => point(p.at.getTime(), p.value))} ahead={w && point((w.low.getTime() + w.high.getTime()) / 2, course.target)} label={`${id === "weight" ? "Weight" : "Body fat"} since the goal was set`} />
+        </div>
+      )}
+      <GhostButton style={{ marginTop: 20 }} onClick={() => s.set({ measureOpen: true })}>{id === "weight" ? "Weigh in" : "Add a measurement"}</GhostButton>
+      <Section name="When">
+        {w ? (
+          <>
+            <Timeline ladder={ladder} now={now} />
+            <p style={{ ...proseStyle, ...nums }}>
+              Going {down ? "down" : "up"} about {testValue(id, Math.max(0.1, Math.abs(weekly)), sys)} a week.
+              {pace && ` ${Math.abs(weekly) <= pace[1] ? "A healthy pace is" : down ? "You'd keep more muscle at" : "You'd add less fat at"} ${healthy}.`}
+            </p>
+          </>
+        ) : (
+          <>
+            <div style={{ ...nums, fontSize: 16, fontWeight: 600, color: C.ink }}>
+              {ladder.status === "reached" ? "Reached" : ladder.status === "no_trend" ? "Not moving toward it yet" : ladder.status === "too_far" ? "A long way off at this pace" : ladder.healthy ? `${weeksText(ladder.healthy)} at a healthy pace` : "No date yet"}
+            </div>
+            <p style={{ ...proseStyle, ...nums, marginTop: 6 }}>
+              {ladder.status === "reached" ? `You got to ${testValue(id, course!.target, sys)}.`
+                : ladder.status === "few_points" ? `${healthy ? `That's ${healthy}. ` : ""}Four measurements over two weeks give you a date from your own pace.`
+                : ladder.healthy ? `A healthy pace gets you there in ${weeksText(ladder.healthy)}${healthy ? `, at ${healthy}` : ""}.` : "Keep measuring and this will catch it when it moves."}
+            </p>
+          </>
+        )}
+      </Section>
+    </>
   );
 }
 

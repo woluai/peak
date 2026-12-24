@@ -25,8 +25,8 @@ export type Limiter =
 /** Tested, enabled leaves, weakest first. Coach's Top opportunities uses the same order. */
 export function testedLeaves(data: PeakData): LeafScore[] {
   return Object.values(data.leafScores)
-    // Body composition is shown on You but never ranked, so the coach doesn't chase it.
-    .filter((l) => l.percentileRaw != null && isLeafEnabled(l.leafId) && LEAF_BY_ID[l.leafId]?.dimension !== "body_composition")
+    // A lift is left to its muscles, so the same sets aren't named twice.
+    .filter((l) => l.percentileRaw != null && isLeafEnabled(l.leafId) && !LEAF_BY_ID[l.leafId]?.viaMuscles)
     .sort((a, b) => a.percentileRaw! - b.percentileRaw!);
 }
 

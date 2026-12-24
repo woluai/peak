@@ -4,7 +4,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { C, mono, radius } from "../theme";
-import { TIER_LABEL, TIER_COLOR, TIER_BANDS } from "../constants";
+import { TIER_COLOR, TIER_BANDS } from "../constants";
 import { Z_INDEX, ANIMATIONS } from "../constants/ui";
 import type { TierId, CurveProvenance, UnitSystem } from "../types";
 import { usePeak } from "../store";
@@ -17,33 +17,12 @@ export function tierFromPct(p: number): TierId {
 }
 
 // ── Formatting ────────────────────────────────────────────────────────────────
-/** 0.88 → "88th". Handles the awkward 11/12/13 → "th" and 21st/22nd/23rd. */
-export function pctLabel(p: number | null): string {
-  if (p == null) return "—";
-  const n = Math.round(p * 100);
-  const v = Math.max(1, Math.min(99, n));
-  const t = v % 100;
-  if (t >= 11 && t <= 13) return `${v}th`;
-  switch (v % 10) {
-    case 1: return `${v}st`;
-    case 2: return `${v}nd`;
-    case 3: return `${v}rd`;
-    default: return `${v}th`;
-  }
-}
-
 export const pct100 = (p: number | null): number => (p == null ? 0 : Math.round(p * 100));
-export const tierLabel = (t: TierId | null): string => (t ? TIER_LABEL[t] : "Untested");
 export const tierColor = (t: TierId | null): string => (t ? TIER_COLOR[t] : C.muted);
 
 export function score100(p: number | null): string {
   return p == null ? "—" : String(Math.round(p * 100));
 }
-
-/** Tier for a Peak Score / rating value [0,1] (null-safe; same bands as percentile, §2.3).
- *  The app leads with the RATING, so badges/colors should band the rating, not the percentile. */
-export const tierForScore = (score: number | null | undefined): TierId | null =>
-  score == null ? null : tierFromPct(score);
 
 // ── Card ──────────────────────────────────────────────────────────────────────
 // A quiet raised surface for overlays and sheets. Tab screens separate
@@ -63,17 +42,6 @@ export function Card({ children, style, onClick }: { children: ReactNode; style?
     >
       {children}
     </div>
-  );
-}
-
-// ── Tier badge ──────────────────────────────────────────────────────────────
-// A plain label with a ramp dot: tier is a capability mark, never a filled pill.
-export function TierBadge({ tier, small }: { tier: TierId | null; small?: boolean }) {
-  return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: small ? 13 : 14, fontWeight: 500, color: tier ? C.inkDust : C.inkWorn, whiteSpace: "nowrap" }}>
-      {tier === "peak" ? <span style={{ color: C.accent }}>★</span> : <Dot color={tier ? tierColor(tier) : C.ghost} />}
-      {tierLabel(tier)}
-    </span>
   );
 }
 
@@ -588,20 +556,6 @@ export function SourceTag({ provenance }: { provenance: CurveProvenance }) {
     first_party: "Peak users",
   };
   return <span style={badgeStyle}>{label[provenance]}</span>;
-}
-
-// ── Confidence dot row ────────────────────────────────────────────────────────
-export function ConfidenceMeter({ confidence }: { confidence: number | null }) {
-  if (confidence == null) return <span style={{ fontSize: 13, color: C.inkWorn }}>conf —</span>;
-  const dots = 5;
-  const lit = Math.round(confidence * dots);
-  return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }} title={`confidence ${confidence.toFixed(2)}`}>
-      {Array.from({ length: dots }).map((_, i) => (
-        <span key={i} style={{ width: 5, height: 5, borderRadius: 3, background: i < lit ? C.ink : C.ghost }} />
-      ))}
-    </span>
-  );
 }
 
 // ── Helpers for the tab screens (DESIGN.md → Components) ─────────

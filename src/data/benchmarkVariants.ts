@@ -1,21 +1,10 @@
-// Peak — flexible benchmarking: equipment/movement variants for the strength
-// benchmark lifts (§4.2). The headline capability ("Bench Press 1RM") is ONE leaf
-// with ONE cohort curve, calibrated to the standard movement (barbell). A lifter
-// who only trains dumbbells should still be able to set that benchmark — so each
-// variant carries a documented conversion factor that re-expresses its est-1RM as
-// a STANDARD-equivalent before percentiling, plus a confidence haircut (a converted
-// lift is honestly less certain than the literal standard test).
-//
-// `toStandardFactor` semantics:  standardEquiv1RM = enteredEst1RM × toStandardFactor
-//   (the entered load is always the actual variant load — for dumbbells, the TOTAL
-//    of both hands, which the capture UI assembles from a per-dumbbell entry).
-//
-// Ratios are population rules-of-thumb cross-checked against StrengthLevel /
-// ExRx / common strength-coaching references; they are inferences, surfaced in the
-// methodology note, and refined by first-party data over time. The standard variant
-// is always first and is the identity (factor 1.0, confidence 1.0).
+// Peak — the ways to take a strength test (§4.2). A test ranks one lift, but anyone who trains
+// its dumbbell or machine version can take it too: the result is converted by how the two lifts
+// compare in the standards (distributions/strength.ts), so there is no second set of numbers here.
 
-import type { Equipment, LeafId } from "../types";
+import type { Equipment, LeafId, Sex } from "../types";
+import { sexKey } from "./distributions/_shared";
+import { standardFor } from "./distributions/strength";
 
 export type VariantEntryMode = "total" | "perHand";
 
@@ -24,41 +13,34 @@ export type BenchmarkVariant = {
   label: string;               // e.g. "Dumbbell"
   equipment: Equipment;
   entry: VariantEntryMode;     // "perHand" → capture UI takes one dumbbell and ×2
-  toStandardFactor: number;    // multiply est-1RM by this → standard-equivalent 1RM
-  confidenceFactor: number;    // [0,1] multiplier on measurement quality
-  note?: string;               // short rationale, shown under the picker
+  exerciseId: string;          // the lift it is, in the standards
+  note?: string;               // shown under the picker
   isStandard?: boolean;
 };
 
-// ── Per-leaf variant tables ──────────────────────────────────────────────────
 export const VARIANTS_BY_LEAF: Record<LeafId, BenchmarkVariant[]> = {
   "strength.bench_1rm": [
-    { id: "bench.barbell", label: "Barbell", equipment: "barbell", entry: "total", toStandardFactor: 1.0, confidenceFactor: 1.0, isStandard: true },
-    { id: "bench.dumbbell", label: "Dumbbell", equipment: "dumbbell", entry: "perHand", toStandardFactor: 1.18, confidenceFactor: 0.85, note: "Dumbbell bench tops out near 85% of a barbell max (the stabilization tax), so your barbell-equivalent is a bit above the two-dumbbell total." },
-    { id: "bench.smith", label: "Smith machine", equipment: "machine", entry: "total", toStandardFactor: 0.9, confidenceFactor: 0.82, note: "A fixed bar path removes ~10% of the stabilizer demand vs a free barbell." },
-    { id: "bench.machine", label: "Chest press machine", equipment: "machine", entry: "total", toStandardFactor: 0.82, confidenceFactor: 0.75, note: "Machine presses assist the path heavily; the free-barbell equivalent is meaningfully lower." },
+    { id: "bench.barbell", label: "Barbell", equipment: "barbell", entry: "total", exerciseId: "barbell-bench-press", isStandard: true },
+    { id: "bench.dumbbell", label: "Dumbbell", equipment: "dumbbell", entry: "perHand", exerciseId: "dumbbell-bench-press", note: "Two dumbbells add up to about 84% of a barbell press." },
+    { id: "bench.smith", label: "Smith machine", equipment: "machine", entry: "total", exerciseId: "smith-bench-press", note: "People press about 6% less on a Smith machine than with a free bar." },
+    { id: "bench.machine", label: "Chest press machine", equipment: "machine", entry: "total", exerciseId: "machine-chest-press", note: "Machines differ, so this is a rough conversion." },
   ],
   "strength.squat_1rm": [
-    { id: "squat.barbell_back", label: "Barbell back squat", equipment: "barbell", entry: "total", toStandardFactor: 1.0, confidenceFactor: 1.0, isStandard: true },
-    { id: "squat.front", label: "Front squat", equipment: "barbell", entry: "total", toStandardFactor: 1.18, confidenceFactor: 0.85, note: "Front squats run ~85% of back squat, so your back-squat equivalent is a bit higher." },
-    { id: "squat.smith", label: "Smith machine", equipment: "machine", entry: "total", toStandardFactor: 0.88, confidenceFactor: 0.8, note: "The fixed bar path removes balance demand vs a free back squat." },
-    { id: "squat.hack", label: "Hack squat", equipment: "machine", entry: "total", toStandardFactor: 0.72, confidenceFactor: 0.6, note: "Hack-squat loads sit well above a free back squat; the equivalent is a rough estimate." },
+    { id: "squat.barbell_back", label: "Barbell back squat", equipment: "barbell", entry: "total", exerciseId: "barbell-back-squat", isStandard: true },
+    { id: "squat.smith", label: "Smith machine", equipment: "machine", entry: "total", exerciseId: "smith-squat", note: "People squat about 9% more on a Smith machine than with a free bar." },
   ],
   "strength.deadlift_1rm": [
-    { id: "deadlift.conventional", label: "Conventional", equipment: "barbell", entry: "total", toStandardFactor: 1.0, confidenceFactor: 1.0, isStandard: true },
-    { id: "deadlift.sumo", label: "Sumo", equipment: "barbell", entry: "total", toStandardFactor: 1.0, confidenceFactor: 0.92, note: "Sumo and conventional maxes are close for most lifters." },
-    { id: "deadlift.trap_bar", label: "Trap / hex bar", equipment: "barbell", entry: "total", toStandardFactor: 0.95, confidenceFactor: 0.85, note: "Trap-bar pulls run a touch higher than conventional; equivalent shaded down ~5%." },
+    { id: "deadlift.conventional", label: "Conventional", equipment: "barbell", entry: "total", exerciseId: "barbell-deadlift", isStandard: true },
+    { id: "deadlift.sumo", label: "Sumo", equipment: "barbell", entry: "total", exerciseId: "sumo-deadlift", note: "Counts the same as a conventional deadlift." },
+    { id: "deadlift.trap_bar", label: "Trap / hex bar", equipment: "barbell", entry: "total", exerciseId: "trap-bar-deadlift", note: "People pull about 4% more with a trap bar than with a straight one." },
   ],
   "strength.ohp_1rm": [
-    { id: "ohp.barbell", label: "Barbell (strict)", equipment: "barbell", entry: "total", toStandardFactor: 1.0, confidenceFactor: 1.0, isStandard: true },
-    { id: "ohp.dumbbell", label: "Dumbbell", equipment: "dumbbell", entry: "perHand", toStandardFactor: 1.1, confidenceFactor: 0.82, note: "Two-dumbbell press totals run ~90% of a strict barbell press." },
-    { id: "ohp.seated", label: "Seated barbell", equipment: "barbell", entry: "total", toStandardFactor: 1.0, confidenceFactor: 0.85, note: "Seated strict pressing is close to standing without leg drive." },
-    { id: "ohp.machine", label: "Machine press", equipment: "machine", entry: "total", toStandardFactor: 0.85, confidenceFactor: 0.78, note: "Machine pressing assists the path; the free-barbell equivalent is lower." },
-    { id: "ohp.push_press", label: "Push press", equipment: "barbell", entry: "total", toStandardFactor: 0.78, confidenceFactor: 0.7, note: "Push press uses leg drive; the strict-press equivalent is well below the load moved." },
+    { id: "ohp.barbell", label: "Barbell (strict)", equipment: "barbell", entry: "total", exerciseId: "barbell-overhead-press", isStandard: true },
+    { id: "ohp.dumbbell", label: "Dumbbell", equipment: "dumbbell", entry: "perHand", exerciseId: "dumbbell-shoulder-press", note: "Two dumbbells add up to about 93% of a barbell press." },
+    { id: "ohp.seated", label: "Seated barbell", equipment: "barbell", entry: "total", exerciseId: "barbell-overhead-press", note: "Counts the same as standing." },
   ],
 };
 
-// Flat index for O(1) lookup by variant id.
 const VARIANT_BY_ID: Record<string, BenchmarkVariant> = Object.fromEntries(
   Object.values(VARIANTS_BY_LEAF).flat().map((v) => [v.id, v]),
 );
@@ -68,22 +50,14 @@ export function variantsForLeaf(leafId: LeafId): BenchmarkVariant[] {
   return VARIANTS_BY_LEAF[leafId] ?? [];
 }
 
-export function variantById(id: string | undefined): BenchmarkVariant | undefined {
-  return id ? VARIANT_BY_ID[id] : undefined;
-}
+export const variantById = (id: string | undefined): BenchmarkVariant | undefined => (id ? VARIANT_BY_ID[id] : undefined);
 
-/** The standard (identity) variant for a leaf, if it has variants. */
-export function standardVariant(leafId: LeafId): BenchmarkVariant | undefined {
-  const list = variantsForLeaf(leafId);
-  return list.find((v) => v.isStandard) ?? list[0];
-}
-
-/** Conversion multiplier from a variant's est-1RM to the standard-equivalent 1RM. */
-export function standardEquivFactor(variantId: string | undefined): number {
-  return variantById(variantId)?.toStandardFactor ?? 1.0;
-}
-
-/** Confidence multiplier for a variant (1.0 for the standard / unknown). */
-export function variantConfidenceFactor(variantId: string | undefined): number {
-  return variantById(variantId)?.confidenceFactor ?? 1.0;
+/** What a variant's one-rep max is multiplied by to read as the standard lift's. A result without a
+ *  variant was the standard lift; one that's no longer offered can't be converted, so it's null. */
+export function standardEquivFactor(variantId: string | undefined, sex: Sex): number | null {
+  if (!variantId) return 1;
+  const v = VARIANT_BY_ID[variantId];
+  const standard = v && Object.values(VARIANTS_BY_LEAF).find((list) => list.includes(v))!.find((x) => x.isStandard)!;
+  const [mine, its] = [v, standard].map((x) => x && standardFor(x.exerciseId)?.share[sexKey(sex) === "female" ? 1 : 0]);
+  return mine && its ? its / (mine * (v.entry === "perHand" ? 2 : 1)) : null;
 }

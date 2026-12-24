@@ -77,11 +77,11 @@ function isTested(score: LeafScore | undefined): score is LeafScore {
 }
 
 function isEligible(leafId: LeafId, eligibility: Eligibility): boolean {
-  // Default: eligible unless explicitly opted out (false). Deferred leaves
-  // (agility at launch) and leaves of disabled dimensions (the product cut) are
-  // excluded from the coverage denominator and the headline counts.
+  // Default: eligible unless explicitly opted out (false). Deferred leaves, lifts that
+  // already count through their muscles, and leaves of disabled dimensions (the product
+  // cut) are excluded from the coverage denominator and the headline counts.
   const leaf = LEAF_BY_ID[leafId];
-  if (!leaf || leaf.deferred) return false;
+  if (!leaf || leaf.deferred || leaf.viaMuscles) return false;
   if (!isDimensionEnabled(leaf.dimension)) return false;
   const e = eligibility[leafId];
   return e !== false;
@@ -226,7 +226,6 @@ export function computeHeadline(
   const testedDims = new Set<DimensionId>();
 
   for (const leaf of LEAVES) {
-    if (!DIM_WEIGHT[leaf.dimension]) continue; // consistency and body composition: tracked, never scored
     const elig = isEligible(leaf.id, eligibility);
     if (elig) eligibleLeaves += 1;
     const s = scores[leaf.id];

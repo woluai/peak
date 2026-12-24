@@ -96,35 +96,15 @@ export function isPerArm(ex: ExerciseDef): boolean {
   return !TWO_HANDED_SINGLE_IMPLEMENT.has(ex.id);
 }
 
-// ── Load model: total moved vs barbell-equivalent ─────────────────────────────
-// One logged set carries an ENTERED load (per-arm for dumbbell/kettlebell work).
-// Two derived notions sit on top of it, and they are NOT the same number:
-//   • perArmFactor — turns a per-implement entry into the total across both hands
-//     (two 75-lb dumbbells = 150 lb of iron). This is what a literal volume/tonnage
-//     tally wants — count both implements, nothing else.
-//   • effectiveLoadKg — the BARBELL-EQUIVALENT load used to percentile a lift against
-//     the strength cohort curves, which are calibrated to the barbell standard (§5.3).
-//     On top of the per-arm total it adds a free-implement→barbell uplift for PRESSING
-//     patterns (two dumbbells press ~85% of a barbell, so the barbell-equivalent sits a
-//     bit above their total), mirroring the benchmark variant factors in
-//     benchmarkVariants.ts (bench 1.18, overhead press 1.10). Non-press movements have
-//     no established uplift → factor 1.0 (just the per-arm doubling).
-// The inference engine (§4.3) MUST use effectiveLoadKg so a dumbbell-only lifter is
-// scored on the same scale as the barbell standard the curve is built from — otherwise
-// a per-hand load is read as if it were a whole barbell, burying strong lifts in the
-// bottom percentile (the dumbbell-bench bug).
+// ── Load model ───────────────────────────────────────────────────────────────
+// A set carries the load as entered: per arm for dumbbell and kettlebell work, added plates
+// (or help, below zero) for a bodyweight move. perArmFactor turns the first into iron moved,
+// two 34 kg dumbbells = 68 kg, for volume. Ranks compare the entered load itself
+// (distributions/strength.ts), so nothing here converts one lift into another.
 
 /** Multiplier that turns a per-implement entry into the total across both hands. */
 export function perArmFactor(ex: ExerciseDef): number {
   return isPerArm(ex) ? 2 : 1;
-}
-
-/** Free-implement → barbell-equivalent uplift, applied to PRESSING patterns only. */
-function loadEquivFactor(ex: ExerciseDef): number {
-  if (ex.equipment !== "dumbbell" && ex.equipment !== "kettlebell") return 1;
-  if (ex.movementPattern === "horizontal_push") return 1.18; // dumbbell bench ≈ 85% of a barbell
-  if (ex.movementPattern === "vertical_push") return 1.1;    // dumbbell press ≈ 90% of a barbell
-  return 1; // rows, curls, raises, carries — no established barbell-equivalent uplift
 }
 
 // ── Bodyweight loading (calisthenics) ─────────────────────────────────────────
@@ -173,21 +153,8 @@ export function bodyweightBaseKg(ex: ExerciseDef, bodyweightKg: number | null | 
 }
 
 /**
- * Barbell-equivalent load (kg) for percentiling against the strength cohort curves.
- * Calisthenics: bodyweight×leverage is the base, any belt/vest plates add straight on
- * top — no per-arm doubling or barbell uplift (the leverage fraction already sets the
- * scale). External lifts: per-arm doubling × the free-implement→barbell uplift.
- * `bodyweightKg` is only consulted for bodyweight movements (pass the lifter's weight).
- */
-export function effectiveLoadKg(ex: ExerciseDef, enteredKg: number, bodyweightKg?: number | null): number {
-  if (ex.isBodyweight) return Math.max(0, bodyweightBaseKg(ex, bodyweightKg) + enteredKg);
-  return enteredKg * perArmFactor(ex) * loadEquivFactor(ex);
-}
-
-/**
- * Literal load moved by one set (kg) for VOLUME / tonnage — per-arm doubling and the
- * bodyweight base, but NO barbell-equivalent uplift (that's a scoring-scale fiction, not
- * real iron). Used by the live-session and logged-session volume tallies.
+ * Literal load moved by one set (kg) for VOLUME / tonnage: both arms and the bodyweight
+ * base. Used by the live-session and logged-session volume tallies.
  */
 export function movedLoadKg(ex: ExerciseDef, enteredKg: number, bodyweightKg?: number | null): number {
   if (ex.isBodyweight) return Math.max(0, bodyweightBaseKg(ex, bodyweightKg) + enteredKg);

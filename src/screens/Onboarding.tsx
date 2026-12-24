@@ -37,9 +37,8 @@ import {
 const STEPS = ["Welcome", "Health", "Build", "Composition", "Baseline"] as const;
 type StepName = (typeof STEPS)[number];
 
-// Starter protocols (excluding derived composition leaves — those come from step 4).
 const STARTERS: BenchmarkProtocol[] = BENCHMARKS.filter(
-  (b) => b.starter && b.measure !== "composition" && isDimensionEnabled(b.dimension),
+  (b) => b.starter && isDimensionEnabled(b.dimension),
 );
 
 // Onboarding has a shorter bottom safe-area than the tabbed screens (no bottom
@@ -208,8 +207,8 @@ export function Onboarding() {
 // ── Step 1: Welcome ─────────────────────────────────────────────────────────
 function WelcomeStep() {
   const diff = [
-    { t: "Build-relative", d: "Compared only to people of your exact frame — sex, height, age." },
-    { t: "Never your bodyweight", d: "Getting fitter never changes your frame, so the score is real capability." },
+    { t: "People like you", d: "Every rank compares you with people of your sex, age and height. For lifts, they're people who train." },
+    { t: "Real numbers", d: "The strength ranks rest on nearly 350,000 powerlifters and dozens of lab studies, and every lift links to its sources." },
     { t: "Honest gaps", d: "Untested is shown as opportunity, never scored as zero." },
   ];
   return (
@@ -438,7 +437,7 @@ function BuildStep({
       </Field>
 
       <div style={{ fontSize: 13, color: C.muted, marginTop: 4, lineHeight: 1.55, background: C.inner, border: `1px solid ${C.line2}`, borderRadius: radius.lg, padding: "12px 14px" }}>
-        These define who you're compared against. They're <strong style={{ color: C.sub }}>immutable</strong> — getting fitter never changes your frame, so your score reflects real capability, not just losing weight.
+        These set who you're compared with, because you can't change them.
       </div>
     </div>
   );
@@ -490,7 +489,7 @@ function CompositionStep({
 
   return (
     <div>
-      <StepHead title="Composition" sub="Optional — leave blank to skip." />
+      <StepHead title="Your weight" sub="Optional. It's here for goals, and it doesn't change your ranks." />
       <Field label="Bodyweight" hint={weightHint}>
         <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
           <UnitToggle kind="weight" />
@@ -532,7 +531,7 @@ function CompositionStep({
         </div>
       </Field>
       <div style={{ fontSize: 13, color: C.muted, marginTop: 4, lineHeight: 1.55, background: C.inner, border: `1px solid ${C.line2}`, borderRadius: radius.lg, padding: "12px 14px" }}>
-        Bodyweight is <strong style={{ color: C.sub }}>never</strong> used to score your strength — only to derive body composition (lean mass + fat band). This is the immutable-build principle.
+        Only pull-ups use your weight, because it's what you lift. With your body fat too, Peak can show what's healthy for you to weigh.
       </div>
     </div>
   );

@@ -5,8 +5,9 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { usePeak } from "../store";
 import { C } from "../theme";
 import { Chip, FullScreenOverlay, GhostButton, PrimaryButton, Section, nums, proseStyle } from "./ui";
-import { BackRow, Delta, Mark, forWhom, points, testGap, testName, testValue, toNext } from "./game";
+import { BackRow, Delta, Ladder, Mark, forWhom, points, testGap, testName, testValue, toNext } from "./game";
 import { BodyStrength } from "./BodyStrength";
+import { YourLifts, whoCan } from "./Standards";
 import { fmtShort } from "./feed/format";
 import {
   GRADES, STAT_BY_ID, TEST_OPENS_WITHIN, gradeOf, gradeWindow, nextGrade, recentRaises, stepOf, targetFor, testOpen, testStanding, timeline,
@@ -51,7 +52,9 @@ function StatPage({ stat }: { stat: StatDef }) {
         </div>
 
         {score != null && <Climb stat={stat} line={line} now={now} />}
-        <Takes stat={stat} now={now} />
+        <Takes stat={stat} />
+
+        {stat.id === "strength" && <YourLifts />}
 
         {score != null && (
           <Section name="What raises it" aside="last 2 weeks">
@@ -73,7 +76,7 @@ function StatPage({ stat }: { stat: StatDef }) {
 
         {stat.id === "strength" && (
           <div ref={muscles}>
-            <Section name="Strength by muscle" aside="against your own ceiling" top={48}>
+            <Section name="Strength by muscle" aside="each at its best lift" top={48}>
               <BodyStrength />
             </Section>
           </div>
@@ -135,7 +138,7 @@ function Climb({ stat, line, now }: { stat: StatDef; line: TimelinePoint[]; now:
 const range = (low: Date, high: Date) => (+high - +low < 4 * 864e5 ? `around ${fmtShort(high)}` : `between ${fmtShort(low)} and ${fmtShort(high)}`);
 
 // ── What each rank takes ────────────────────────────────────────────────────
-function Takes({ stat, now }: { stat: StatDef; now: string }) {
+function Takes({ stat }: { stat: StatDef }) {
   const s = usePeak();
   const { data } = s;
   const sys = data.unitSystem;
@@ -143,7 +146,7 @@ function Takes({ stat, now }: { stat: StatDef; now: string }) {
   // Lead with the test closest to its next rank, then any with a result, then the first.
   const tests = useMemo(() => {
     if (!build) return [];
-    return stat.tests.filter((id) => targetFor(id, 20, build) != null).map((id) => ({ id, at: testStanding(id, data, now) }));
+    return stat.tests.filter((id) => targetFor(id, 20, build) != null).map((id) => ({ id, at: testStanding(id, data) }));
   }, [data]);
   const gap = (t: (typeof tests)[number]) => (t.at ? (nextGrade(t.at.score)?.from ?? 200) - t.at.score : 999);
   const [picked, setPicked] = useState<LeafId | null>(null);
@@ -151,9 +154,9 @@ function Takes({ stat, now }: { stat: StatDef; now: string }) {
   if (!build || !test) return null;
 
   const { id, at } = test;
-  const step = at ? stepOf(at.score) : -1;
   const next = at ? nextGrade(at.score) : null;
   const target = next && targetFor(id, next.from, build);
+  const lifts = stat.id === "strength"; // its scores are set against people who train, the others against everyone
   const topOneIn = Math.round(1 / (1 - percentileFromPeakScore(0.8451)) / 25) * 25;
 
   return (
@@ -161,29 +164,14 @@ function Takes({ stat, now }: { stat: StatDef; now: string }) {
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
         {tests.map((t) => <Chip key={t.id} active={t.id === id} onClick={() => setPicked(t.id)}>{testName(t.id)}</Chip>)}
       </div>
-      {[...GRADES].reverse().map((x) => {
-        const i = GRADES.indexOf(x);
-        const done = i <= step;
-        const isNext = i === step + 1 && !!at;
-        const value = i ? testValue(id, targetFor(id, x.from, build)!, sys, "target") : "Where everyone starts";
-        return (
-          <div key={x.g} style={{ position: "relative", display: "flex", alignItems: "center", gap: 12, height: isNext ? 64 : 48 }}>
-            {isNext && <span style={{ position: "absolute", left: -12, top: 12, bottom: 12, width: 2, borderRadius: 1, background: C.accent }} />}
-            <Mark g={x.g} size={isNext ? 34 : 24} style={{ width: 30 }} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ ...nums, fontSize: isNext ? 22 : 16, fontWeight: isNext ? 600 : 500, color: isNext ? C.ink : done ? C.inkDust : C.inkWorn }}>{value}</div>
-              {isNext && at && target != null && (
-                <div style={{ ...nums, fontSize: 14, color: C.inkDust, marginTop: 2 }}>
-                  you're at {testValue(id, at.value, sys)}, {testGap(id, at.value, target, sys)} to go
-                </div>
-              )}
-            </div>
-            {done && <span role="img" aria-label="Reached" style={{ fontSize: 15, color: C.ink }}>✓</span>}
-          </div>
-        );
-      })}
+      <Ladder
+        score={at && at.score}
+        value={(from) => testValue(id, targetFor(id, from, build)!, sys, "target")}
+        left={at && target != null ? `you're at ${testValue(id, at.value, sys)}, ${testGap(id, at.value, target, sys)} to go` : undefined}
+        aside={lifts ? whoCan : undefined}
+      />
       <p style={proseStyle}>
-        For {forWhom(build, sys)}. S is about 1 in {topOneIn} people like you.
+        For {forWhom(build, sys)}. {lifts ? "Beside each rank is how many people who train can do it." : `S is about 1 in ${topOneIn} people like you.`}
         {at?.source === "logged" && " Your number is worked out from logged training."}
         {at?.stale && " It's old now, so a fresh result would help."}
       </p>

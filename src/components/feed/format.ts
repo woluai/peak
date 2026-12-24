@@ -176,7 +176,6 @@ export function testFigure(raw: RawMeasurement, sys: UnitSystem): Figure {
     case "hold_duration":
     case "balance_hold": return { value: fmtClock(raw.duration.value) };
     case "rom": return { value: `${raw.angle.value}°` };
-    case "composition": return { value: `${Math.round(raw.bodyFatPct.value * (raw.bodyFatPct.unit === "fraction01" ? 100 : 1))}%`, unit: "body fat" };
     case "jump_height": return { value: String(metersToLengthDisplay(raw.height.value, sys)), unit: lengthUnit(sys) };
     case "reach_distance": return { value: String(metersToLengthDisplay(raw.distance.value, sys)), unit: lengthUnit(sys) };
     case "throw_distance": return { value: String(raw.distance.value), unit: "m" };

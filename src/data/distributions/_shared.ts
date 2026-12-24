@@ -2,7 +2,7 @@
 // Pure functions only; no side effects, no network.
 
 import type { Cohort, CohortDist, CurveProvenance, DistributionId, SeedSourceId, Sex } from "../../types";
-import { AGE_BANDS, HEIGHT_BAND_CM } from "../../constants";
+import { AGE_BANDS, HEIGHT_BAND_CM, PEAK_SCORE } from "../../constants";
 
 export type Direction = { lowerIsBetter: boolean };
 
@@ -36,23 +36,6 @@ export function makeDistId(leafId: string, cohort: Cohort, version = 1): Distrib
 export function firstPartyWeight(nObserved: number, K: number): number {
   if (K <= 0) return 0;
   return nObserved / (nObserved + K);
-}
-
-/**
- * Strength/age decline multiplier vs the 25–34 peak band (§5.3).
- * Roughly flat through the mid-30s, then declines ~1%/yr (≈10%/decade), steepening to
- * ~2%/yr past 60. Modeled as a piecewise multiplier on the cohort mean. (The earlier
- * ~0.7%/yr was borrowed from a muscle-MASS figure; maximal STRENGTH declines 2–5× faster
- * than mass — ~10–15%/decade to 70, accelerating after.)
- * Sources: Frontiers in Physiology sarcopenia/dynapenia quantitative review; J. Cachexia
- * Sarcopenia Muscle overview.
- */
-export function strengthAgeFactor(ageYears: number): number {
-  if (ageYears <= 34) return ageYears < 20 ? 0.95 : 1.0; // teens slightly below peak
-  if (ageYears <= 60) return 1.0 - 0.01 * (ageYears - 34); // ~10%/decade
-  // steepen after 60 (~20%/decade)
-  const at60 = 1.0 - 0.01 * (60 - 34);
-  return Math.max(0.4, at60 - 0.02 * (ageYears - 60));
 }
 
 /**
@@ -109,6 +92,12 @@ export function invNormCdf(p: number): number {
   q = Math.sqrt(-2 * Math.log(1 - p));
   return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
 }
+
+/** Where a 0–1 Peak Score sits on the scoring curve (§2.6), in standard deviations. */
+const FLOOR_Z = invNormCdf(PEAK_SCORE.floorPctl);
+const SPAN_Z = invNormCdf(PEAK_SCORE.ceilPctl) - FLOOR_Z;
+export const zAtScore = (score: number): number => FLOOR_Z + score * SPAN_Z;
+export const scoreAtZ = (z: number): number => (z - FLOOR_Z) / SPAN_Z;
 
 /**
  * Least-squares fit of a Gaussian {mean, sd} so each `values[i]` sits at percentile

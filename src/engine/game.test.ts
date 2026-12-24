@@ -3,7 +3,7 @@ import { emptyPeakData } from "../defaults";
 import type { BuildSnapshot, PeakData, Session, WeeklyPlan } from "../types";
 import { recomputeAll, scoreBenchmark } from "./index";
 import { loggedEvidence } from "./evidence";
-import { awardFor, canMakeUp, closestGrade, gradeOf, isMet, nextGrade, objectiveFor, reAward, standing, STATS, targetFor, testOpen, testOutcome, testStanding, whatMoved, withAwards } from "./game";
+import { awardFor, canMakeUp, gradeOf, isMet, nextGrade, objectiveFor, reAward, standing, STATS, targetFor, testOpen, testOutcome, testStanding, whatMoved, withAwards } from "./game";
 import { scoreLeafRaw } from "./index";
 
 const NOW = "2026-12-19T18:00:00.000Z";
@@ -120,9 +120,7 @@ test("a test opens near the line or when never measured, not before", () => {
   expect(testOpen({ score: 46, value: 0, source: "logged", stale: false })).toBe(false);
   expect(testOpen({ score: 92, value: 0, source: "tested", stale: false })).toBe(false);
   const d = recomputeAll(base({ sessions: [gym("2026-12-14", [["barbell-bench-press", 80, 5]]), run("2026-12-12", 8, 48)] }), NOW);
-  expect(testStanding("strength.bench_1rm", d, NOW)).toMatchObject({ source: "logged" }); // shown, though scored by muscle
-  expect(d.leafScores["strength.bench_1rm"]).toBeUndefined();
-  expect(closestGrade(d, NOW)).not.toBeNull();
+  expect(testStanding("strength.bench_1rm", d)).toMatchObject({ source: "logged" });
 });
 
 test("a test result reads as first, passed, missed or held against where you stood", () => {

@@ -32,7 +32,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     equipment: "barbell",
     measure: "max_load",
     units: "kg",
-    normalizationMethod: "height_conditioned_strength",
+    normalizationMethod: "lift_standard",
     rawCaptureSchema: [...repMaxSchema],
     restGuidanceSec: 240,
     instructions:
@@ -53,7 +53,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     equipment: "barbell",
     measure: "max_load",
     units: "kg",
-    normalizationMethod: "height_conditioned_strength",
+    normalizationMethod: "lift_standard",
     rawCaptureSchema: [...repMaxSchema],
     restGuidanceSec: 300,
     instructions:
@@ -73,7 +73,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     equipment: "barbell",
     measure: "max_load",
     units: "kg",
-    normalizationMethod: "height_conditioned_strength",
+    normalizationMethod: "lift_standard",
     rawCaptureSchema: [...repMaxSchema],
     restGuidanceSec: 300,
     instructions:
@@ -92,7 +92,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     equipment: "barbell",
     measure: "max_load",
     units: "kg",
-    normalizationMethod: "height_conditioned_strength",
+    normalizationMethod: "lift_standard",
     rawCaptureSchema: [...repMaxSchema],
     restGuidanceSec: 240,
     instructions:
@@ -708,52 +708,6 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
       "then backpedal 10 yards to start. Record total time. (Deferred at launch.)",
     confidenceCeiling: ceil("agility.t_test", 0.33),
     category: "Agility · Coordination",
-  },
-
-  // ── Body composition (composition) — DERIVED from biometrics, not a timed test ──
-  {
-    protocolId: "ffmi.v1",
-    protocolVersion: 1,
-    leafId: "body_composition.ffmi",
-    dimension: "body_composition",
-    movementPattern: "isometric", // n/a; no movement — placeholder pattern
-    primaryMuscles: [],
-    equipment: "none",
-    measure: "composition",
-    units: "kg/m2",
-    normalizationMethod: "ffmi",
-    rawCaptureSchema: [
-      { name: "ffmi", type: "number", unit: "kg/m2" },
-      { name: "bodyFatPct", type: "number", unit: "percent" },
-    ],
-    restGuidanceSec: 0,
-    instructions:
-      "DERIVED FROM BIOMETRICS — not a timed test. FFMI = lean mass / height². Populated from your " +
-      "composition snapshot (HealthKit/Google Fit, DEXA, or BIA), never manually logged as a workout.",
-    confidenceCeiling: ceil("body_composition.ffmi", 0.85),
-    category: "Body Composition · Lean Mass",
-  },
-  {
-    protocolId: "bf_band.v1",
-    protocolVersion: 1,
-    leafId: "body_composition.bf_band",
-    dimension: "body_composition",
-    movementPattern: "isometric", // n/a; no movement — placeholder pattern
-    primaryMuscles: [],
-    equipment: "none",
-    measure: "composition",
-    units: "percent",
-    normalizationMethod: "bf_band",
-    rawCaptureSchema: [
-      { name: "bodyFatPct", type: "number", unit: "percent" },
-      { name: "ffmi", type: "number", unit: "kg/m2" },
-    ],
-    restGuidanceSec: 0,
-    instructions:
-      "DERIVED FROM BIOMETRICS — not a timed test. Body-fat % scored against a healthy target band " +
-      "(never 'leaner is always better'). Populated from your composition snapshot (DEXA/BIA/HealthKit).",
-    confidenceCeiling: ceil("body_composition.bf_band", 0.85),
-    category: "Body Composition · Leanness",
   },
 ];
 

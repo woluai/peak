@@ -2,7 +2,8 @@
 // and weekly recaps only for past weeks. Runs under bun: `bun test`.
 
 import { test, expect } from "bun:test";
-import { buildFeed, type SessionItem, type RecapItem } from "./feed";
+import { buildFeed, type SessionItem, type RecapItem, type TestItem } from "./feed";
+import { liftRanks } from "./ranks";
 import type { PeakData, Session, WeeklyPlan } from "../types";
 import { heroOf, likedLine, recordOf } from "../components/feed/format";
 
@@ -76,6 +77,13 @@ test("recaps head past weeks only; done-of-planned needs a plan that covered the
   expect(items[1] as RecapItem).toMatchObject({ sessions: 1, minutes: 40, km: 5, done: 1, planned: 2 });
   const late = feed(sessions, { ...plan, updatedAt: "2026-12-10T12:00:00Z" })[1] as RecapItem;
   expect(late.planned).toBeNull();
+});
+
+test("a lift's test shows the score its own page gives, whatever was saved with it", () => {
+  const test = { id: "t", leafId: "strength.bench_1rm", performedAt: "2026-12-15T12:00:00.000Z", raw: { kind: "max_load", load: { value: 100, unit: "kg" }, reps: 1 }, percentileRaw: 0.999 };
+  const data = { sessions: [], weeklyPlan: null, benchmarkResults: [test], unitSystem: "metric", biometric: { build } } as unknown as PeakData;
+  const card = buildFeed(data, new Date(2026, 11, 20, 18)).find((i) => i.id === "t") as TestItem;
+  expect(Math.round(card.peak! * 100)).toBe(liftRanks(data, "2026-12-20T18:00:00.000Z")["barbell-bench-press"].score);
 });
 
 test("a post leads with one number and says how much a record moved", () => {

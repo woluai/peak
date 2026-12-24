@@ -7,7 +7,7 @@
 // session and the objectives it met are stored on it (`award`), so editing the plan
 // later can't change what a past session was.
 
-import type { BuildSnapshot, DimensionId, ExerciseEntry, LeafId, Objective, PeakData, RoutineDef, Session, SessionAward, UnitSystem, WeeklyPlan, WeeklyPlanItem, WorkoutType } from "../types";
+import type { BuildSnapshot, DimensionId, ExerciseEntry, LeafId, LeafScore, Objective, PeakData, Projection, RoutineDef, Session, SessionAward, UnitSystem, WeeklyPlan, WeeklyPlanItem, WorkoutType } from "../types";
 import { LEAF_BY_ID } from "../data/capabilityTree";
 import { lookupCohortDist } from "../data/distributions";
 import { EXERCISE_BY_ID } from "../data/exercises";
@@ -16,11 +16,11 @@ import { ROUTINE_BY_ID } from "../data/routines";
 import { KG_PER_LB } from "../units";
 import { localDayKey } from "../utils/date";
 import { buildCohort } from "./cohort";
-import { loggedEvidence } from "./evidence";
 import { est1RM } from "./math";
-import { getHeadlineAndDimensions, recomputeAll, scoreLeafRaw } from "./index";
+import { getHeadlineAndDimensions, recomputeAll } from "./index";
 import { projectToTarget } from "./projection";
-import { percentileFromPeakScore, rawAtPercentile } from "./score";
+import { liftRanks, type LiftRank } from "./ranks";
+import { peakScoreFromPercentile, rawAtScore } from "./score";
 import { mondayIndex } from "./weeklyPlan";
 
 const DAY_MS = 86_400_000;
@@ -97,11 +97,27 @@ export function gradeWindow(points: TimelinePoint[], id: StatId, now: string): {
   return { low: at(proj.etaWeeks.low), high: at(proj.etaWeeks.high) };
 }
 
+/** How long until one result reaches its next rank at its recent pace. */
+export function toNextRank(leaf: LeafScore | undefined): Projection {
+  const next = nextGrade(to100(leaf?.peakScore) ?? 0);
+  const history = (leaf?.history ?? []).map((p) => ({ at: p.at, percentileRaw: null, cappedPercentile: null, normalizedValue: peakScoreFromPercentile(p.percentileRaw) ?? undefined }));
+  return projectToTarget(history, (next?.from ?? 100) / 100);
+}
+
 // ── What moved ───────────────────────────────────────────────────────────────
 /** Standing without one session or test, and with it. */
 export function whatMoved(data: PeakData, id: string, now: string): { before: Standing; after: Standing } {
   const without = { ...data, sessions: data.sessions.filter((s) => s.id !== id), benchmarkResults: data.benchmarkResults.filter((r) => r.id !== id) };
   return { before: standing(recomputeAll(without, now)), after: standing(data) };
+}
+
+/** The lifts one session gave a rank or a better letter, the best first. `was` is null for a lift ranked for the first time. */
+export function newRanks(data: PeakData, sessionId: string, now: string): { is: LiftRank; was: LiftRank | null }[] {
+  const without = liftRanks({ ...data, sessions: data.sessions.filter((s) => s.id !== sessionId) }, now);
+  return Object.values(liftRanks(data, now))
+    .map((is) => ({ is, was: without[is.exerciseId] ?? null }))
+    .filter(({ is, was }) => !was || stepOf(is.score) > stepOf(was.score))
+    .sort((a, b) => b.is.score - a.is.score);
 }
 
 export type Raise = { id: string; kind: "session" | "test"; title: string; at: string; delta: number };
@@ -125,23 +141,24 @@ export function recentRaises(data: PeakData, id: StatId, now: string, days = 14)
 /** The raw result a rank takes on a test, in the test's unit; null without norms. */
 export function targetFor(leafId: LeafId, from: number, build: BuildSnapshot): number | null {
   const dist = lookupCohortDist(leafId, buildCohort(build));
-  // Scores show rounded, so half a point under the cut already reads as the rank.
-  return dist && rawAtPercentile(percentileFromPeakScore((from - 0.49) / 100), dist);
+  return dist && rawAtScore(from, dist);
 }
 
 export type TestStanding = { score: number; value: number; source: "tested" | "logged"; stale: boolean };
 /** Where the user stands on one test: a real result, or what their training implies. */
-export function testStanding(leafId: LeafId, data: PeakData, now: string): TestStanding | null {
+export function testStanding(leafId: LeafId, data: PeakData): TestStanding | null {
   const score = data.leafScores[leafId];
-  if (score?.peakScore != null && score.raw) {
-    return { score: Math.round(score.peakScore * 100), value: score.raw.value, source: score.rawSource === "benchmark" ? "tested" : "logged", stale: score.state === "stale" };
-  }
-  const build = data.biometric?.build;
-  const ev = loggedEvidence(data.sessions, now)[leafId]; // barbell lifts: scored by muscle, shown here
-  if (!build || !ev) return null;
-  const s = scoreLeafRaw(leafId, ev.value, build, { source: "logged_set", provenanceSource: "inferred-strength", state: "inferred", asOf: now });
-  return s.peakScore == null ? null : { score: Math.round(s.peakScore * 100), value: ev.value, source: "logged", stale: false };
+  if (score?.peakScore == null || !score.raw) return null;
+  return { score: Math.round(score.peakScore * 100), value: score.raw.value, source: score.rawSource === "benchmark" ? "tested" : "logged", stale: score.state === "stale" };
 }
+
+/** The tests outside strength that logging an exercise counts toward, and where they stand: push-ups for Endurance. */
+export const testsOf = (data: PeakData, exerciseId: string): { leafId: LeafId; stat: StatDef; score: number }[] =>
+  STATS.filter((x) => x.id !== "strength").flatMap((stat) =>
+    stat.tests.flatMap((leafId) => {
+      const at = LEAF_BY_ID[leafId]?.contributingExerciseIds.includes(exerciseId) ? testStanding(leafId, data) : null;
+      return at ? [{ leafId, stat, score: at.score }] : [];
+    }));
 
 /** Whether the next rank's test is open: near the line, or never measured at all. */
 export const testOpen = (at: TestStanding | null): boolean => {
@@ -161,30 +178,13 @@ export function testOutcome(data: PeakData, resultId: string, now: string): Test
   const stat = result && statOfLeaf(result.leafId);
   if (!result || !stat) return null;
   const { leafId } = result;
-  const own = testStanding(leafId, recomputeAll({ ...data, sessions: [], benchmarkResults: [result] }, now), now);
+  const own = testStanding(leafId, recomputeAll({ ...data, sessions: [], benchmarkResults: [result] }, now));
   if (!own) return null;
   const without = recomputeAll({ ...data, benchmarkResults: data.benchmarkResults.filter((r) => r.id !== resultId) }, now);
-  const before = testStanding(leafId, without, now);
+  const before = testStanding(leafId, without);
   const [was, is] = [standing(without), standing(data)];
   const kind = !before ? "first" : stepOf(own.score) > stepOf(before.score) ? "passed" : nextGrade(before.score) ? "missed" : "held";
   return { leafId, value: own.value, score: own.score, before, kind, stat, statBefore: was.stats[stat.id], statAfter: is.stats[stat.id], overallBefore: was.overall, overallAfter: is.overall };
-}
-
-/** The stat closest to its next rank, with its most reachable test. */
-export function closestGrade(data: PeakData, now: string): { stat: StatDef; gap: number; next: Letter; leafId: LeafId; open: boolean } | null {
-  const { stats } = standing(data);
-  const best = STATS.flatMap((stat) => {
-    const score = stats[stat.id];
-    const next = score == null ? null : nextGrade(score);
-    return next ? [{ stat, gap: next.from - score!, next: next.g }] : [];
-  }).sort((a, b) => a.gap - b.gap)[0];
-  if (!best) return null;
-  const tests = best.stat.tests.flatMap((leafId) => {
-    const at = testStanding(leafId, data, now);
-    const next = at && nextGrade(at.score);
-    return next ? [{ leafId, gap: next.from - at.score }] : [];
-  }).sort((a, b) => a.gap - b.gap);
-  return tests[0] ? { ...best, leafId: tests[0].leafId, open: tests[0].gap <= TEST_OPENS_WITHIN } : null;
 }
 
 // ── Objectives ───────────────────────────────────────────────────────────────
@@ -276,6 +276,20 @@ export const reAward = (award: SessionAward | undefined, entries: ExerciseEntry[
 function settle(planned: SessionAward["planned"], objectives: Objective[], entries: ExerciseEntry[]): SessionAward {
   const checked = objectives.map((o) => ({ ...o, met: isMet(o, entrySets(entries, o.exerciseId)) }));
   return { planned, objectives: checked };
+}
+
+const HALF_YEAR = 182 * DAY_MS;
+/** A score keeps the points it came by, but ones set against older standards can't share a line with
+ *  today's. The lifts' are played back from the log instead. */
+export function replayLifts(data: PeakData, now: string): PeakData {
+  const isLift = (id: LeafId) => LEAF_BY_ID[id]?.dimension === "strength";
+  if (!Object.values(data.leafScores).some((x) => isLift(x.leafId) && x.normalizerVersion !== LEAF_BY_ID[x.leafId].normalizer.version)) return data;
+  const only = (d: PeakData, lifts: boolean) => Object.fromEntries(Object.entries(d.leafScores).filter(([id]) => isLift(id) === lifts));
+  const since = new Date(Date.parse(now) - HALF_YEAR).toISOString();
+  const dates = [...data.sessions.map((s) => s.createdAt), ...data.benchmarkResults.map((r) => r.performedAt)].filter((at) => at >= since && at <= now).sort();
+  let leafScores: PeakData["leafScores"] = {};
+  for (const at of dates) leafScores = only(dataAt({ ...data, leafScores }, at), true);
+  return { ...data, leafScores: { ...only(data, false), ...leafScores } };
 }
 
 /** Awards for sessions logged before awards existed, oldest first. */

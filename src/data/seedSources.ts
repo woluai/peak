@@ -5,31 +5,54 @@
 // percentile is ALWAYS labeled with the data backing it.
 //
 // Roles, vintage notes, and URLs below reflect the real datasets researched for
-// the launch seed. The NHANES DEXA vintage caveat is carried explicitly (§5.4).
+// the launch seed.
 
 import type { SeedSource } from "../types";
 
 export const SEED_SOURCES: SeedSource[] = [
   {
-    id: "SYMMETRIC_STRENGTH",
-    label: "Symmetric Strength",
+    id: "OPENPOWERLIFTING",
+    label: "OpenPowerlifting",
     dimensions: ["strength"],
     role:
-      "Large-population one-rep-max strength standards by sex + BODYWEIGHT (untrained→elite). " +
-      "Consumed ONLY through the height-conditioned bridge model (§5.3) — bodyweight-based, " +
-      "so it is never used directly as Peak's normalizer (Decision #5). Cross-check readout only.",
-    vintageNote: "Bodyweight-based standards; aggregated from logged lifts. Used via bridge, never directly.",
-    url: "https://symmetricstrength.com/",
+      "How the bench press, squat and deadlift change with age: the best raw, drug-tested " +
+      "results of 347,543 lifters since 2015 (docs/STANDARDS.md).",
+    vintageNote: "Public domain. This app uses data from the OpenPowerlifting project, https://www.openpowerlifting.org.",
+    url: "https://www.openpowerlifting.org",
   },
   {
-    id: "EXRX",
-    label: "ExRx.net Strength Standards",
+    id: "NUZZO_2024",
+    label: "Nuzzo et al. 2024, one-rep max norms",
     dimensions: ["strength"],
     role:
-      "Classic bench/squat/deadlift/OHP 1RM standards as multiples of bodyweight, by sex and age " +
-      "band. Cross-checked against StrengthLevel (22M+ logged lifts). Feeds the bridge model (§5.3).",
-    vintageNote: "Bodyweight-based; secondary cross-check, never the normalizer.",
-    url: "https://exrx.net/Testing/WeightLifting/StrengthStandards",
+      "What people who train lift, how far they spread, and how well a set of several reps " +
+      "predicts one: lab tests pooled from published studies.",
+    vintageNote: "CC BY 4.0, open data at https://osf.io/s94gf/.",
+    url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC10933212",
+  },
+  {
+    id: "CROSSFIT",
+    label: "CrossFit athletes",
+    dimensions: ["strength"],
+    role: "How lifts change with height, and how the deadlift compares with the squat: the bests about 90,000 athletes list on their own profiles.",
+    vintageNote: "CC BY 4.0. Self-reported.",
+    url: "https://www.kaggle.com/datasets/ulrikthygepedersen/crossfit-athletes",
+  },
+  {
+    id: "LIFTERS_2017",
+    label: "2017 survey of lifters",
+    dimensions: ["strength"],
+    role: "How the bench press changes with height: 847 drug-free men with a year or more of lifting.",
+    vintageNote: "CC0. Anonymous and self-reported.",
+    url: "https://www.kaggle.com/datasets/raford2/2017-census-data-for-4chans-fitness-board",
+  },
+  {
+    id: "LIFT_STUDIES",
+    label: "Studies of single lifts",
+    dimensions: ["strength"],
+    role:
+      "How every other lift compares with the bench press, squat or deadlift of the same people, or of people like them. " +
+      "Each study is named in STUDIES (distributions/strength.ts) and shown on the lift's page.",
   },
   {
     id: "MILITARY_FITNESS",
@@ -42,41 +65,26 @@ export const SEED_SOURCES: SeedSource[] = [
     url: "https://www.army.mil/acft/",
   },
   {
-    id: "CDC",
-    label: "CDC / NCHS Population Norms",
-    dimensions: ["body_composition", "aerobic"],
-    role: "Population health/anthropometric norms by age and sex; cardiovascular fitness context.",
-    vintageNote: "Current (NHANES cycles).",
-    url: "https://www.cdc.gov/nchs/nhanes/",
+    id: "WHO",
+    label: "World Health Organization",
+    dimensions: ["body_composition"],
+    role: "The least a weight goal can ask for: under a body mass index of 18.5 is underweight.",
+    url: "https://www.who.int/data/gho/data/themes/topics/topic-details/GHO/body-mass-index",
   },
   {
-    id: "WHO",
-    label: "World Health Organization Population Norms",
-    dimensions: ["body_composition", "aerobic"],
-    role: "International population norms by age/sex for body composition and cardiovascular health.",
-    vintageNote: "Current.",
-    url: "https://www.who.int/data/gho",
+    id: "GALLAGHER_2000",
+    label: "Gallagher et al. 2000, healthy body fat",
+    dimensions: ["body_composition"],
+    role: "The healthy range of body fat for a sex and an age, from 1,626 adults in three countries.",
+    url: "https://pubmed.ncbi.nlm.nih.gov/10966886/",
   },
   {
     id: "NHANES_DEXA",
-    label: "NHANES Whole-Body DEXA Body-Composition",
+    label: "NHANES body scans, 1999 to 2006",
     dimensions: ["body_composition"],
-    role: "DEXA-measured body-fat% norms; a seed for the composition dimension (§3.3).",
-    vintageNote:
-      "VINTAGE CAVEAT: NHANES whole-body DEXA is from 1999–2006 (partial 2011–2018) and is aging. " +
-      "Its vintage and representativeness are surfaced here and its weight is reduced as first-party " +
-      "DEXA/BIA data accrues. Treated as a dated reference, not a current authoritative norm.",
-    url: "https://wwwn.cdc.gov/nchs/nhanes/",
-  },
-  {
-    id: "NHANES_ANTHRO",
-    label: "NHANES / NCHS Anthropometric Reference Data",
-    dimensions: ["strength"], // taxonomy lists no "bridge" dimension; the bridge feeds strength.
-    role:
-      "Height↔weight↔frame relationships powering the strength bridge model (§5.3). Mean " +
-      "weight-at-height is used to pick a representative bodyweight for a target (sex, height) cohort.",
-    vintageNote: "Current anthropometrics (CDC/NCHS Anthropometric Reference Data, US 2011–2014, Series 3 No. 39).",
-    url: "https://www.cdc.gov/nchs/data/series/sr_03/sr03_039.pdf",
+    role: "The weight and muscle for a height of Americans who do strength work twice a week or more.",
+    vintageNote: "The last years that asked about strength work and scanned the whole body.",
+    url: "https://wwwn.cdc.gov/Nchs/Nhanes/Dxa/Dxa.aspx",
   },
   {
     id: "WMA_AGE_GRADED",
@@ -111,11 +119,11 @@ export const SEED_SOURCES: SeedSource[] = [
   {
     id: "ACSM",
     label: "ACSM / ACE Fitness Norms",
-    dimensions: ["muscular_endurance", "aerobic", "mobility", "body_composition"],
+    dimensions: ["muscular_endurance", "aerobic", "mobility"],
     role:
-      "ACSM Guidelines norm tables: push-up/curl-up endurance, sit-and-reach flexibility, VO2max " +
-      "fitness categories, and body-fat % bands by sex/age. The bedrock general-population seed.",
-    vintageNote: "Current (ACSM Guidelines 11th ed.; ACE body-fat categories).",
+      "ACSM Guidelines norm tables: push-up/curl-up endurance, sit-and-reach flexibility and VO2max " +
+      "fitness categories by sex/age. The bedrock general-population seed.",
+    vintageNote: "Current (ACSM Guidelines 11th ed.).",
     url: "https://www.acsm.org/",
   },
   {

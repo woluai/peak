@@ -2,15 +2,14 @@
 // The single home for small numeric utilities that were previously copy-pasted across
 // the engine, components, and screens.
 
-import { INFER } from "../constants";
+import { EPLEY_DIVISOR } from "../constants";
 
 /**
  * Epley estimated 1RM from a weight × reps set — the ONE canonical formula, used for both
  * scoring (per-set inference) and UI display. A 1-rep (or 0-rep) set returns its own weight.
- * The rep divisor lives in INFER.epleyDivisor so tuning is a single edit.
  */
 export function est1RM(weightKg: number, reps: number): number {
-  return reps > 1 ? weightKg * (1 + reps / INFER.epleyDivisor) : weightKg;
+  return reps > 1 ? weightKg * (1 + reps / EPLEY_DIVISOR) : weightKg;
 }
 
 /** Round to one decimal place. */

@@ -4,13 +4,12 @@
 // against time, over a trailing window (PROJ.windowDays). Guards:
 //   • < PROJ.minPoints points in window → "insufficient_data" (never a guess)
 //   • |slope| < slope std-error          → "no_trend" (plateau, never ∞/fabricated)
-//   • otherwise → etaWeeks RANGE from the slope std-error, with a `saturating`
-//     flag when the projection runs into the 0.95 cap.
+//   • otherwise → etaWeeks RANGE from the slope std-error.
 //
 // PURE / DETERMINISTIC given (history, opts).
 
 import type { Projection, ScorePoint } from "../types";
-import { PROJ, PEAK_CAP, MODELS } from "../constants";
+import { PROJ, MODELS } from "../constants";
 import { round1 } from "./math";
 
 const MS_PER_DAY = 86_400_000;
@@ -75,15 +74,6 @@ function olsFit(pts: Pt[]): Fit | null {
 }
 
 /**
- * §2.6.1 — project a leaf's trajectory to its 0.95 cap (the achievable ceiling).
- * Returns an ETA range to reach PEAK_CAP, flagging saturation. Convenience wrapper
- * over projectToTarget with the cap as the target.
- */
-export function project(history: ScorePoint[], opts?: { asOf?: string; windowDays?: number }): Projection {
-  return projectToTarget(history, PEAK_CAP, opts);
-}
-
-/**
  * §2.6.1 — project the ETA (range) to reach a target percentileRaw. The ETA range
  * derives from the slope ± its standard error; the optimistic edge uses
  * slope+stderr, the pessimistic edge slope−stderr (only when still positive).
@@ -115,7 +105,7 @@ export function projectToTarget(
 
   // If already at/above the target, ETA is effectively now.
   if (remaining <= 0) {
-    return { state: "ok", etaWeeks: { low: 0, high: 0 }, saturating: target >= PEAK_CAP, model };
+    return { state: "ok", etaWeeks: { low: 0, high: 0 }, perWeek: fit.slopePerDay * DAYS_PER_WEEK, model };
   }
 
   // Need a positive slope toward the target; a negative slope means moving away.
@@ -129,15 +119,13 @@ export function projectToTarget(
   const lowWeeks = remaining / optimisticSlope / DAYS_PER_WEEK; // sooner
   const highWeeks = remaining / pessimisticSlope / DAYS_PER_WEEK; // later
 
-  const saturating = target >= PEAK_CAP || target >= PEAK_CAP - 1e-9;
-
   return {
     state: "ok",
     etaWeeks: {
       low: round1(Math.max(0, lowWeeks)),
       high: round1(Math.max(lowWeeks, highWeeks)),
     },
-    saturating,
+    perWeek: fit.slopePerDay * DAYS_PER_WEEK,
     model,
   };
 }

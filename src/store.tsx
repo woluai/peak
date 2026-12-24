@@ -4,7 +4,7 @@ import { ROUTINE_BY_ID } from "./data/routines";
 import { uid } from "./utils/id";
 import { nowISO, localDayKey } from "./utils/date";
 import { registerExercises } from "./data/exerciseCatalog";
-import { buildOn, reconcile, withBody } from "./data/migration";
+import { buildOn, reconcile, snapshotBuild, withBody } from "./data/migration";
 import { convertDraft, fromRoutine, routineFrom, toCardio, toEntries, toRecords, type LiveExercise, type LogCardioInput, type LogEntryInput } from "./engine/workoutDraft";
 import {
   recomputeAll,
@@ -15,10 +15,11 @@ import {
   cohortKeyString,
   compositionSnapshotFrom,
   ageYearsFrom,
-  project,
+  liftRanks,
   type DimensionRollup,
+  type LiftRank,
 } from "./engine";
-import { awardFor, reAward, withAwards, type StatId } from "./engine/game";
+import { awardFor, reAward, replayLifts, withAwards, type StatId } from "./engine/game";
 import type {
   CardioActivity,
   PeakData,
@@ -36,9 +37,7 @@ import type {
   Measurement,
   Settings,
   GoalV3,
-  Provenance,
   CompMethod,
-  Projection,
   MethodologyNote,
   RoutineDef,
   RoutineExercise,
@@ -71,7 +70,7 @@ export type UIState = {
   testResultId: string | null;       // on that page, the result just logged
   benchOpen: boolean;
   benchLeaf: LeafId | null;          // which benchmark the bench sheet is capturing
-  goalOpen: boolean;
+  goalOpen: DimensionId | null;      // the new-goal sheet, at this area (null = closed)
   startOpen: boolean;                // the "start a workout" chooser
   activeOpen: boolean;               // the full-screen live Gym session
   routineEditorOpen: boolean;        // the routine builder
@@ -82,10 +81,12 @@ export type UIState = {
   sessionDetailId: string | null;    // the full-page logged-session detail (null = closed)
   goalDetailId: string | null;       // the full-page goal detail (null = closed)
   sessionEditId: string | null;      // the full-page logged-session editor (null = closed)
+  standards: string[];               // the standards, as pages opened one from another: "all", "how", "body", or an exercise's id
   recoveryOpen: boolean;             // the full-page muscle recovery / readiness view
   libraryOpen: boolean;              // every exercise, to look one up
   historyOpen: boolean;              // the calendar and totals over everything logged
   bodyOpen: boolean;                 // body weight and measurements over time
+  measureOpen: boolean;              // the form to add some, over whatever asked for it
   settingsOpen: boolean;
   importOpen: boolean;               // over the settings: a file from Hevy…
   importFile: string | null;         // …and its text, once one is chosen
@@ -109,7 +110,7 @@ const INITIAL_UI: UIState = {
   testResultId: null,
   benchOpen: false,
   benchLeaf: null,
-  goalOpen: false,
+  goalOpen: null,
   startOpen: false,
   activeOpen: false,
   routineEditorOpen: false,
@@ -120,10 +121,12 @@ const INITIAL_UI: UIState = {
   sessionDetailId: null,
   goalDetailId: null,
   sessionEditId: null,
+  standards: [],
   recoveryOpen: false,
   libraryOpen: false,
   historyOpen: false,
   bodyOpen: false,
+  measureOpen: false,
   settingsOpen: false,
   importOpen: false,
   importFile: null,
@@ -168,7 +171,7 @@ export type SessionInput = {
   programId?: string;          // FK → RoutineDef.id when committed from a routine
   at?: string;                 // ISO-8601, when it ended; now when left out
 };
-export type GoalInput = { name: string; dimension: DimensionId; targetLeafId?: LeafId; targetPercentileRaw?: number };
+export type GoalInput = Pick<GoalV3, "name" | "dimension" | "target">;
 export type RoutineDraft = { id?: string; name: string; focus?: string; folder?: string; exercises: RoutineExercise[] };
 export type RoutineSeed = Pick<RoutineDraft, "name" | "exercises">;
 export type Undo = { text: string; data?: PeakData; active?: ActiveSession | null; back?: () => void };
@@ -177,6 +180,7 @@ export type Derived = {
   headline: Headline;
   dimensions: DimensionRollup[];
   methodology: MethodologyNote[];
+  lifts: Record<string, LiftRank>;   // every ranked lift you've done, by exercise
 };
 
 export type PeakStore = UIState & {
@@ -199,7 +203,6 @@ export type PeakStore = UIState & {
   completeOnboarding: (input: OnboardInput) => void;
   addBenchmark: (leafId: LeafId, raw: RawMeasurement) => void;
   openTest: (leafId: LeafId) => void;
-  setComposition: (bodyweightKg: number, bodyFatPct: number | null) => void;
   logSession: (input: SessionInput) => void;
   updateSession: (id: string, input: SessionInput) => void;
   removeSession: (id: string) => void;
@@ -207,7 +210,6 @@ export type PeakStore = UIState & {
   removeGoal: (id: string) => void;
   setEligibility: (leafId: LeafId, eligible: boolean) => void;
   setUnitSystem: (sys: UnitSystem) => void;
-  projectLeaf: (leafId: LeafId) => Projection;
   setSettings: (patch: Partial<Settings>) => void;
   setBar: (exerciseId: string, kg: number) => void;
   saveMeasurement: (m: Measurement) => void;
@@ -244,7 +246,10 @@ export type Demo = { data: PeakData; ui?: Partial<UIState>; activeSession?: Acti
 
 const fromStorage = (d: PeakData | null) => {
   registerExercises(d?.customExercises ?? []);
-  return recomputeAll(withAwards(reconcile(d)), nowISO());
+  const at = nowISO(), log = withAwards(reconcile(d)), { biometric } = log;
+  // You're compared with people of your age today, not the age you signed up at.
+  const aged = biometric ? { ...log, biometric: { ...biometric, build: snapshotBuild(biometric.build, null, at) } } : log;
+  return recomputeAll(replayLifts(aged, at), at);
 };
 
 /** "Morning workout": what a workout is called until you name it. */
@@ -338,7 +343,7 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
   // Recompute scores from the raw store after every data mutation.
   const derived = useMemo<Derived>(() => {
     const hd = getHeadlineAndDimensions(data);
-    return { headline: hd.headline, dimensions: hd.dimensions, methodology: getMethodologyNotes(data) };
+    return { headline: hd.headline, dimensions: hd.dimensions, methodology: getMethodologyNotes(data), lifts: liftRanks(data, nowISO()) };
   }, [data]);
 
   const store = useMemo<PeakStore>(() => {
@@ -474,13 +479,7 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
         update((d) => ({ ...d, benchmarkResults: [...d.benchmarkResults, result] }));
         set({ benchOpen: false, benchLeaf: null, testLeaf: leafId, testResultId: result.id });
       },
-      // Weight and body fat: shown on You, never part of a rank.
-      setComposition: (bodyweightKg, bodyFatPct) => {
-        saveMeasurement({ id: uid("body"), at: nowISO(), values: { weight: bodyweightKg, ...(bodyFatPct != null ? { fat: bodyFatPct } : {}) } });
-        set({ benchOpen: false, benchLeaf: null });
-      },
-      openTest: (leafId) =>
-        set(leafId.startsWith("body_composition.") ? { benchOpen: true, benchLeaf: leafId } : { testLeaf: leafId, testResultId: null }),
+      openTest: (leafId) => set({ testLeaf: leafId, testResultId: null }),
 
       logSession,
 
@@ -625,24 +624,18 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
         }),
 
       addGoal: (g) => {
-        update((d) => {
-          const at = nowISO();
-          const provenance: Provenance = { source: "user-stated", confidence: null, asOf: at, authoredBy: "user" };
-          const goal: GoalV3 = {
-            id: uid("goal"),
-            name: g.name.trim() || "New Goal",
-            dimension: g.dimension,
-            createdAt: at,
-            target: g.targetLeafId
-              ? { nodeId: g.targetLeafId, targetPercentileRaw: g.targetPercentileRaw }
-              : undefined,
-            provenance,
-            projectionModel: "proj/1",
-            state: "active",
-          };
-          return { ...d, goals: [...d.goals, goal] };
-        });
-        set({ goalOpen: false });
+        const at = nowISO();
+        const goal: GoalV3 = {
+          ...g,
+          id: uid("goal"),
+          name: g.name.trim(),
+          createdAt: at,
+          provenance: { source: "user-stated", confidence: null, asOf: at, authoredBy: "user" },
+          projectionModel: "proj/1",
+          state: "active",
+        };
+        update((d) => ({ ...d, goals: [...d.goals, goal] }));
+        set({ goalOpen: null });
       },
 
       removeGoal: (id) => update((d) => ({ ...d, goals: d.goals.filter((g) => g.id !== id) })),
@@ -655,11 +648,6 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
         // The live workout holds typed weights, so they're re-expressed: 100 kg must not turn into 100 lb.
         if (prev !== sys) editActive((a) => ({ ...a, exercises: convertDraft(a.exercises, prev, sys) }));
         update((d) => ({ ...d, unitSystem: sys }));
-      },
-
-      projectLeaf: (leafId) => {
-        const ls = dataRef.current.leafScores[leafId];
-        return project(ls?.history ?? []);
       },
     };
   }, [ui, data, hydrated, derived, activeSession, undo, failed]);

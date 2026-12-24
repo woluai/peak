@@ -23,6 +23,7 @@ import { GradeTest } from "./components/GradeTest";
 import { StatDetail } from "./components/StatDetail";
 import { SessionEditor } from "./components/SessionEditor";
 import { Recovery } from "./components/Recovery";
+import { Standards } from "./components/Standards";
 import { UndoBar } from "./components/list";
 import { Z_INDEX } from "./constants/ui";
 
@@ -64,6 +65,7 @@ export function Screen() {
       <GoalDetail />
       <GradeTest />
       <ExerciseDetail />
+      <Standards />
       <SessionEditor />
       <Recovery />
       <Bars />

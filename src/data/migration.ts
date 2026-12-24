@@ -49,7 +49,7 @@ export function withBody(d: PeakData): PeakData {
   const weighed = latest("weight");
   if (!weighed) return d;
   const kg = weighed.values.weight!, fat = latest("fat")?.values.fat ?? null;
-  const build = { ...d.biometric.build, bodyweightKg: kg, bodyFatPct: fat, capturedAt: weighed.at };
+  const build = { ...d.biometric.build, bodyweightKg: kg, bodyFatPct: fat };
   return { ...d, biometric: { ...d.biometric, build, latestComposition: compositionSnapshotFrom(kg, fat, build, { asOf: weighed.at, method: fat != null ? "bia" : "none" }) } };
 }
 

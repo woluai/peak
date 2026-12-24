@@ -1,4 +1,4 @@
-// Peak — versioned reference constants (weights/1, blend/1, momentum/1, infer/1,
+// Peak — versioned reference constants (weights/1, blend/1, momentum/1, infer/2,
 // proj/1, xdim/1). Per the spec these are reference DATA surfaced in the
 // methodology note (§5.6), not magic numbers buried in logic. Tuning is tracked
 // as OQ-13; the values below are the ratified v1 defaults.
@@ -27,6 +27,8 @@ export const PEAK_CAP = 0.95;
 //   • raise `floorPctl`            → average efforts score lower (steeper bottom)
 // Current (harsh): 99.9th-percentile-for-your-build = "ultimate you" = 100; 30th = 0.
 // At this setting an intermediate (~90th) reads ~50, advanced (~98.5th) ~75, average (50th) ~15.
+// Lifts share the scale but not the crowd: the typical person who trains starts B, whatever the
+// two numbers below are (data/distributions/strength.ts).
 export const PEAK_SCORE = {
   floorPctl: 0.3, // build-relative percentile that maps to Peak score 0
   ceilPctl: 0.999, // build-relative percentile that maps to Peak score 100 ("ultimate you")
@@ -35,7 +37,7 @@ export const MODELS = {
   weights: "weights/2",
   correlation: "xdim/1",
   projection: "proj/1",
-  inference: "infer/1",
+  inference: "infer/2",
   blend: "blend/1",
   momentum: "momentum/1",
 } as const;
@@ -58,16 +60,6 @@ export const TIER_BANDS: { tier: TierId; lo: number; hi: number }[] = [
   { tier: "elite", lo: 0.9, hi: 0.95 },
   { tier: "peak", lo: 0.95, hi: 1.0001 }, // inclusive of 1.0
 ];
-
-// Working-title tier display names (OQ-5 — bands are fixed, names are cosmetic).
-export const TIER_LABEL: Record<TierId, string> = {
-  foundation: "Foundation",
-  developing: "Developing",
-  proficient: "Proficient",
-  advanced: "Advanced",
-  elite: "Elite",
-  peak: "Peak",
-};
 
 export const TIER_COLOR: Record<TierId, string> = {
   // The rank colours, E to S (theme.ts).
@@ -119,16 +111,9 @@ export const MOMENTUM = {
   streakHalfLifeDays: 7, // f(streak) = 1 - 0.5^(streakDays/7)
 } as const;
 
-// §4.3 — infer/1 constants.
-export const INFER = {
-  recencyHalfLifeDays: 28,
-  topK: 5,
-  epleyDivisor: 30, // est1RM = weight * (1 + reps/30)
-  // A muscle is only inferred from exercises that MEANINGFULLY load it (muscleWeight
-  // ≥ this). Incidental contributions (e.g. squat → hamstrings 0.12) leave the muscle
-  // `untested` (honest: under-demonstrated ≠ tested-and-weak) rather than cratering it.
-  minAttribution: 0.15,
-} as const;
+// §4.3 — est1RM = weight * (1 + reps/30). Checked against 912 groups in Nuzzo et al. 2024's
+// data: right on average from 1 to 30 reps (docs/STANDARDS.md).
+export const EPLEY_DIVISOR = 30;
 
 // §2.6.1 — proj/1.
 export const PROJ = {

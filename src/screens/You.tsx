@@ -1,15 +1,15 @@
 // Peak — YOU tab: who you are, your rank, then your six stats, everything you've logged, or every
-// exercise you've done. Under the stats: strong and weak muscles, then recovery and composition, unranked.
+// exercise you've done. Under the stats: strong and weak muscles, then recovery, and your weight with its goals.
 import { useMemo, useState } from "react";
 import { usePeak } from "../store";
 import { SCREEN_STYLE, STICKY_TOP, contentPad } from "./layoutPresets";
 import { C } from "../theme";
 import { GhostButton, Section, h2Style, inputStyle, nums, proseStyle } from "../components/ui";
 import { R, points, rankColor, testName } from "../components/game";
-import { CompositionSection, MuscleMap, RecoveryRow } from "../components/BodyStrength";
+import { MuscleMap, RecoveryRow } from "../components/BodyStrength";
 import { CoachButton, Icon, initials } from "../components/Icon";
 import { ThisWeek } from "../components/History";
-import { measured } from "../components/Body";
+import { BodySection, measured } from "../components/Body";
 import { LinkRow, RowText, plain } from "../components/list";
 import { FeedList } from "../components/feed/FeedList";
 import { fmtShort, setsLine } from "../components/feed/format";
@@ -125,7 +125,7 @@ function YourStats({ now: { overall, stats } }: { now: ReturnType<typeof standin
       </div>
       <MuscleMap />
       <Section name="Recovery"><RecoveryRow snap={recovery} onOpen={() => s.set({ recoveryOpen: true })} /></Section>
-      <CompositionSection />
+      <BodySection />
     </>
   );
 }
@@ -164,22 +164,24 @@ function Workouts() {
   );
 }
 
-/** Every exercise you've done and what you did last time, the latest first. */
+/** Every exercise you've done, what you did last time and its rank, the latest first. */
 function Exercises() {
   const s = usePeak();
   const { sessions, unitSystem: sys } = s.data;
   const done = useMemo(() => {
     const rows = new Map<string, { at: string; row: SessionExerciseRow }>();
     for (const x of sessions) for (const e of x.entries) if (e.sets.length && !rows.has(e.exerciseId)) rows.set(e.exerciseId, { at: x.createdAt, row: exerciseRow(e, x.build.bodyweightKg) });
-    return [...rows.values()];
-  }, [sessions]);
+    return [...rows.values()].map((x) => ({ ...x, rank: s.derived.lifts[x.row.exerciseId] }));
+  }, [sessions, s.derived.lifts]);
   return (
     <div style={{ marginTop: 6 }}>
       <LinkRow onClick={() => s.set({ libraryOpen: true })}>All exercises</LinkRow>
+      <LinkRow onClick={() => s.set({ standards: ["all"] })}>Strength standards</LinkRow>
       {!done.length && <p style={{ ...proseStyle, marginTop: 4 }}>The ones you've done show up here, each with its chart, records and past sets.</p>}
-      {done.map(({ at, row }) => (
+      {done.map(({ at, row, rank }) => (
         <button key={row.exerciseId} type="button" className="pk-press" onClick={() => s.set({ exDetail: { kind: "strength", exerciseId: row.exerciseId } })} style={{ ...plain, display: "flex", alignItems: "center", gap: 8, width: "100%", minHeight: 58 }}>
           <RowText title={row.name} sub={`${fmtShort(at)} · ${setsLine(row.sets, sys, row.perArm)}`} />
+          {rank && <R g={gradeOf(rank.score)} style={{ fontSize: 17 }} />}
           <span style={{ color: C.ghost, marginRight: -5 }}><Icon name="right" size={20} /></span>
         </button>
       ))}
