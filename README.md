@@ -18,8 +18,8 @@ Three tabs, plus a coach you open from the top right of each:
 - **Home**: your streak of weeks, this week's days, and the people you follow (empty until accounts exist).
 - **Train**: start a workout, log a past one, and your routines. With a goal and a weekly plan, the week by day
   and each session with its own Start; neither is needed to log.
-- **You**: your rank, six stats on a spider graph, recovery and body composition, everything you've logged, your
-  weight and measurements, and settings.
+- **You**: your rank, six stats on a spider graph, recovery, your weight and body fat with your goals for them, everything
+  you've logged, your measurements, and settings.
 - **Coach**: a chat built on rules and your own numbers. No model is called yet ([`docs/LATER.md`](docs/LATER.md)).
 
 ### Logging
@@ -34,6 +34,16 @@ Three tabs, plus a coach you open from the top right of each:
   sets per muscle.
 - **Your data**: import Hevy's CSV of workouts or measurements (running it twice adds nothing twice), export to the same
   format, and back up and restore everything. Kilograms or pounds.
+
+### Ranks
+
+- **36 lifts have a rank from E to S**, against people who train, of your sex, height and age. Each has a table of what every
+  rank takes at any height and age, and links to the studies behind it.
+- **Your muscles and your Strength stat** follow from those lifts, and a workout shows the ranks it earned.
+- **Your weight and body fat are goals, never a rank.** You see what's healthy for you with the muscle you have, how long a
+  healthy pace takes, and a date once your own weigh-ins give one.
+- **The numbers** come from dozens of lab studies, 90,000 CrossFit athletes, 347,543 powerlifters and US body scans:
+  [`docs/STANDARDS.md`](docs/STANDARDS.md).
 
 ## Data — stored on device
 
@@ -120,7 +130,7 @@ apps/peak/
 │   ├── viz/                   # Trend chart, BodyMap, Radar, the lift figure (fit/)
 │   ├── views/                 # /views.html: every screen and state, with sample data
 │   └── utils/, constants/, fonts/, mocks/
-└── src-tauri/                 # Rust shell (registers tauri-plugin-store), capabilities, icons
+└── src-tauri/                 # Rust shell (plugins: store for the data, opener for links), capabilities, icons
 ```
 
 ## Design provenance

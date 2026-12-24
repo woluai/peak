@@ -52,8 +52,9 @@ Built on 2026-12-21 from the owner's go-ahead on the recommended mocks. The rule
 `DESIGN.md`, and every screen is on `/views.html`.
 
 - **A grade is what your body can do.** Each stat gets E, D, C, B, A or S from its existing 0–100 score: D from 20,
-  C from 40, B from 55, A from 70, S from 85. For someone of your sex, height and age that is about the top 42%, 18%,
-  7%, 2% and 0.5%. Work alone never raises a grade; ability does.
+  C from 40, B from 55, A from 70, S from 85. On a lift, 97%, 80%, 50%, 20% and 5% of people who train reach them, at your
+  sex, height and age ([`STANDARDS.md`](STANDARDS.md), 2026-12-23). On every other test it's about the top 42%, 18%, 7%, 2%
+  and 0.5% of all people of your sex, height and age. Work alone never raises a grade; ability does.
 - **Grades are the whole game. There are no levels, points or XP** (owner's call, 2026-12-21: first no visible XP, then
   no levels either). Nothing is counted for work done, shown or hidden, so the game never pays anyone to overtrain.
 - **Stats:** Strength, Power, Endurance (reps), Stamina (distance), Speed, Mobility. Balance and Agility later.
@@ -70,15 +71,17 @@ Built on 2026-12-21 from the owner's go-ahead on the recommended mocks. The rule
 
 Settled while building:
 
-- **Body composition left the overall grade.** It isn't an ability, and grading bodies does harm. Weight and body fat still
-  show at the bottom of Stats (`weights/2` in the engine).
+- **Bodies aren't graded.** It isn't an ability, and grading bodies does harm. Weight and body fat are goals instead (owner's
+  call, 2026-12-23): they change, and they're yours to change, so they also can't be what a lift is compared by. They sit at
+  the bottom of Stats, beside what's healthy for you.
 - **Stamina, Speed and Mobility are on** (`DIMENSION_ENABLED`), and cardio can be logged and planned again.
 - **Shoulder mobility is not a graded test:** an S would need a joint angle nobody has.
 
 Still open:
 
-- **S isn't equally hard everywhere.** For a man of 31 at 178 cm and 78 kg it takes a 154 kg bench, which a dedicated
-  lifter can reach, but a 14:16 5 km, which is national class. The curves need calibrating first.
+- **S isn't equally hard everywhere.** Lifts were calibrated on 2026-12-23: for a man of 31 at 178 cm it takes a 159 kg bench
+  press, which 1 in 20 people who train can do. Runs, jumps, holds and mobility weren't: it still takes a 14:16 5 km, which
+  is national class.
 - These letters replace the tier names in SPEC §2.3 on Today and Stats; Plan and Coach still use the names.
 
 ## Who it serves
@@ -216,7 +219,7 @@ Today `GoalV3` targets a capability-tree node. The coach needs goals that are ev
 | `performance` | Bench 225, sub-25 5k | A logged result ≥ target | Intermediate numbers on the `proj/1` curve |
 | `event` | Finish a marathon on Apr 12 | Event completed (date-bound) | Weekly volume + long-run ladder (10k → half → 30k → taper) |
 | `skill` | First muscle-up | User marks it done (video optional) | Prerequisites: 10 strict pull-ups, 15 dips, chest-to-bar pull-ups, transition drills |
-| `body_composition` | 15% body fat | Measured BF% in band | Bodyweight/BF% steps at a safe weekly rate (§3.6 floor guard applies) |
+| `body_composition` | 15% body fat, or 74 kg | A measurement gets there (built 2026-12-23) | Bodyweight/BF% steps at a safe weekly rate (§3.6 floor guard applies) |
 | `potential` | Be as fit as I can be | Never — rolling | Weakest tested leaf first (Decision #6 already makes this the efficient path) |
 
 Skill and event goals are where the AI earns its place: it decomposes them into measurable prerequisites the
@@ -304,5 +307,5 @@ range, what users do after a blunt coach message), as RESEARCH.md's "Prove it" s
 - Which model runs the coach, and does Peak call it through the Wolu gateway (unified-api)?
 - Nutrition depth: calories + protein only, or full macros? Photo logging?
 - Wearables beyond HealthKit/Google Fit (Garmin, Whoop, Oura)?
-- The earlier brief mentions benchmarking against potential by **gender, ethnicity and height**; `SPEC.md`
-  normalizes on **sex, height, age** only. Should ethnicity be a covariate?
+- ~~Should ethnicity be a covariate?~~ **No (2026-12-23).** At the same age and height, American groups differ from the average
+  in grip strength by 7% at most, and people within one group by about 16%. See [`STANDARDS.md`](STANDARDS.md).

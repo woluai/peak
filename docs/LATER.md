@@ -37,7 +37,8 @@ Nothing is blocked by these today.
 - **Friends league:** stays off while SPEC Decision #9 (no social leaderboards) stands.
 - **Coach, nutrition depth, wearables:** open questions in `VISION.md`.
 - **Name:** `SPEC.md` §7.5.
-- **Grades E to S, and how hard each one is:** "Self-improvement as a game" in `VISION.md`.
+- **How hard each grade is outside of lifts:** "Self-improvement as a game" in `VISION.md`. Lifts are settled
+  ([`STANDARDS.md`](STANDARDS.md)).
 
 ## Before Peak goes online or into a store
 
@@ -47,14 +48,22 @@ Nothing is blocked by these today.
 - **Account deletion** for Wolu accounts. Apple requires it.
 - **Settle the dev database.** unified-db's README and Makefile name different projects.
 - **Set a content security policy.** The app no longer loads anything from outside, so it can be strict.
+- **Read Running Level's terms, or replace its numbers.** The running ranks use them (`aerobic.ts`), and it looks like the
+  same publisher as Strength Level, which asks for a licence even for unreleased apps ([`STANDARDS.md`](STANDARDS.md)).
 
 ## Known gaps in the app
 
 - **Screens still in the old look** are tagged on `/views.html`.
-- **S isn't equally hard on every test.** The curves need calibrating (`VISION.md`).
+- **S isn't equally hard on every test.** Lifts are calibrated; runs, jumps, holds and mobility aren't (`VISION.md`).
+- **148 of the 184 exercises have no rank,** because there isn't enough research or the weight depends on the machine.
+  [`STANDARDS.md`](STANDARDS.md) says what would bring each one back. Your calves, abs, forearms, traps and rear delts stay
+  blank on the body map for the same reason.
 - **Streaks still count days in a row.** `HABIT.md` counts plan days. `SPEC.md` §2.7 and `engine/consistency.ts` change together.
 - **The browser version holds about 640 workouts in Safari and 1,290 in Chrome,** then says its storage is full. The
   installed app has no such limit. IndexedDB in `storage.ts` would lift it.
 - **Dropped in the redesign:** longest streak, active days and "% on plan" are no longer shown.
-- **The New goal form** asks for a percentile, while Plan shows goals on a 0–100 scale.
+- **The New goal form** asks for a weight on a lift and for your weight or body fat, but for a percentile on everything else,
+  while Plan shows those goals on a 0–100 scale.
+- **"Connect Apple Health" in the first run reads nothing yet.** It says you'll never log your weight by hand; until the phone
+  app can read it, you do.
 - **`SPEC.md` describes the old screens.** `DESIGN.md` is current.

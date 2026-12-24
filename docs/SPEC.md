@@ -1,6 +1,10 @@
 # Peak — Product & Technical Specification
 
 > **Product direction lives in [`VISION.md`](VISION.md) (2026-12-19).** It makes the AI coach core (reversing Decision #15 and the "deferred" P4 framing) and widens scope to exercise + nutrition + sleep. Where this spec conflicts with it, VISION.md wins; scoring math and the data contract below still apply.
+>
+> **Lifts are ranked a new way since 2026-12-23: [`STANDARDS.md`](STANDARDS.md).** They're compared with people who train, of the same sex, height and age. It replaces §4.3 and §5.3, which stay below for their reasoning.
+>
+> **The body has no score since 2026-12-23.** Weight and body fat are goals you set, shown beside what's healthy for you ([`STANDARDS.md`](STANDARDS.md), "Weight and body fat"). It replaces §3.3 to §3.6 and Decision #11, and the `body_composition` leaves are gone.
 
 ## Abstract
 
@@ -144,7 +148,7 @@ Three reinforcing, hard-to-copy properties form the defensible core:
 
 2. **Per-muscle inference from logged training (the Peak-unique move).** Muscle-group strength and even a body-composition/muscularity prior are **inferred** from the compound + isolation lifts already captured (bench → chest/triceps/front-delt; squat → quads/glutes; benching 1.4× BW ⇒ demonstrably muscular). Per-muscle scores update **passively as the user trains** — formal benchmarks only *calibrate* the inference (§4.3). No generic calculator can do this because Peak has the training-history data; the meter gets sharper the more you use it.
 
-3. **Methodology transparency.** Most apps hide their scoring. Peak **explains** it: every percentile is **labeled with its data source** (seed-population vs first-party), cross-dimension correlation assumptions are surfaced rather than hidden, and the curve is **seeded from real population data** (Symmetric Strength/ExRx, CDC/WHO, military fitness tests, NHANES anthropometrics + NHANES DEXA where vintage permits — see the dataset-vintage caveat in §5.4) and weighted toward real users over time — **never fabricated** (the sourcing registry and surfaced methodology notes are in §5.4 and §5.6). For a "how good am I?" product, an explained methodology is the trust asset that converts the skeptical serious user.
+3. **Methodology transparency.** Most apps hide their scoring. Peak **explains** it: every percentile is **labeled with its data source** (seed-population vs first-party), cross-dimension correlation assumptions are surfaced rather than hidden, and the curve is **seeded from real population data** (OpenPowerlifting and pooled lab tests for lifts, CDC/WHO, military fitness tests, NHANES anthropometrics + NHANES DEXA where vintage permits — see the dataset-vintage caveat in §5.4) and weighted toward real users over time — **never fabricated** (the sourcing registry and surfaced methodology notes are in §5.4 and §5.6). For a "how good am I?" product, an explained methodology is the trust asset that converts the skeptical serious user.
 
 **AI-readiness implication (moat):** All three moat properties are only as strong as the data shape beneath them. Inference requires **stable relational IDs** linking leaf ↔ exercise ↔ muscle group ↔ dimension, a **machine-readable enum taxonomy** (muscle group, movement pattern, dimension, equipment), and **contextual snapshots** (build covariates + composition + bodyweight captured *at session time*) so the future AI can correlate composition change against performance. Transparency requires that every datum carry source + confidence, and that the recalibration events and methodology notes that explain trajectory discontinuities are themselves exported (§2.9, §6.9). These are not future retrofits — they are **first-class data-model constraints captured now** (see §6).
 
@@ -638,7 +642,7 @@ Normalizing against a changeable attribute conflates **condition** (where you ar
 | `age` (from `birth_date`) | No (monotonic) | Build covariate (normalizer) | `BuildProfile` |
 | frame size / limb proportions | No | Build covariate (normalizer) — **v2**, estimated empirically | `BuildProfile` (deferred; §7.5 OQ-11) |
 | `bodyweight_kg` | Yes | **Input only** — load math, composition derivation, snapshots | `BodyComposition`, session snapshot |
-| body-fat % / lean mass | Yes | **Measured dimension** (this section) | `BodyComposition` |
+| body-fat % / lean mass | Yes | ~~**Measured dimension** (this section)~~ **A goal, like body weight (2026-12-23)** | `BodyComposition` |
 
 The v1 build covariates are exactly **sex + height + age**. Frame/limb proportions are deferred to v2 and will be *estimated empirically from first-party data, not guessed* (see §5.2 and §7.5, OQ-11).
 
@@ -663,13 +667,15 @@ Bodyweight mixes **frame** (fixed) with **current condition** (changeable). If s
 
 ### 3.3 The Body-Composition Dimension — Two Primitives, Not BMI
 
+> **Replaced 2026-12-23, up to §3.6.** The body isn't scored: no FFMI percentile, no body-fat band, no letter. The two curves were guesses, and grading a body does harm. What stands: lean mass over BMI, a healthy weight that rises with muscle (§3.4, now a range from a study instead of 12%), and a floor (§3.6). §3.5 was never built. See [`STANDARDS.md`](STANDARDS.md), "Weight and body fat".
+
 **BMI is rejected as a scoring metric.** BMI knows only total mass and height, so it cannot separate fat from muscle and would label Peak's most engaged users — muscle-builders — "overweight" or "obese." Using it would torch credibility with the core audience.
 
 Body composition is scored from **two primitives**, both conditioned **only on the immutable covariates sex + age** per §3.1. (Height is **not** a conditioning covariate for FFMI: FFMI already divides lean mass by height², so conditioning the FFMI percentile on height again would double-count height. This is the canonical covariate set; §2.2's normalizer table conforms.)
 
 | Primitive | Definition | Conditioned on | Healthy reference | Seed source |
 |-----------|------------|----------------|-------------------|-------------|
-| **FFMI** (Fat-Free Mass Index) | `lean_mass_kg / (height_m)^2` — "BMI for muscle" | sex, age | natural ceiling ~25 (drug-free) | Symmetric Strength / ExRx, NHANES anthropometrics |
+| **FFMI** (Fat-Free Mass Index) | `lean_mass_kg / (height_m)^2` — "BMI for muscle" | sex, age | natural ceiling ~25 (drug-free) | NHANES DEXA and anthropometrics |
 | **Body-fat % band** | measured BF%, scored against a *target band with a healthy floor* (§3.6) | sex, age | ACE / ACSM norm tables | NHANES DEXA body-comp data (vintage caveat, §5.4) |
 
 FFMI captures the muscularity BMI is blind to; the BF% band captures leanness. The composition leaf percentiles roll up into the **`body_composition`** dimension of the score tree (§2.1, §2.6).
@@ -712,7 +718,7 @@ Composition scoring is a **target band with a healthy floor**, explicitly **not*
 - At the **essential-fat line**, the reward curve **flattens and then reverses** — going below the healthy floor *reduces* the composition score, it does not maximize it.
 - Peak **never coaches toward dangerously low body fat.** The derived ideal weight (§3.4) and any AI guidance (deferred, §7.3 Phase P4) are clamped to the healthy band.
 
-Reference floors are stored as machine-readable numbers, not prose: `essential_floor_bf` per sex (~0.05 men / ~0.12 women, sourced from ACSM), plus the full **numeric band definition** (edges + center) so an AI can reason about *where in the band* a user sits without external tables (§3.7 stores these on the record).
+*(Since 2026-12-23 the floor is the least a goal can ask for: 5% for men, 12% for women, and a BMI of 18.5. It's `leastFat` and `leastKg` in `src/engine/composition.ts`.)* Reference floors are stored as machine-readable numbers, not prose: `essential_floor_bf` per sex (~0.05 men / ~0.12 women, sourced from ACSM), plus the full **numeric band definition** (edges + center) so an AI can reason about *where in the band* a user sits without external tables (§3.7 stores these on the record).
 
 #### 3.6.1 The healthy-floor guard on mass-relative leaves (resolves the leaner-is-better vs floor tension)
 
@@ -743,7 +749,7 @@ This section touches two entities. Both are designed to satisfy the AI-readiness
 
 #### `BodyComposition` — the measured dimension (time-series, never overwritten)
 
-Composition is stored as an **append-only series of measurements**, each carrying raw + derived + provenance + confidence, with all numerics as `Quantity`:
+*(Since 2026-12-23 only the raw part is stored, as `Measurement`: weight, body fat and tape, whatever was measured that day. There's no percentile, band or ideal weight to keep.)* Composition is stored as an **append-only series of measurements**, each carrying raw + derived + provenance + confidence, with all numerics as `Quantity`:
 
 ```jsonc
 {
@@ -854,7 +860,7 @@ Each completed test writes one immutable `BenchmarkResult`. Raw is captured at f
 | `percentileRaw` | `number` [0,1] | DERIVED: §2.2 step-2 empirical percentile (uncapped, canonical), **conditioned on the build snapshot below**. |
 | `cappedPercentile` | `number` [0,1] | DERIVED: `min(percentileRaw, 0.95)` (§2.3). |
 | `tier` | `TierId` (enum) | DERIVED: band of `percentileRaw` (§2.3; exact naming open, §7.5 OQ-5). |
-| `curveSource` | `CurveProvenance` | Which distribution backed the percentile: `seed_population` (+`datasetId`, e.g. `nhanes_dexa`, `symmetric_strength`, `military_apft`) or `first_party` or `blended` (+ blend weight). **Always labeled** (§5.6 transparency). |
+| `curveSource` | `CurveProvenance` | Which distribution backed the percentile: `seed_population` (+`datasetId`, e.g. `nhanes_dexa`, `openpowerlifting`, `military_apft`) or `first_party` or `blended` (+ blend weight). **Always labeled** (§5.6 transparency). |
 | `distributionId` | `DistributionId` | exact versioned distribution used (§5.4) — comparability across results. |
 | `confidence` | `number` [0,1] | This result's confidence (the §2.4 product of its factors). |
 | `buildSnapshot` | `BuildSnapshot` | Contextual snapshot at performance time (req. 6) — see §4.5. |
@@ -865,6 +871,8 @@ Each completed test writes one immutable `BenchmarkResult`. Raw is captured at f
 **AI-readiness:** this record satisfies preserve-raw-+-derived (1), timestamp+sequence (2), enum taxonomy (3), provenance+confidence on every datum (4, via `source` + `curveSource` + `confidence`), contextual snapshot (6), stable relational links via `MeasurementId` (7), self-describing + units (8), and intent capture (9, via per-set `targetHit`). **FLAG:** the current code stores display strings (`best: "95 kg"`, `pct: "81st"`, `ratio: "1.2× BW"`) intermixed with data in `Muscle` (`src/model.ts`); this is *not* AI-ready and cannot be re-derived. The `BenchmarkResult`/`SetRecord` model replaces those free-text fields — display strings become a pure *view* over typed raw+derived values (the persisted set shape is §6.4).
 
 ### 4.3 Inferred muscle-group strength (passive, benchmark-calibrated)
+
+> **Replaced 2026-12-23.** `infer/1` is gone. A muscle takes the rank of the best-ranked lift it's a main mover in, from the last six weeks or a rank test (`muscleRanks` in `src/engine/ranks.ts`), and its number is given in one lift per muscle. Rear delts, traps, forearms, calves, shins, abs and obliques have no lift with a standard, so they have no score.
 
 Per-muscle-group strength is **inferred, never max-tested in isolation** (decided; §7.4 Decision #12). The system reads the compound and isolation sets the user already logs (§6.4 per-set logging) and attributes them to muscle groups via each exercise's `muscleWeights` enum mapping (§6.5 `ExerciseDef`), producing a passively-updating `MuscleGroupEstimate` per group. Formal benchmarks **calibrate** this inference — they anchor the estimate to a known-good measured point — but the estimate continues to move between benchmarks as the user trains.
 
@@ -1030,13 +1038,15 @@ A `Cohort` is the set of "similar-build people" a user's normalized value is per
 | `heightCm` | `number` | banded (e.g. 5 cm bands), with kernel-smoothing across adjacent bands |
 | `ageBand` | `AgeBandEnum` | e.g. `18-24, 25-34, 35-44, 45-54, 55-64, 65+` (derived from `birthDate`) |
 
-Bodyweight, body composition, and training age are **excluded** from the cohort key — they are mutable/coachable and are measured as dimensions or used as inputs (§3.2, §3.3). Frame/limb proportions are deferred to v2 (estimated empirically once first-party data is large enough; §7.5 OQ-11). Race is **not** a cohort covariate in v1 (recommended against — poor physiological proxy, non-representative seed data, trust/PR risk; open question §7.5 OQ-1, and if ever added it must be optional and never required).
+*(Since 2026-12-23, on a lift, someone who hasn't given their sex gets the men's numbers and is told so.)* Bodyweight, body composition, and training age are **excluded** from the cohort key — they are mutable/coachable and are measured as dimensions or used as inputs (§3.2, §3.3). Frame/limb proportions are deferred to v2 (estimated empirically once first-party data is large enough; §7.5 OQ-11). Race is **not** a cohort covariate (settled 2026-12-23: it would add almost nothing, §7.5 OQ-1).
 
 **`unspecified` sex (resolves the third-value gap).** When sex is `unspecified` (declined), the cohort uses a **sex-pooled distribution**: the leaf's percentile is computed against a blend of the male and female distributions for the matching height/age band, weighted by population share, and **confidence is reduced** (an explicit `distributionDepth` penalty in §2.4) because the reference frame is coarser. The user is told their score is sex-pooled and offered to specify sex to sharpen it. There is always a defined cohort path; `unspecified` never produces a missing percentile (unlike a missing height/age, which has no cohort at all — §4.5 unconditioned preview).
 
 A `CohortId` is a stable, deterministic hash of `{sex, heightBand, ageBand, schemaVersion}` so the same build always maps to the same cohort and rankings are reproducible. **`schemaVersion` is part of both the hash and the stored `cohortKey`** (resolving the §6.7 mismatch): `BiometricProfile.cohortKey` (§6.7) stores the full `{sex × heightBand × ageBand × schemaVersion}` tuple (and its hash), so versioned recompute (§5.7) is reproducible — the stored key contains everything that went into the hash. AI-readiness: storing `cohortId` (and the snapshot of covariates that produced it, §5.5) on every `RankResult` lets the AI know exactly which reference frame a percentile was computed in, and detect when a user's cohort changes (e.g. crossing an age band — which triggers a `RecalibrationEvent`, §2.8).
 
 ### 5.3 The cold-start challenge — height-conditioned strength distributions
+
+> **Replaced 2026-12-23.** The bridge model is gone, and so are the Symmetric Strength and ExRx tables it read. Two large sets of lifters list their height, so the height slope is read from them. Pooled lab tests give the level and competition results the age curve: [`STANDARDS.md`](STANDARDS.md).
 
 **This is the core data problem of the entire scoring engine, and it is called out as a first-class risk (§7.6) and open question (§7.5, OQ-9).**
 
@@ -1079,11 +1089,13 @@ A `Distribution` is the per-leaf, per-cohort statistical object that turns a nor
 
 | `SeedSource` | Dimension(s) seeded | Role | Vintage note |
 |---|---|---|---|
-| `SYMMETRIC_STRENGTH` / `EXRX` | strength | large-population strength standards by sex + **bodyweight** → consumed only through the bridge model (§5.3), low confidence for height cohorts | bodyweight-based; never used directly |
+| `OPENPOWERLIFTING` | strength | how the bench press, squat and deadlift change with age | results since 2015, file of 2026-12-19 |
+| `CROSSFIT` / `LIFTERS_2017` | strength | how a lift changes with height ([`STANDARDS.md`](STANDARDS.md)) | self-reported |
+| `NUZZO_2024` / `LIFT_STUDIES` | strength | what people who train lift, and how every other lift compares ([`STANDARDS.md`](STANDARDS.md)) | published 2004–2026 |
 | `MILITARY_FITNESS` | strength, aerobic, anaerobic, muscular_endurance, power | anchors the athletic right tail / elite thresholds; covers pushup/situp/run/jump test batteries | right-tail anchor only |
-| `CDC` / `WHO` | body comp, aerobic (cardiovascular) | population norms by age/sex | current |
-| `NHANES_DEXA` | body comp | DEXA-measured body-fat% norms (a seed for the composition dimension, §3.3) | **Vintage caveat:** NHANES whole-body DEXA is from 1999–2006 (with partial 2011–2018) and is aging; its vintage and representativeness are **surfaced in the methodology note** (§5.6) and its weight is reduced as first-party DEXA/BIA data accrues. Treated as a dated reference, not a current authoritative norm. |
-| `NHANES_ANTHRO` | (bridge) | height↔weight↔frame relationships powering the strength bridge model | current anthropometrics |
+| `CDC` | aerobic (cardiovascular) | population norms by age/sex | current |
+| `NHANES_DEXA` | body comp | the weight and muscle for a height of Americans who do strength work | 1999–2006, the last years that asked about strength work and scanned the whole body |
+| `GALLAGHER_2000` / `WHO` | body comp | healthy body fat, and the least a weight goal can ask for | 2000 |
 | `WMA_AGE_GRADED` | aerobic (running) | age-graded normalization tables (high confidence) | maintained |
 | `BALANCE_NORMS` | balance | thin published balance/postural-stability norms (e.g. Y-Balance, single-leg-stance) | **Thin seed — low-confidence launch (§5.6); first-party data needed to harden.** |
 | `AGILITY_NORMS` | agility | sparse change-of-direction / coordination norms (e.g. 5-10-5, T-test) | **Sparsest seed — lowest-confidence; likely v2 (§7.3, §7.5).** |
@@ -1138,10 +1150,10 @@ Most competitors hide their scoring; Peak treats **methodology transparency as a
 
 A user-facing `MethodologyNote` (one per `distributionId`, surfaced from any `RankResult`):
 
-- **Data source label** — the human-readable `seedSources` ("Your bench percentile is currently estimated from population strength standards adjusted for height, not yet from Peak's own users"), including the **NHANES DEXA vintage caveat** (§5.4) where relevant.
+- **Data source label** — the human-readable `seedSources` ("Lifts are compared with people who train, at your sex, height and age").
 - **Provenance + confidence** — `seed-population` vs `blended` vs `first-party`, with `firstPartyWeight`, `nObserved`, and `K` shown plainly ("backed by 1,240 Peak users of similar build").
-- **Cold-start honesty** — for bridge-model strength leaves, an explicit statement that the height adjustment is an inference (allometric `b=2/3`, §5.3) and confidence is therefore lower, with the band shown wider.
-- **Documented assumptions** — any modeling assumption (the bodyweight→height bridge, the `xdim/N` cross-dimension correlation used downstream in §2.6, the `momentum/N` and `proj/N` models) is written down and surfaced here, never buried.
+- **Cold-start honesty** — a lift whose standard rests on one study, on two other lifts, or on fewer than 20 people of that sex is called a rough guide on its page.
+- **Documented assumptions** — any modeling assumption (the `xdim/N` cross-dimension correlation used downstream in §2.6, the `momentum/N` and `proj/N` models) is written down and surfaced here, never buried.
 
 UI copy uses **tier + percentile language**, not raw 0–100 numbers (§2.3). Crucially, the current prototype's claim that "Strength is scored from your logged lifts relative to bodyweight & population data" is **incorrect for this model and must be replaced** — strength is scored relative to **height-conditioned** population data, with bodyweight excluded from the normalizer (it appears only as snapshot context). **Flag:** any remaining bodyweight-relative copy in the UI contradicts the immutable-build principle (§3.1) and must be corrected when this engine lands (see also §7.6).
 
@@ -1204,7 +1216,7 @@ type ProvenanceSource =
   | "measured"            // user logged it / device sensor / benchmark test
   | "inferred-strength"   // derived from logged lifts (e.g. muscle score, muscularity prior)
   | "inferred-related"    // cross-dimension assumption (documented per §5.6 transparency)
-  | "seed-population"      // external dataset (Symmetric Strength, NHANES, etc.)
+  | "seed-population"      // external dataset (OpenPowerlifting, NHANES, etc.)
   | "healthkit"           // passive biometric integration
   | "user-stated"         // self-reported (e.g. height/birthdate at onboarding fallback, §4.5)
   | "ai-suggested"        // AI-authored intent (programmed set / goal target) — REQ 4 for intent
@@ -1457,7 +1469,7 @@ type BiometricProfile = {
 
 > **AI-readiness implication.** Because each `Session` freezes the build/composition (incl. the numeric `bandDefinition`) that were true *at that time*, the deferred AI can answer "did my bench percentile rise because I got stronger or because I leaned out?" and "is the user below the essential floor?" (the §3.6.1 guard) — from the record alone. **FLAG (closed): the "no biometric/body-build profile entity" gap is the single largest blocker to the product vision; this subsection introduces it.** The cohort key stores `schemaVersion`, so a versioned recompute reproduces the exact reference frame.
 
-The seed-dataset registry referenced by `Provenance.datasetId` (e.g. `symmetric-strength`, `nhanes-dexa`, `nhanes-anthro`, `wma-running`, `military-apft`) is versioned reference data carrying its own methodology note (§5.6 transparency: always label the data source backing a percentile, incl. the NHANES DEXA vintage caveat). It is read-only and shipped with the app; its full schema is the `SeedSource` registry of §5.4.
+The seed-dataset registry referenced by `Provenance.datasetId` (e.g. `openpowerlifting`, `nhanes-dexa`, `nhanes-anthro`, `wma-running`, `military-apft`) is versioned reference data carrying its own methodology note (§5.6 transparency: always label the data source backing a percentile, incl. the NHANES DEXA vintage caveat). It is read-only and shipped with the app; its full schema is the `SeedSource` registry of §5.4.
 
 ### 6.8 Self-describing top-level document (extends current `AppData`)
 
@@ -1549,7 +1561,7 @@ The current build (`apps/peak`) already gets the *hardest plumbing* right — lo
 | **Biometric / build profile** | None. No height, weight, sex, age, archetype anywhere in `AppData` | `BuildProfile` of immutable covariates (sex/height/age) + passive HealthKit/Google Fit composition & bodyweight time-series, with the missing-data fallback (§3.7, §4.5, §5.5, §6.7) | **Critical** — blocks the entire build-relative moat |
 | **Per-set logging** | `LogSheet` captures title/focus/minutes/optional total volume only; `Workout.exercises[]` & `Exercise.pr` defined but never populated (`src/components/CreateSheets.tsx`) | Per-set `{ weight, reps, rpe, targetHit, restSec, timestamp, MeasurementId }` as first-class, day-one fields (§6.4) | **Critical** — irrecoverable data; every later AI/projection feature depends on it |
 | **Scoring engine** | `peakScore()` = unweighted mean of 17 manual muscle scores; `symmetryPct()` = front-vs-back (mislabeled "L/R"); muscle `.score/.best/.ratio/.pct/.trend` are authored/nudged ±1 (`src/model.ts`, `store.bumpMuscle`) | Two-step normalize→empirical-percentile per leaf, capped at top-5%, coverage-weighted + confidence-floored roll-up into the capability tree (§2) | **Critical** — no derivation from logged lifts exists |
-| **Reference distributions** | None; `pct` strings ("81st") hand-typed in `seed.ts` | Seeded population curves (Symmetric Strength/ExRx via bridge, NHANES DEXA [vintage-caveated], NHANES anthro, CDC/WHO, military, WMA), stratified by covariate, with source labels and blend constant K (§5.3, §5.4) | **Critical** |
+| **Reference distributions** | None; `pct` strings ("81st") hand-typed in `seed.ts` | Seeded population curves (OpenPowerlifting and pooled lab tests for lifts, NHANES DEXA [vintage-caveated], NHANES anthro, CDC/WHO, military, WMA), stratified by covariate, with source labels and blend constant K (§5.3, §5.4) | **Critical** |
 | **Timestamps / time-series** | `Workout.time` is a display string ("4:32 PM"); no ISO `createdAt`; `trend` values static text | ISO `createdAt`+monotonic `seq` on every datum; longitudinal `ScorePoint[]` + structured `Attribution[]` for weekly-attributed movement (§2.6, §6.6) | **High** — blocks trends, ETAs, plateau detection |
 | **Taxonomy** | 17 grouped muscle ids in `bodyParts.json`; 6 radar metrics unlinked to the muscle model | Stable snake_case enums (muscle group, movement pattern, dimension, equipment) + relational leaf↔exercise↔muscle↔dimension links via `MeasurementId` (§6.3, §6.5) | **High** |
 | **AI coach** | `coachReply()` — regex over ~6 hard-coded paragraphs with fixed numbers; no data read (`src/coach.ts`) | Deferred (§7.3 P4). Must be *replaced*, not extended; it reads nothing real today | **Deferred** — but do not ship its numbers as if real |
@@ -1593,14 +1605,14 @@ These are settled and constrain all downstream work:
 2. **Build-relative percentiles are the moat** — capability is always an empirical percentile *conditioned on build*, never raw across mixed builds (§1.5, §2.2).
 3. **Immutable-build normalization** — the reference frame contains ONLY sex, height, age (limb proportions → v2). Mutable attributes are never in the normalizer (§3.1).
 4. **Bodyweight is excluded from the strength normalizer** — it is an input only (load suggestions, composition dimension via lean mass); strength conditions on frame, not bodyweight (§3.2).
-5. **Two-step method per category** — normalize (height-conditioned strength via the bridge model, allometric ~mass^2/3, VO2 ml/kg/min, WMA age-grading, ROM norms) → empirical percentile stratified by covariate. Method chosen *before* a category ships. **Wilks/DOTS/Symmetric Strength are bodyweight-based and are explicitly NOT part of the normalize step — they are a secondary cross-check/display readout only** (§3.2, §5.3, OQ-9). (This corrects the earlier "Wilks/DOTS context" phrasing, which wrongly implied they were in the normalizer.)
+5. **Two-step method per category** — normalize (strength by height, ~~via the bridge model~~ **from lifters who list theirs since 2026-12-23**, VO2 ml/kg/min, WMA age-grading, ROM norms) → empirical percentile stratified by covariate. Method chosen *before* a category ships. **Wilks/DOTS/Symmetric Strength are bodyweight-based and are explicitly NOT part of the normalize step — they are a secondary cross-check/display readout only** (§3.2, §5.3, OQ-9). (This corrects the earlier "Wilks/DOTS context" phrasing, which wrongly implied they were in the normalizer.)
 6. **"Peak" = top 5% for your build**, capped per leaf at `cappedPercentile = min(percentileRaw, 0.95)` → diminishing returns at the elite end → raising your weakest tested leaf is always the most efficient path up; tier is read from uncapped `percentileRaw` (§2.3).
 7. **Coverage-aware, never punitive** — headline is a coverage-weighted, **confidence-floored** aggregate, not a flat mean; missing categories are absent with a confidence band, **never scored 0**; the `CONF_FLOOR` rule prevents cold-start dimensions from suppressing specialists (§2.5, §2.6, §4.4).
 8. **Wellroundedness is a lens, not a gate**; asymmetry is opportunity, never a deduction (§2.3).
 9. **No public leaderboards, ever** — private bell-curve positioning, named tiers + percentile, only competitor is past self (§5.1).
 10. **Don't fabricate data** — seed the curve from real, labeled population data; user activity (feed/streak/volume) starts empty and is earned on-device (enforced via v1→v2 migration; §4.5).
-11. **Body composition uses FFMI + BF%-band, never BMI**; FFMI conditioned on sex+age only (height already in the metric); ideal weight is a muscle-aware target with a healthy floor; mass-relative leaves carry the §3.6.1 floor guard so no dimension rewards sub-floor leanness (§3.3, §3.4, §3.6, §3.6.1).
-12. **Infer muscle-group strength from logged sets** via the `infer/1` engine (per-set Epley est-1RM × enum-keyed `muscleWeights` × quality × recency); never require isolation max tests (§4.3).
+11. ~~**Body composition uses FFMI + BF%-band**~~ **CHANGED 2026-12-23 — the body isn't scored. Weight and body fat are goals, beside a healthy range that rises with muscle; see STANDARDS.md.** Still never BMI on its own, still a healthy floor, and mass-relative leaves still carry the §3.6.1 floor guard so no dimension rewards sub-floor leanness.
+12. **Infer muscle-group strength from logged sets**; never require isolation max tests (§4.3). ~~Via the `infer/1` engine~~ **CHANGED 2026-12-23 — a muscle takes the rank of its best lift; see STANDARDS.md.**
 13. **Modular, untimed, partial benchmark**; sparse timestamped percentile sets; coverage raises confidence but never gates the score (§4.1).
 14. **Rich per-set logging from day one** (weight, reps, RPE, target-hit, rest), each a `MeasurementId`-bearing raw event with append-only derived lineage (§6.4).
 15. ~~**AI is a deferred layer**~~ **REVERSED 2026-12-19 — the AI coach is core; see VISION.md.** ALL data decisions are made AI-ready now (the 10-requirement contract, §6.1); AI-written intent carries `ai-suggested` provenance (§6.9).
@@ -1608,21 +1620,21 @@ These are settled and constrain all downstream work:
 17. **Shippable, mobile-first, freemium** — free logger genuinely good; paid holds scoring depth + AI + projections (§1.6).
 18. **Body Assessment scores & Goals start empty, like activity** (resolves former OQ-10) — no seeded muscle scores are carried in as scores; untested leaves are `null` until real logged data produces them (§4.5, §7.2).
 19. **One canonical representation for the scoring fields** — percentiles are `[0,1]`; `percentileRaw` (uncapped) is canonical with `cappedPercentile` derived; tier from uncapped; one snake_case dimension/leaf-id namespace (`DimensionId ∈ { strength, power, muscular_endurance, aerobic, anaerobic, mobility, balance, agility, body_composition, consistency }`, Decision #20); consistency is momentum scored on its own track; mobility/balance/agility are their own capability dimensions (Canonical conventions; §2.1, §2.3, §2.7).
-20. **Expanded capability dimension taxonomy ratified** — the dimension set is the 8 performed quality dimensions (`strength`/Maximal Strength, `power`/Power & Explosiveness, `muscular_endurance`/Muscular Endurance, `aerobic`/Aerobic Endurance, `anaerobic`/Anaerobic Capacity, `mobility`/Mobility & Flexibility, `balance`/Balance & Stability, `agility`/Agility & Coordination) **plus** `body_composition` (special-scored, FFMI + BF% band, §3) **plus** `consistency` (momentum, own track, §2.7). The headline aggregates the **9 performed dimensions** (the 8 + `body_composition`); `consistency` stays separate. The former `cardio`/`endurance` IDs are **removed and replaced by `aerobic` + `anaerobic`** (an energy-system split), and `strength` keeps its ID but displays as "Maximal Strength". **A dimension earns a top-level slot only if it is a distinct trainable quality measurable via a defined test/proxy** — `balance` and `agility` qualify but launch low-confidence (thin/sparse norms; agility likely v2), and anything failing this bar stays low-confidence or deferred to v2 rather than being a headline dimension (§1.2, §2.1, §2.6, §6.3).
+20. **Expanded capability dimension taxonomy ratified** — the dimension set is the 8 performed quality dimensions (`strength`/Maximal Strength, `power`/Power & Explosiveness, `muscular_endurance`/Muscular Endurance, `aerobic`/Aerobic Endurance, `anaerobic`/Anaerobic Capacity, `mobility`/Mobility & Flexibility, `balance`/Balance & Stability, `agility`/Agility & Coordination) **plus** `body_composition` (~~special-scored, FFMI + BF% band, §3~~ goals only since 2026-12-23) **plus** `consistency` (momentum, own track, §2.7). The headline aggregates the **9 performed dimensions** (the 8 + `body_composition`); `consistency` stays separate. The former `cardio`/`endurance` IDs are **removed and replaced by `aerobic` + `anaerobic`** (an energy-system split), and `strength` keeps its ID but displays as "Maximal Strength". **A dimension earns a top-level slot only if it is a distinct trainable quality measurable via a defined test/proxy** — `balance` and `agility` qualify but launch low-confidence (thin/sparse norms; agility likely v2), and anything failing this bar stays low-confidence or deferred to v2 rather than being a headline dimension (§1.2, §2.1, §2.6, §6.3).
 
 ### 7.5 Open questions (UNRESOLVED — surface, do not silently assume)
 
 | # | Question | Current lean | Blocks |
 |---|---|---|---|
-| OQ-1 | **Race as a build covariate** | **Against** — poor proxy, non-representative seed data, trust/PR risk; if ever included, optional & never required. **Not finalized.** | Covariate stratification design (§5.2) |
+| OQ-1 | ~~**Race as a build covariate**~~ | **Settled 2026-12-23: no.** At the same age and height, grip strength differs from the average by 7% at most between American groups, against about 16% between people within one (NHANES; STANDARDS.md) | — |
 | OQ-2 | **Headline-score meaning** — per-leaf "Peak" badges + coverage-weighted, confidence-floored aggregate of capped percentiles | Largely resolved (§2.6); **confirm with user before treating as final** | P1 roll-up implementation |
 | OQ-3 | **Exact per-category benchmark protocols** — which specific test(s) represent each category, now spanning the **larger expanded set** (strength, power, muscular_endurance, aerobic, anaerobic, mobility, balance, agility, body_composition; Decision #20) | Structure decided (modular/partial/untimed, §4.1); per-category protocols undecided across all performed dimensions | Each leaf is blocked until its protocol + normalization method are chosen (Decision #5) |
 | OQ-4 | **App name** | Working title "Peak" (repo name); **not locked** | Branding, store listing |
 | OQ-5 | **Tier-naming scheme** — Bronze→Peak vs D→S-tier | Undecided (bands themselves are fixed; §2.3, §5.1) | Score UI copy, P1 |
 | OQ-6 | **Stack** — native vs cross-platform | Mobile-first is **fixed**; stack is not. Current prototype is React+TS via Vite + Tauri | Long-term platform commitment |
 | OQ-7 | **Cross-dimension correlation (`xdim/2`)** for the composite/headline | `xdim/1` = independence (no covariance term, §2.6); a real covariance model needs first-party multi-dimension data. **The core methodology challenge.** | Trustworthiness of any *blended* headline beyond the conservative default |
-| OQ-8 | **Composition measurement ladder calibration** — the strength-inference prior (1.4× BW bench ⇒ muscular) needs first-party calibration data | Ladder decided (§3.5); prior coefficients need data | Confidence weighting on the composition dimension |
-| OQ-9 | **Height-conditioned strength sourcing & fitted constants** — the bridge *method* is specified (allometric `b=2/3`, NHANES integration, §5.3) but the fitted exponent/integration must be validated against direct height-performance + first-party data | Build height-conditioned distributions; early leaves low-confidence; refine `b` with data | Credibility of every strength leaf at P1 |
+| OQ-8 | ~~**Composition measurement ladder calibration**~~ | **Gone 2026-12-23** with the composition score (STANDARDS.md) | — |
+| OQ-9 | ~~**Height-conditioned strength sourcing & fitted constants**~~ | **Settled 2026-12-23:** the slope is read from lifters who list their height, so there is no bridge to fit (STANDARDS.md) | — |
 | OQ-11 | **Frame/limb proportions as covariates** | Deferred to **v2**, estimated empirically from first-party data — not guessed (§3.1, §5.2) | Residual-effect estimation (post-P3) |
 | OQ-12 | **Per-leaf `staleAfterDays` defaults** — the recency horizon driving staleness + confidence decay (§2.4) | Method fixed (half-life decay); per-family defaults (strength/inferred shorter, composition longer) need tuning | Re-test prompt cadence; confidence calibration (P1/P2) |
 | OQ-13 | **`dimWeight`/`subCatWeight`/`CONF_FLOOR` tuning** — v1 values are set (§2.6, `weights/1`) but should be validated against real profiles | v1 values shipped as defaults; tune with first-party data | Headline calibration; `weights/2` |
@@ -1632,7 +1644,7 @@ These are settled and constrain all downstream work:
 ### 7.6 Risks (candid)
 
 - **Cold-start credibility (highest risk).** A "how good am I?" product lives or dies on the curve feeling *real*. Seeded population data covers the high-confidence leaves but is thin and siloed elsewhere (OQ-7, OQ-9; §5.3). Serious users will smell a fake distribution instantly. **Mitigation:** ship percentiles only where the seed is credible (P1 scope discipline), label the data source on every percentile incl. the NHANES DEXA vintage caveat (§5.6), and lean on per-leaf confidence bands rather than over-claiming coverage. Methodology transparency is the differentiator that turns this risk into trust.
-- **Height-conditioned strength launches low-confidence.** The off-the-shelf standards normalize by the exact attribute (bodyweight) we exclude. Early strength leaves will be coarse. **Mitigation:** the per-leaf confidence system (§2.4, §4.4) absorbs this; the `CONF_FLOOR` rule (§2.6) prevents it from suppressing specialists; first-party data sharpens it over time via a small K (§5.4).
+- ~~**Height-conditioned strength launches low-confidence.**~~ **Gone 2026-12-23:** the height slope comes from lifters who list theirs. What is still weak about the strength standards is listed in [`STANDARDS.md`](STANDARDS.md), "Known limits".
 - **Irrecoverable-data window.** Every day P0 ships late is a day of per-set/timestamp data never captured. **Mitigation:** P0 is non-negotiable first; the schema migration is additive, reuses proven plumbing, and is now fully writable (OQ-10 resolved; §7.2).
 - **Display-coupled legacy schema leaking into the AI-ready model.** If v3 keeps persisting formatted strings as source-of-truth, the AI layer (P4) inherits un-analyzable data and a second migration. **Mitigation:** enforce RAW+DERIVED separation at the v3 boundary (§6.1, §7.1 flag); display strings are render-time projections only.
 - **The canned coach masquerading as real.** `coach.ts` emits fixed numbers ("stamina sits at 68") with no data read. **Mitigation:** treat it as a non-shipping placeholder; gate any AI surface on real signal (Decision #15), and do not surface its hard-coded numbers in production copy.
@@ -1670,7 +1682,7 @@ These are settled and constrain all downstream work:
 - **Provenance** — the labeled source of any datum: `measured` / `inferred-strength` / `inferred-related` / `seed-population` / `healthkit` / `user-stated` / `ai-suggested` / `untested`. Every value-about-the-user (incl. AI-authored intent) carries it, with confidence and (for inferred/derived) a `modelVersion` (§6.1, §6.2).
 - **Untested vs. zero** — a hard invariant: an unmeasured leaf is `untested` with `percentileRaw = null`, `cappedPercentile = null`, `tier = null`, and `confidence = null` (excluded from rollups), **never** scored as `0` or `0.0` (which means "measured zero" / "definitely no confidence"). Knowing what it doesn't know is the system's first job (§2.5, §4.4).
 - **MeasurementId / Measurement** — the single stable join key on every raw, percentile-backing event (`SetRecord`, `CardioSetRecord`, `BenchmarkResult`, health reading). `Measurement` is the common interface those records satisfy, not a separate entity. Every `contributingSetIds`/`sourceMeasurementId`/`triggeringMeasurementIds` points at a `MeasurementId`, so the provenance graph is unbroken (§4, §5, §6.2).
-- **Cold-start (height-conditioned strength)** — the core data problem: validated strength formulas (Wilks/IPF GL/DOTS/Symmetric Strength) are bodyweight-based and don't condition on height, so they're a cross-check only, never the normalizer. Peak builds its own height-conditioned distributions, with an explicit lowest-confidence bridge model (allometric `b=2/3` over NHANES height↔weight relationships) until first-party data accumulates (§5.3).
+- **Cold-start (height-conditioned strength)** — *(replaced 2026-12-23, see STANDARDS.md)* the core data problem: validated strength formulas (Wilks/IPF GL/DOTS/Symmetric Strength) are bodyweight-based and don't condition on height, so they're a cross-check only, never the normalizer. Peak builds its own height-conditioned distributions, with an explicit lowest-confidence bridge model (allometric `b=2/3` over NHANES height↔weight relationships) until first-party data accumulates (§5.3).
 - **Seed → first-party blend** — every percentile is computed against the current blended distribution for the cohort; `firstPartyWeight = nObserved/(nObserved+K)` smoothly hands off from seeded population data to real users per cohort. K is per-dimension (`blend/1`): smaller where the seed is weakest (strength), larger where it is strong (composition); source always labeled (§5.4).
 - **Attribution** — the structured record of weekly-attributed movement (`{ leafId, from/to percentile, headlineDelta, triggeringSessionId, triggeringMeasurementIds, window }`); the AI computes over it and the UI renders prose from it — never a free-text `cause` string (§2.6, §6.6).
 - **Projection (`proj/1`)** — the versioned ETA method: trailing-window linear fit with a plateau guard (returns "no trend" within noise), a saturation flag near the 0.95 cap, an `insufficient_data` state under 4 points, and an ETA reported as a range, not a false-precision date (§2.6.1).

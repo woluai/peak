@@ -252,9 +252,12 @@ Holds and cardio exercises in a workout have this timer: the lead-in, then the t
 - **Spider graph:** six stats, one ring per rank, thin lines. A single outline in the overall rank's colour, small white dots, and a faint dotted line for four weeks ago. An untested stat leaves a gap.
 - **Stat row:** letter, name, change in four weeks, "11 points to B", score. "Test for D" replaces the points when the test is in reach.
 - **Rank bar:** six segments filled to the exact score, with a thin tick for where it was.
+- **A lift's rank:** the letter at 72px, then one line in words, "Stronger than 31% of men your age and height who train", and the set it came from. Under the bar, what the next letter takes and a set that would do it ("B takes 105 kg, 12 kg more, such as 87.5 kg × 7"). Never done, it says what people like you lift. No standard, one line says why, and no letter.
+- **Ladder:** a row per letter, S first: what it takes, and who can ("1 in 5 can"). Reached rows have a ✓, and the next one is larger with a coral mark and what's left.
 - **No levels:** ranks are the only standing. Never a level, XP or a bar for work done.
 - **Results after a workout:** lead with the one thing that moved. When nothing did, say plainly that it's normal; never invent a win.
-- **New letter:** the one full-screen moment, under 800ms, a tap moves on, no confetti.
+- **New letter:** the one full-screen moment, under 800ms, a tap moves on, no confetti. One per workout: the stat's, or the best lift's when no stat changed. A first letter doesn't take the screen.
+- **New ranks:** the lifts that got a letter or a better one, as rows on the result, "C → B". Each opens its page.
 - **A miss** reads as a distance ("16 seconds short of D") and keeps the old letter. Never red.
 
 ### Coach head (signature)
@@ -285,7 +288,7 @@ Holds and cardio exercises in a workout have this timer: the lead-in, then the t
 
 ### Body map (signature)
 - Flat, front and back side by side on a panel. Fills use the rank colours and the silhouette is the disc colour. A muscle with no score is an outline with no fill, so it can't pass for a weak one. The selected muscle gets a white outline.
-- **On the Strength page:** tapping a muscle selects it. Under the map: its name, a 56px score "/ 100", "of your ceiling", and a button that replays past weeks. Further down, what builds it, the rank colours as a 6px bar labelled "Starting" to "Your ceiling" with the "not tested" swatch, then a sorted dot plot of every muscle.
+- **On the Strength page:** tapping a muscle selects it. Under the map: its letter and score "/ 100", the lift it comes from ("from your barbell row"), and a button that replays past weeks. Further down, what builds it, the rank colours as a 6px bar with each letter under its colour and a "no rank yet" swatch, then a sorted dot plot of every muscle.
 - **On You:** the same map with the three strongest and three weakest muscles listed under it. Tapping a muscle opens the Strength page at that muscle.
 
 ### Lift figure
@@ -296,9 +299,23 @@ Holds and cardio exercises in a workout have this timer: the lead-in, then the t
 - It has a Pause button, starts paused under reduced motion, and stops when scrolled away. Drag turns it. An exercise without one shows nothing in its place.
 
 ### Exercise page
-- One order for every exercise: how it's done, a chip for each thing it's measured by (est. 1RM, heaviest, volume, reps), that number large with its change in words, the line, then records, the heaviest for each number of reps, every past workout, and the muscles it works.
+- One order for every exercise: how it's done, your rank with a row to its standards, a chip for each thing it's measured by (est. 1RM, heaviest, volume, reps), that number large with its change in words, the line, then records, the heaviest for each number of reps, every past workout, and the muscles it works.
 - A bodyweight exercise is charted by reps until weight is added. Runs open the same page against others of about the same distance.
 - Records and past workouts open the workout they came from.
+
+### Strength standards
+- **The list:** every lift with a standard, by body part: your letter (a ghost dash without one), the lift, and what someone like you typically lifts.
+- **A lift's page:** your rank, the ladder, then what each letter takes by height and by age. Letters head the columns in their colours. Your own row is put in its place among the round numbers, in white with the coral mark. "Men" and "Women" are chips over both tables.
+- **Where it comes from** closes every page: how many people were tested, how many were women, "take it as a rough guide" where it is one, and a link to each study.
+- Weights are rounded up, so lifting the number on screen always counts.
+
+### Weight and body fat
+- **A goal, never a rank:** no letter, score or rank colour, and no word that judges ("overweight", "ideal"). What's healthy is a range and says who it's for ("healthy for you").
+- **On You:** your weight at 40px with body fat beside it, then the track: a teal band for the range on a ghost line, you as a coral dot, and a white ring wherever a goal would put you. Under it one line about muscle, then your goals as rows.
+- **Setting one:** "Now" and "Goal" side by side. Two lines under them answer as you type: what's healthy, then how far and how many weeks. Under the healthy range the first line says so with a caution dot; a goal that's too low gives the reason and leaves the button off.
+- **A goal's page:** your number at 64px with what's left across from it, the line toward the goal, "Weigh in", then when: a range of dates once there are four measurements over two weeks, and the weeks a healthy pace takes until then.
+- **On Train** a goal that means going down is drawn going down, with its numbers at the top right where the line leaves room.
+- Nobody under 18 is shown a range or offered one of these goals.
 
 ### Your training
 - Weeks as bars with your average in words, a month where a day with a workout is a coral disc that opens it, and the sets each muscle got in a week, drawn in the work-done colours.
