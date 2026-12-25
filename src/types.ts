@@ -363,9 +363,22 @@ export type SessionAward = { planned: "day" | "makeup" | null; objectives: (Obje
 
 export type CardioActivity = "run" | "ride" | "swim" | "row" | "walk";
 
-/** A run's map as SVG paths in a 390 × 180 box. Only sample data has one until Peak records GPS;
- *  the start and end must be cut off before it is stored (docs/SOCIAL.md). */
-export type RunMap = { route: string; roads: string; lanes: string; parks: string; water: string };
+/** Where a run went, as SVG paths: the streets around it, and the route over them.
+ *  It holds the whole route, so the start and end must be cut off before it leaves the phone (docs/SOCIAL.md). */
+export type RunMap = {
+  route: string; roads: string; lanes: string; parks: string;
+  water: string;               // rivers, as lines
+  lakes?: string;              // water with an outline
+  box?: [x: number, y: number, w: number, h: number];  // around the route. Without one, the paths are drawn for 390 × 180
+  proj?: [x: number, y: number, k: number];            // from the world (0–1, Mercator) to the paths: (x − proj x) · k
+};
+/** What a recorded run adds to a workout. Its route is kept apart, by the workout's id (src/data/runs.ts). */
+export type RunStats = {
+  elapsedSec: number;          // start to finish, with the stops
+  upM?: number;                // climbed and dropped, when the phone knew the height
+  downM?: number;
+  bests: { m: number; sec: number }[];  // the quickest stretch of each distance in it
+};
 
 export type Session = {
   id: string;
@@ -381,7 +394,8 @@ export type Session = {
   cardio?: CardioSetRecord[];
   notes?: string;
   durationMin?: number;
-  map?: RunMap;
+  map?: RunMap;                // sample data only; a recorded run's is with its route
+  run?: RunStats;              // recorded with GPS, or read from a file
   activity?: CardioActivity;   // cardio only; older sessions are read from their title
   award?: SessionAward;        // what the plan asked and the objectives met, fixed when the session was finished
 };
@@ -641,6 +655,9 @@ export type Settings = {
   restSec: number;             // for an exercise without its own rest
   restSound: boolean;
   keepAwake: boolean;          // the screen stays on during a workout
+  autoPause: boolean;          // a run's clock waits while you stand still
+  runVoice: boolean;           // each kilometre or mile is spoken
+  streets: boolean;            // maps load the streets around a run
   rpe: boolean;                // the RPE column
 };
 

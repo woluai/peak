@@ -39,7 +39,7 @@ export function emptyPeakData(): PeakData {
     barKg: {},
     customExercises: [],
     measurements: [],
-    settings: { restSec: 90, restSound: true, keepAwake: true, rpe: true },
+    settings: { restSec: 90, restSound: true, keepAwake: true, rpe: true, autoPause: true, runVoice: true, streets: true },
     weeklyPlan: null,
     leafScores: {},
     muscleEstimates: {},

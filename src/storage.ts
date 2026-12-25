@@ -10,14 +10,19 @@
 // paint flash); the native path loads asynchronously and is awaited on mount.
 
 const KEY = "peak.peakdata.v3";
-const STORE_FILE = "peak.json";
+// Everything is one file, written whole on each change, so each route, which is big and never changes, has its own.
+const fileOf = (key: string) => (key.startsWith(RUN_KEY) ? `runs/${key.slice(RUN_KEY.length).replace(/[^\w-]/g, "_")}.json` : "peak.json");
 
 // Secondary key: the in-progress live Gym session, persisted separately so a
 // reload mid-workout never loses it (it is NOT scored capability data — it only
 // becomes a real Session on "Finish").
 export const ACTIVE_SESSION_KEY = "peak.active_session.v1";
+/** The run being recorded; its GPS rows are the recorder's (gps.ts). */
+export const ACTIVE_RUN_KEY = "peak.active_run.v1";
+/** Before a workout's id: where that run went. */
+export const RUN_KEY = "peak.run.";
 
-function isTauri(): boolean {
+export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
@@ -63,16 +68,12 @@ type TauriStore = {
   delete(key: string): Promise<boolean>;
   save(): Promise<void>;
 };
-let storePromise: Promise<TauriStore> | null = null;
+const stores: Record<string, Promise<TauriStore>> = {};
 
-function tauriStore(): Promise<TauriStore> {
-  if (!storePromise) {
-    storePromise = import("@tauri-apps/plugin-store").then((m) =>
-      m.load(STORE_FILE, { defaults: {}, autoSave: false }) as unknown as Promise<TauriStore>,
-    );
-  }
-  return storePromise;
-}
+const tauriStore = (key: string): Promise<TauriStore> =>
+  (stores[fileOf(key)] ??= import("@tauri-apps/plugin-store").then((m) =>
+    m.load(fileOf(key), { defaults: {}, autoSave: false }) as unknown as Promise<TauriStore>,
+  ));
 
 /** Synchronous read of any key — returns persisted data on web, or null when we
  *  must wait on the async native backend. Use to seed the very first render. */
@@ -86,7 +87,7 @@ export function loadSyncAt<T>(key: string): T | null {
 export async function loadAt<T>(key: string): Promise<T | null> {
   if (isTauri()) {
     try {
-      const store = await tauriStore();
+      const store = await tauriStore(key);
       const value = await store.get<T>(key);
       return value ?? null;
     } catch {
@@ -100,7 +101,7 @@ export async function loadAt<T>(key: string): Promise<T | null> {
 export async function saveAt<T>(key: string, data: T): Promise<boolean> {
   if (isTauri()) {
     try {
-      const store = await tauriStore();
+      const store = await tauriStore(key);
       await store.set(key, data);
       await store.save();
       return true;
@@ -115,7 +116,7 @@ export async function saveAt<T>(key: string, data: T): Promise<boolean> {
 export async function removeAt(key: string): Promise<void> {
   if (isTauri()) {
     try {
-      const store = await tauriStore();
+      const store = await tauriStore(key);
       await store.delete(key);
       await store.save();
       return;

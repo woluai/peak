@@ -13,13 +13,17 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "ios:init": "tauri ios init",
+    "ios:init": "tauri ios init --ci && cp src-tauri/icons/ios/* src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/",
     "ios:dev": "tauri ios dev",
     "android:init": "tauri android init",
     "android:dev": "tauri android dev"
   },
   "dependencies": {
+    "@mapbox/vector-tile": "^2.0.5",
+    "@tauri-apps/api": "^2.11.0",
     "@tauri-apps/plugin-store": "^2.4.3",
+    "maplibre-gl": "^5.24.2",
+    "pbf": "^4.0.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "three": "0.187.0"
