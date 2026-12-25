@@ -1,0 +1,3 @@
+[default]
+description = "Everything the run screen asks of the recorder."
+permissions = ["allow-watch", "allow-unwatch", "allow-start", "allow-pause", "allow-resume", "allow-clear", "allow-poll", "allow-say", "allow-share", "allow-settings"]

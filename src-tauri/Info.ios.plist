@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>Peak draws your route and measures distance and pace while you record a run. It stays on this phone.</string>
+  <key>UIBackgroundModes</key>
+  <array>
+    <string>location</string>
+    <string>audio</string>
+  </array>
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>
+	<!-- Apps built for iOS 27 don't open without scenes. Tauri has them, but only turns them on for this. -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<true/>
+	</dict>
+</dict>
+</plist>

@@ -19,6 +19,7 @@
         "height": 920,
         "minWidth": 380,
         "minHeight": 720,
+        "backgroundColor": "#0B212D",
         "resizable": true,
         "fullscreen": false
       }
@@ -31,6 +32,7 @@
     "active": true,
     "targets": "all",
     "category": "HealthcareFitness",
+    "iOS": { "minimumSystemVersion": "17.0", "developmentTeam": "33S4VK938Z" },
     "shortDescription": "Athletic progress tracker",
     "longDescription": "Peak — track workouts, a muscle-strength heat map, athleticism metrics, an AI coach, and milestone-based goals.",
     "icon": [
