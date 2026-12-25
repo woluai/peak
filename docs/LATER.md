@@ -11,8 +11,7 @@ decided and what brings it back. The detail stays in the linked doc.
 | **Session-end reveal, streak repair, widgets, weekly league** | Rules in [`HABIT.md`](HABIT.md). Mocks picked: Session A, Weekly A, League C, Widget B | The reveal is mostly UI, so it can come early. Widgets need the phone app |
 | **Real AI coach** | Direction in [`VISION.md`](VISION.md). The coach chat works from rules today and offers only questions it can answer; no model is called | The chat has been used for a while |
 | **Food and sleep tracking** | In the vision, left out of the app for now: screens show logged data only | Exercise is solid |
-| **GPS runs and route maps** | Nothing recorded today. Rule set in `SOCIAL.md`: cut the start and end off on the device | Before runs get a map anywhere |
-| **Phone app** | Peak runs on desktop and in the browser. The iOS and Android projects aren't set up | You want it on your phone |
+| **Phone app** | The iPhone app builds and records runs. It isn't on TestFlight or the App Store, and Android isn't set up | You want it on other people's phones |
 
 ## Logging: left out of the Hevy replacement (2026-12-23)
 
@@ -23,16 +22,33 @@ decided and what brings it back. The detail stays in the linked doc.
 | **Progress photos** | Pictures would fill the browser's storage. Add with the phone app, or once data is kept in files |
 | **A picture of a workout to share** | Comes with the social feed |
 | **Heart rate** | Nothing records it. Add with a watch |
-| **Pause in the hold timer** | Stop and start again works. Add with recorded runs, where it matters |
+| **Pause in the hold timer** | Stop and start again works. Recorded runs have it, where it matters |
 | **"Previous" from the same routine only** | Last time is last time, whichever routine it was in. Add it if that proves confusing |
 | **Pounds with kilometres, or kilograms with miles** | One switch sets both |
 | **Swipe to delete a set** | It's in the set's menu, with Undo |
+
+## Running: left out (2026-12-24)
+
+| Left out | Why, and when to add it |
+|---|---|
+| **The run on the lock screen** (a Live Activity) | Needs a widget built beside the app in Swift. The first thing to add |
+| **Satellite photos outside the US** | The free source stops at the border. Worldwide ones need a key, and cost money past a free allowance |
+| **A replay to share as a video** | It plays in the app only. Comes with the social feed |
+| **Heart rate and cadence** | Need a watch or a strap, or Apple Health |
+| **Recording a ride** | Ride files import. Recording needs speed instead of pace, and its own auto-pause |
+| **Planned routes and turn-by-turn** | The dashed line is designed in `DESIGN.md`. Needs a way to draw or import a route |
+| **Trimming or joining a run** | Finish late and the walk home counts. Add it when that has annoyed you twice |
+| **Segments, leaderboards, live location** | Need accounts and a server |
+| **Pace adjusted for hills** | Splits show the climb beside the pace instead |
+| **Streets without a connection** | A run records and draws its route anyway; streets come in the next time it's opened online |
+| **TCX and FIT files** | GPX covers the exports of Strava, Garmin and Apple's Health tools. FIT is a binary format |
+| **Android recording** | The same plugin needs a Kotlin half |
 
 ## Decisions waiting
 
 Nothing is blocked by these today.
 
-- **Social:** ship run posts before there are maps? Who reads abuse reports, and at what address? Minimum age?
+- **Social:** who reads abuse reports, and at what address? Minimum age?
   Suggested answers are in `SOCIAL.md` §10.
 - **Friends league:** stays off while SPEC Decision #9 (no social leaderboards) stands.
 - **Coach, nutrition depth, wearables:** open questions in `VISION.md`.

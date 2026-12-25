@@ -27,6 +27,7 @@ Three tabs, plus a coach you open from the top right of each:
 - **Live workout**: sets with weight, reps, time, distance and RPE; warm-ups, drop sets and sets to failure; supersets,
   notes, swap and reorder; last time's numbers greyed in, so one tap repeats them; a rest timer, a timer for holds and
   cardio, the plates for each side, and records as they happen. Leave the page and it keeps going; it survives a reload.
+- **Runs and walks**: recorded with the phone's GPS, screen on or off; see [Running](#running).
 - **Exercises**: 184 built in and your own, searchable by muscle and equipment. Each has a page with charts, records
   and every past workout.
 - **Routines** in folders, started, edited, copied, or saved from a workout you've done.
@@ -34,6 +35,20 @@ Three tabs, plus a coach you open from the top right of each:
   sets per muscle.
 - **Your data**: import Hevy's CSV of workouts or measurements (running it twice adds nothing twice), export to the same
   format, and back up and restore everything. Kilograms or pounds.
+
+### Running
+
+- **Record a run**: distance, time and pace on a map that follows you, a target to run to, pause by hand or when you stop,
+  a lock against rain and pockets, and each kilometre or mile said aloud. It keeps going with the screen off, and picks
+  up again if the phone closes Peak.
+- **Afterwards**: the route on a street map, pace and elevation charts, splits, climb, and your best time from 400 m to a
+  marathon inside any run. **Running**, on You, has every route on one map and your bests.
+- **Replay**: a camera flies along behind you while the route draws itself, with your distance, pace and time as you went.
+  Drag the ruler under it to look anywhere. Runs in the US can be seen from above, on
+  [USGS](https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer) photos: free, with no key.
+- **GPX** in and out, one run or many at once, so runs can come from Strava, Garmin and the rest. A GPX file with no
+  times in it is a plan, not a run, and is left out.
+- Free to run: the GPS is the phone's, and streets come from [OpenFreeMap](https://openfreemap.org) with no key or account.
 
 ### Ranks
 
@@ -47,15 +62,18 @@ Three tabs, plus a coach you open from the top right of each:
 
 ## Data — stored on device
 
-Nothing is hard-coded into the screens and nothing leaves the device. All of a user's data lives in a
-single JSON document persisted **on-device**:
+Nothing is hard-coded into the screens and nothing you log leaves the device. Drawing streets asks OpenFreeMap for the
+map around a run, so it sees the area but not the route. A replay asks for the map all along the route, and for USGS photos if you choose
+them, so those services could tell roughly where it went. Settings turns all of that off. The routes of recorded runs are kept
+apart from the rest (`src/data/runs.ts`), and a backup holds both. Everything else lives in a single JSON document
+persisted **on-device**:
 
 - **Native (desktop / iOS / Android)** → the official [`tauri-plugin-store`](https://tauri.app), which
   writes the document into the per-platform app-data directory (registered in `src-tauri/src/lib.rs`,
   permitted via `src-tauri/capabilities/default.json`).
 - **Web (`npm run dev`)** → `localStorage`, which is still on-device for the webview.
 
-The backend is chosen at runtime (`src/storage.ts`). A workout in progress has a key of its own, so ticking a set
+The backend is chosen at runtime (`src/storage.ts`). A workout or a run in progress has a key of its own, so ticking a set
 never rewrites the whole log. Everything is stored in kilograms, metres and seconds, and converted at the edge of the
 screen (`src/units.ts`). The types are in `src/types.ts`, what a new user starts with in `src/defaults.ts`.
 
@@ -96,17 +114,25 @@ npm test              # the engine, the importer and the stored data (bun)
 ### Mobile
 
 Tauri 2 generates the native iOS/Android projects on demand into `src-tauri/gen/` (git-ignored). Icons for both
-platforms are already generated under `src-tauri/icons/{ios,android}`.
+platforms are already generated under `src-tauri/icons/{ios,android}`. Settings for the iPhone app are in
+`src-tauri/Info.ios.plist`, so they survive generating the project again.
 
 ```bash
-# iOS (requires Xcode — present on the build machine)
-npm run ios:init      # one-time: scaffolds src-tauri/gen/apple
+# iOS (requires Xcode)
+brew install xcodegen
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim && rustup component add llvm-tools
+npm run ios:init      # scaffolds src-tauri/gen/apple
 npm run ios:dev       # build + run on a simulator/device
 
 # Android (requires Android SDK + NDK)
 npm run android:init
 npm run android:dev
 ```
+
+Recording a run is a small Swift plugin, `src-tauri/plugins/run-recorder`: it writes each GPS reading to a file on the
+phone, and the app asks for what it hasn't seen (`src/gps.ts`). `Meter.swift` measures distance the same way as
+`trackOf` in `src/engine/run.ts`, so change the two together. In a browser the page records instead, but only while it's
+open. The Mac app has no recorder and Android's isn't written.
 
 ## Layout
 
@@ -130,7 +156,7 @@ apps/peak/
 │   ├── viz/                   # Trend chart, BodyMap, Radar, the lift figure (fit/)
 │   ├── views/                 # /views.html: every screen and state, with sample data
 │   └── utils/, constants/, fonts/, mocks/
-└── src-tauri/                 # Rust shell (plugins: store for the data, opener for links), capabilities, icons
+└── src-tauri/                 # Rust shell (plugins: store for the data, opener for links, run-recorder for GPS), capabilities, icons
 ```
 
 ## Design provenance

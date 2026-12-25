@@ -237,11 +237,19 @@ One table writes down a live workout, a past one and a routine. Only its columns
 - Arrow keys move one step. Every slider has a real label and a spoken value.
 
 ### Timed efforts and live runs
-Holds and cardio exercises in a workout have this timer: the lead-in, then the time as the one number, "Stop", which ticks the set, and "Cancel". It rings at the target and keeps counting. Pause, the lock and the route are the design for when Peak records runs itself; it has no GPS today.
+Holds and cardio exercises in a workout have this timer: the lead-in, then the time as the one number, "Stop", which ticks the set, and "Cancel". It rings at the target and keeps counting. A run or a walk recorded with the phone's GPS has the whole screen (`src/components/run/`).
 - **Lead-in:** only when the clock starts itself and the user has to get into position (a hold, a time trial, a run). The real screen loads at once and sits blurred underneath, so three seconds of waiting also hide the loading. On top: what is about to start ("3 km run"), then 3, 2, 1 as the Display numeral, changed in place, with "Cancel" and "Start now". At zero the blur lifts over `--dur-move`. This is the only blurred screen in the app. Lifting sets never get a lead-in.
-- **Live screen:** one Display number, the one the session is aimed at (distance for a distance run, time for a timed one), with a thin ghost bar filling with ink toward the target. Two supporting figures at most. Then a full-width "Pause". Everything else waits for the session page.
+- **Live screen:** one Display number, the one the session is aimed at (distance for a distance run, time for a timed one), with a thin ghost bar filling with ink toward the target. Two supporting figures at most. One line under them says what matters most right now: a lost signal, the split you just ran, what's left. Then a full-width "Pause"; paused, it's "Resume" with "Finish" under it, so a run can't end on one tap. Everything else waits for the session page.
+- **Before:** the map finds you while you choose, so the start is where you started. Activity and target are the only choices, and both already have an answer.
 - **Lock:** a quiet button beside Pause ignores touches from sweat, rain or a pocket. While locked, "Hold to unlock" takes the place of both buttons, and holding fills it from the left; screen readers and keyboards get a plain Unlock button.
-- **Route:** the planned route is a dashed ghost line and the part you have run is solid ink over it, with a coral dot for you, now. The map itself is teal, never coloured tiles. No planned route, no dashed line.
+- **Route:** the planned route is a dashed ghost line and the part you have run is solid ink over it, with a coral dot for you, now. The map itself is teal, never coloured tiles (a replay's satellite view is the one exception, and only once asked for), and its buttons are the ground colour so they read over any street. No planned route, no dashed line. Peak has no planned routes yet.
+
+### Replay
+A finished run played back, on its full-screen map (`src/components/run/Replay.tsx`). "Replay" beside the distance opens it already playing; tapping the map opens it still, with the whole route in view.
+- **Camera:** flies in to a tilt behind you, then follows, turning late enough that a wobble in the GPS doesn't swing it. The line draws itself in coral up to an ink dot, buildings stand up in teal, and at the end it lifts back to the whole route. A replay takes 14 to 60 seconds, whatever the distance, and goes faster where you did. These are the only long moves in the app outside the reveal. Under reduced motion the camera stays above and only the line moves.
+- **Figures:** distance, pace over the 200 m around you, and moving time, on the map where it fades into the ground. They follow the replay with no digit roll.
+- **Ruler:** the run slides under a fixed ink needle, a tick each twentieth of a kilometre or mile, coral once it's been run. Drag it to look anywhere; a flick glides on. It pauses the replay, and so does a hand on the map. It's a slider to a keyboard or screen reader: arrows move a tenth, Page Up and Page Down a whole one.
+- **Satellite:** a button on the map, only for runs in the US, where the photos are free (USGS). Streets, names and buildings make way for it. Off each time a run is opened.
 
 ### Undo bar
 - The only transient bar in the app. One at a time, floating above the tab bar (or the rest bar in a live session) on the disc colour with the Floating shadow: what happened in the past tense, then a quiet "Undo" ("Set removed · Undo").
@@ -328,7 +336,8 @@ Holds and cardio exercises in a workout have this timer: the lead-in, then the t
 - The picture comes first, filling the top of the card and fading into it, so there is no edge between picture and words. Who and what sit on the faded part. A map fades itself; bars, lifts and body maps stay solid and only the panel behind them fades. Then one 44px number: the distance, or one lift's best set with its name under it (the lift that set the record, else the first one done). The other numbers sit small below it, then the caption.
 - **Record:** when it beat something, one panel row with a coral icon, what it was ("Longest run so far") and by how much in coral ("2.1 km farther"). One per post; no record, no row.
 - Home shows other people, with initials and never photos. Likes are named: three small circles and "Priya, Theo and 12 others liked this". Your own workouts are under You, without the circle or likes.
-- **Route map:** a run with a recorded route leads with its map instead of the past-runs bars: streets, parks and water in quiet teals, the route in coral, no start or end marker. Sample data uses an invented map (`src/views/mockMap.ts`).
+- **Route map:** a run with a recorded route leads with its map instead of the past-runs bars: streets, parks and water in quiet teals, the route in coral, no start or end marker. "© OpenMapTiles © OpenStreetMap" sits in a corner in ghost ink; their licence asks for it. Tapping the map opens it full screen, to drag, pinch and play back.
+- **A recorded run's page:** the map, distance, then time, pace and climb. Under them one chart, pace or elevation, that reads out where you touch it; a bar for each kilometre or mile with the quickest in coral; and the best times inside the run.
 - Only show what was logged: no route without GPS, no heart-rate zones without heart-rate data.
 
 ### Charts

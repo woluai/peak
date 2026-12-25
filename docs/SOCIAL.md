@@ -101,9 +101,9 @@ could work the weight back out. So in a post:
 Last session's set outlines appear only if that earlier workout was shared too. The one exception to "nothing from an
 unshared workout" is the "up from 12.0 km" part of a best, and the preview shows it.
 
-**Runs have no map yet.** Peak doesn't record GPS, so the route in the picked post has no data behind it, and neither
-do the per-km splits. Until it does, a run post leads with distance and pace, then the past-runs bars. When routes
-arrive, the start and end are cut off **on the device before upload**, so the server never holds them.
+**A recorded run has a route now** (`src/data/runs.ts`), and it stays on the phone. Before a post carries one, the start
+and end are cut off **on the device before upload**, so the server never holds them. That cut isn't written yet. A run
+logged by hand has no route and leads with distance and pace, then the past-runs bars.
 
 **Save as routine** copies the exercises, sets and rep counts into the reader's own routines, on their device.
 Weights are left out and start from the reader's numbers. The author isn't told.
@@ -374,13 +374,13 @@ Reports go to the operator pages. Someone has to read them; Apple asks for "time
 6. **Friends test it** on desktop or TestFlight.
 7. **Before the App Store:** account deletion, contact address, privacy details.
 
-Later, each on its own: GPS and routes, push notifications, the invite page on wolu.ai (until then, Copy invite
+Later, each on its own: push notifications, the invite page on wolu.ai (until then, Copy invite
 link copies your handle).
 
 ## 10. Needs a decision
 
 | Question | Recommendation |
 |---|---|
-| Ship run posts before Peak records routes? | Yes. Distance, pace and past-runs bars first; the map when GPS exists |
+| Do the first run posts carry a map? | Yes, once the start and end are cut off on the device |
 | Who reads reports, and at what address? | You, at a new address just for this, checked daily |
 | Minimum age for social? | 16. Peak checks the age already entered, and never sends it |
