@@ -12,8 +12,8 @@ import { est1RM } from "./math";
 import { EXERCISE_BY_ID } from "../data/exercises";
 import { isPerArm, logKindOf, perArmFactor, muscleLabel, bodyweightBaseKg } from "../data/exerciseCatalog";
 
-/** When a session began, in ms. It is stamped when it ends. */
-export const startOf = (s: Pick<Session, "createdAt" | "durationMin">): number => Date.parse(s.createdAt) - (s.durationMin ?? 0) * 60_000;
+/** When a session began, in ms. It is stamped when it ends. A recorded run took as long as it did, stops and all. */
+export const startOf = (s: Pick<Session, "createdAt" | "durationMin" | "run">): number => Date.parse(s.createdAt) - (s.run ? s.run.elapsedSec * 1000 : (s.durationMin ?? 0) * 60_000);
 
 /** Every cardio effort in a session: logged as cardio, or done between lifts. */
 export const cardioOf = (s: Pick<Session, "cardio" | "entries">): { id: string; exerciseId?: string; km: number; min: number }[] => [

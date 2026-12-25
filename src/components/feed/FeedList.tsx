@@ -15,6 +15,7 @@ import type { UnitSystem } from "../../types";
 import { localDayKey } from "../../utils/date";
 import { figLoad, figMin, figStat, fmtDay, fmtShort, heroOf, joinFig, likedLine, recordOf, setLabel, testFigure } from "./format";
 import { BodyLoad, EffortBars, RouteMap, ScoreTrack, Stats } from "./visuals";
+import { useRunMap } from "../../data/runs";
 
 const CHUNK = 12;
 export function FeedList({ items }: { items: FeedItem[] }) {
@@ -51,7 +52,7 @@ const dayWord = (at: string, now = new Date()): string => {
   return key === back(0) ? "Today" : key === back(1) ? "Yesterday" : fmtDay(at);
 };
 
-const BEST_ICON: Record<Best["kind"], IconName> = { est1rm: "up", reps: "up", hold: "timer", longest: "route", longestTime: "route", fastest: "timer" };
+const BEST_ICON: Record<Best["kind"], IconName> = { est1rm: "up", reps: "up", hold: "timer", longest: "route", longestTime: "route", fastest: "timer", stretch: "timer" };
 /** What it beat, and by how much. */
 function Record({ best, sys }: { best: Best; sys: UnitSystem }) {
   const { title, by } = recordOf(best, sys);
@@ -87,14 +88,20 @@ function liftLine(e: SessionExerciseRow, sys: UnitSystem): string {
 const cardStyle: CSSProperties = { margin: "0 -12px", padding: "0 16px 16px", border: `1px solid ${C.hair}`, borderRadius: 20, overflow: "hidden" };
 const cardPanel: CSSProperties = { margin: "0 -16px", padding: "16px 16px 44px", background: `linear-gradient(${C.panel} 45%, transparent)` };
 /** How far the title row climbs onto the faded part of the picture. */
-const overlap = (item: SessionItem): number => (item.map ? -48 : item.visual?.kind === "cardio" || item.summary.exercises.length ? -24 : 16);
+const overlap = (item: SessionItem): number => (item.map || item.run ? -48 : item.visual?.kind === "cardio" || item.summary.exercises.length ? -24 : 16);
 
 const SHOWN = 4;
+/** Where a run went. A recorded one's map is read first, so its space is held. */
+export function SessionMap({ item, h, fade, dot }: { item: SessionItem; h?: number; fade?: boolean; dot?: { lat: number; lon: number } | null }) {
+  const { streets } = usePeak().data.settings;
+  const recorded = useRunMap(item.run ? item.id : null, streets);
+  return <RouteMap map={item.map ?? recorded ?? null} h={h} fade={fade} dot={dot} />;
+}
 /** The full-width picture: where a run went, else this run against earlier ones, or the lifts beside the muscles they worked. */
 export function Picture({ item, sys, card }: { item: SessionItem; sys: UnitSystem; card?: boolean }) {
   const panel = card ? cardPanel : panelStyle;
   const { exercises, muscles } = item.summary;
-  if (item.map) return <div style={{ margin: panel.margin }}><RouteMap map={item.map} fade={card} /></div>;
+  if (item.map || item.run) return <div style={{ margin: panel.margin }}><SessionMap item={item} fade={card} /></div>;
   if (item.visual?.kind === "cardio") return <div style={panel}><EffortBars efforts={item.visual.efforts} sys={sys} h={84} /></div>;
   if (!exercises.length) return null;
   return (

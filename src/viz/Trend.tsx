@@ -10,7 +10,8 @@ import { fmtDay, fmtShort, joinFig, type Axis } from "../components/feed/format"
 import { fmtClock } from "../units";
 
 export type Point = { at: string; value: number };   // in the unit on screen
-const W = 342, DAY = 86_400_000;
+export const W = 342;
+const DAY = 86_400_000;
 export const axisText: CSSProperties = { ...nums, fontSize: 13, fill: C.inkWorn };
 
 /** Three or four round gridline values around the data. On a clock they're times people say. */
@@ -25,7 +26,7 @@ export function ticksFor(min: number, max: number, clock = false): number[] {
 }
 
 /** Reading a chart whose points sit at `xs`: a pointer or the arrow keys pick one, and letting go lets go of it. */
-function reader(xs: number[], at: number | null, onAt: (i: number | null) => void, said: (i: number) => string): SVGProps<SVGSVGElement> {
+export function reader(xs: number[], at: number | null, onAt: (i: number | null) => void, said: (i: number) => string): SVGProps<SVGSVGElement> {
   const last = xs.length - 1;
   const find = (e: PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
@@ -42,10 +43,10 @@ function reader(xs: number[], at: number | null, onAt: (i: number | null) => voi
     },
   };
 }
-const chart = (reads: boolean): CSSProperties => ({ display: "block", overflow: "visible", outlineOffset: 6, touchAction: reads ? "pan-y" : undefined });
+export const chart = (reads: boolean): CSSProperties => ({ display: "block", overflow: "visible", outlineOffset: 6, touchAction: reads ? "pan-y" : undefined });
 
 /** The gridlines and their values. */
-const Grid = ({ ticks, y, L, tick }: { ticks: number[]; y: (v: number) => number; L: number; tick: (v: number) => string }) => (
+export const Grid = ({ ticks, y, L, tick }: { ticks: number[]; y: (v: number) => number; L: number; tick: (v: number) => string }) => (
   <>
     {ticks.map((t) => (
       <g key={t}>
@@ -55,7 +56,7 @@ const Grid = ({ ticks, y, L, tick }: { ticks: number[]; y: (v: number) => number
     ))}
   </>
 );
-const gutter = (ticks: number[], tick: (v: number) => string) => 10 + 7.5 * Math.max(...ticks.map((t) => tick(t).length));
+export const gutter = (ticks: number[], tick: (v: number) => string) => 10 + 7.5 * Math.max(...ticks.map((t) => tick(t).length));
 
 /** `points` oldest first; `ahead` is where they're heading, dashed. With `onAt`, a pointer or the arrow keys pick a point. */
 export function LineChart({ points, ahead, h = 96, clock, at = null, onAt, label }: {

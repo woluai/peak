@@ -4,13 +4,19 @@
 // edits or removes it; exercises and cardio efforts tap through to their own
 // effort detail. Only real logged content — nothing fabricated.
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { usePeak } from "../store";
 import { C } from "../theme";
-import { FullScreenOverlay, PerArmBadge, BodyweightBadge, Section, Row, heroNum, unitStyle, labelStyle, nums, proseStyle } from "./ui";
+import { FullScreenOverlay, GhostButton, PerArmBadge, BodyweightBadge, Section, Row, heroNum, unitStyle, labelStyle, nums, proseStyle } from "./ui";
 import { SessionMenu } from "./SessionMenu";
+import { LinkRow } from "./list";
+import { SessionMap } from "./feed/FeedList";
+import { RunReport } from "./run/RunReport";
+import { canReplay } from "./run/Replay";
+import { Icon } from "./Icon";
+import { useTrack } from "../data/runs";
 import { BestLine, BodyLoad, ClayKey, CoachLine, EffortBars, SetLadder, Star, Stats, loadColor } from "./feed/visuals";
-import { bestLine, figKg, figKm, figMin, figPace, fmtWhen, joinFig, noteLine, setLabel, type Figure } from "./feed/format";
+import { bestLine, figClimb, figFar, figKg, figKm, figMin, figPace, fmtWhen, joinFig, noteLine, setLabel, type Figure } from "./feed/format";
 import { buildFeed, type SessionItem } from "../engine/feed";
 import { peakScoreFromPercentile } from "../engine/score";
 import { startOf, type SessionCardioRow, type SessionExerciseRow, type SessionSetRow } from "../engine/sessionDetail";
@@ -44,7 +50,7 @@ export function SessionDetail() {
           Back
         </button>
         <span style={{ ...nums, marginLeft: "auto", fontSize: 14, color: C.inkWorn, textAlign: "right" }}>
-          {item && `${item.type} · ${fmtWhen(startOf({ createdAt: item.at, durationMin: item.summary.durationMin ?? undefined }))}`}
+          {item && `${item.type} · ${fmtWhen(startOf({ createdAt: item.at, durationMin: item.summary.durationMin ?? undefined, run: item.run }))}`}
         </span>
         {item && (
           <span style={{ display: "flex", padding: "6px 0" }}>
@@ -64,7 +70,9 @@ export function SessionDetail() {
 function Report({ item }: { item: SessionItem }) {
   const s = usePeak();
   const sys = s.data.unitSystem;
-  const { summary: v, visual, records, note } = item;
+  const { summary: v, visual, records, note, run } = item;
+  const track = useTrack(run ? item.id : null);
+  const [dot, setDot] = useState<{ lat: number; lon: number } | null>(null); // where a chart is being read
 
   const minutes = v.durationMin ?? (v.totalCardioSec > 0 ? Math.round(v.totalCardioSec / 60) : 0);
   const added = v.exercises.some((e) => e.sets.some((st) => (st.weightKg ?? 0) > 0));
@@ -76,12 +84,12 @@ function Report({ item }: { item: SessionItem }) {
   const hero: Figure | null =
     heroKind === "volume" ? { ...figKg(v.totalVolumeKg, sys), unit: `${weightUnit(sys)} total volume` }
       : heroKind === "reps" ? { value: String(v.totalReps), unit: "reps" }
-        : heroKind === "distance" ? figKm(km, sys)
+        : heroKind === "distance" ? (run ? figFar(km * 1000, sys) : figKm(km, sys))
           : heroKind === "time" ? figMin(minutes)
             : null;
 
   const stats: (Figure & { label: string })[] = [];
-  if (minutes > 0 && heroKind !== "time") stats.push({ label: "Time", ...figMin(minutes) });
+  if (minutes > 0 && heroKind !== "time") stats.push({ label: "Time", ...(run ? { value: fmtClock(v.totalCardioSec) } : figMin(minutes)) });
   if (v.totalSets > 0) stats.push({ label: "Sets", value: String(v.totalSets) });
   if (heroKind === "volume") stats.push({ label: "Reps", value: String(v.totalReps) });
   if (heroKind === "reps" && v.totalVolumeKg > 0) stats.push({ label: "Volume", ...figKg(v.totalVolumeKg, sys) });
@@ -89,6 +97,7 @@ function Report({ item }: { item: SessionItem }) {
     if (heroKind !== "distance") stats.push({ label: "Distance", ...figKm(km, sys) });
     stats.push({ label: "Pace", ...figPace(v.totalCardioSec / km, sys) });
   }
+  if (run?.upM) stats.push({ label: "Climb", ...figClimb(run.upM, sys) });
   if (hr.length) stats.push({ label: "Heart rate", value: String(Math.round(hr.reduce((n, c) => n + c.avgHrBpm!, 0) / hr.length)), unit: "bpm" });
 
   const moved = Object.values(s.data.leafScores)
@@ -99,10 +108,16 @@ function Report({ item }: { item: SessionItem }) {
   return (
     <div style={{ flex: 1, overflowY: "auto", padding: "4px 24px 48px" }}>
       <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 600, letterSpacing: "-0.01em", color: C.ink, margin: 0, overflowWrap: "anywhere" }}>{item.title}</h1>
+      {(run || item.map) && (
+        <button type="button" className={run ? "pk-press" : undefined} disabled={!run} aria-label="Open the map" onClick={() => s.set({ mapId: item.id })} style={{ display: "block", width: "calc(100% + 48px)", margin: "14px -24px 0", padding: 0, border: "none", background: "none", cursor: run ? "pointer" : "default" }}>
+          <SessionMap item={item} h={run ? 300 : 180} dot={dot} />
+        </button>
+      )}
       {hero && (
         <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 14 }}>
           <span style={heroNum(64)}>{hero.value}</span>
           {hero.unit && <span style={unitStyle}>{hero.unit}</span>}
+          {run && track && canReplay(track) && <GhostButton onClick={() => s.set({ mapId: item.id, mapPlay: true })} style={{ marginLeft: "auto", alignSelf: "center", height: 44, display: "flex", alignItems: "center", gap: 6 }}><Icon name="play" size={18} />Replay</GhostButton>}
         </div>
       )}
       {stats.length > 0 && <div style={{ marginTop: 16 }}><Stats items={stats} size={22} /></div>}
@@ -116,6 +131,7 @@ function Report({ item }: { item: SessionItem }) {
           </div>
         </Section>
       )}
+      {run && track && track.length > 1 && <RunReport item={item} points={track} onAt={setDot} />}
       {visual?.kind === "cardio" && (
         <Section name="Against recent efforts" aside={visual.efforts[visual.efforts.length - 1].km != null ? `${sys === "imperial" ? "mi" : "km"} and pace` : "minutes"} top={32}>
           <EffortBars efforts={visual.efforts} sys={sys} h={96} />
@@ -153,7 +169,8 @@ function Report({ item }: { item: SessionItem }) {
         </Section>
       )}
 
-      {v.cardio.length > 0 && (
+      {run && v.cardio[0] && <div style={{ marginTop: 14 }}><LinkRow onClick={() => s.set({ exDetail: { kind: "cardio", sessionId: item.id, cardioId: v.cardio[0].cardioId } })}>Others like this one</LinkRow></div>}
+      {!run && v.cardio.length > 0 && (
         <Section name="Cardio" aside={v.cardio.length}>
           {v.cardio.map((c) => (
             <CardioRow key={c.cardioId} c={c} sys={sys} onOpen={() => s.set({ exDetail: { kind: "cardio", sessionId: item.id, cardioId: c.cardioId } })} />

@@ -159,6 +159,7 @@ function Workouts() {
       <ThisWeek />
       {!data.sessions.length && <LinkRow onClick={() => s.set({ settingsOpen: true, importOpen: true })}>Import from Hevy</LinkRow>}
       <LinkRow value={weight != null ? measured("weight", weight, data.unitSystem) : undefined} onClick={() => s.set({ bodyOpen: true })}>Weight and measurements</LinkRow>
+      <LinkRow onClick={() => s.set({ runsOpen: true })}>Running</LinkRow>
       <FeedList items={feed} />
     </>
   );

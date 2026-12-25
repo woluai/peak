@@ -106,3 +106,10 @@ test("likes name two people, then count the rest", () => {
   expect(likedLine(["You"], 1)).toBe("You liked this");
   expect(likedLine([], 3)).toBe("3 likes");
 });
+
+test("a short dash doesn't take the pace record, and a recorded run takes the ones inside it", () => {
+  const rec = (x: Session, sec: number): Session => ({ ...x, activity: "run", run: { elapsedSec: sec, bests: [{ m: 1000, sec }] } });
+  const items = feed([rec(run("c", "2026-12-18", 5, 26), 280), rec(run("b", "2026-12-17", 1, 4.8), 288), run("a", "2026-12-15", 5, 27)]);
+  expect(item(items, "b").best).toBeNull();
+  expect(item(items, "c").records).toContainEqual({ kind: "stretch", m: 1000, sec: 280, prevSec: 288 });
+});

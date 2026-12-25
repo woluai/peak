@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { usePeak } from "../store";
 import { C } from "../theme";
-import { FullScreenOverlay, PrimaryButton, Section, heroNum, nums, proseStyle, unitStyle } from "./ui";
+import { FullScreenOverlay, GhostButton, PrimaryButton, Section, heroNum, nums, proseStyle, unitStyle } from "./ui";
 import { Check, GradeBar, GradeUp, R, aGrade, objectiveText, points } from "./game";
 import { LinkRow } from "./list";
 import { strongerThan } from "./Standards";
@@ -141,6 +141,7 @@ function Result({ session }: { session: Session }) {
         )}
 
         <PrimaryButton onClick={() => s.set({ finishedId: null })} style={{ marginTop: 32 }}>Done</PrimaryButton>
+        {session.run && <GhostButton onClick={() => s.set({ finishedId: null, sessionDetailId: session.id })} style={{ width: "100%", height: 48, marginTop: 8 }}>See the whole {session.activity}</GhostButton>}
       </div>
     </FullScreenOverlay>
   );

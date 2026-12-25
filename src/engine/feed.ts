@@ -4,7 +4,7 @@
 // coach note exists only when a real earlier entry backs the comparison. Numbers
 // stay canonical (kg, km, minutes, sec/km); the UI formats and converts them.
 
-import type { PeakData, RawMeasurement, RunMap, Session, WorkoutType } from "../types";
+import type { PeakData, RawMeasurement, RunMap, RunStats, Session, WorkoutType } from "../types";
 import { ACTIVITIES, activityOf, buildSessionSummary, cardioOf, type SessionSummary } from "./sessionDetail";
 import { NO_BESTS, beats, bestsWith, type Bests } from "./lifts";
 import { scoreBenchmark } from "./index";
@@ -25,7 +25,8 @@ export type Best =
   | { kind: "hold"; name: string; sec: number; prevSec: number }
   | { kind: "longest"; noun: string; km: number; prevKm: number }
   | { kind: "longestTime"; noun: string; min: number; prevMin: number }
-  | { kind: "fastest"; noun: string; secPerKm: number; prevSecPerKm: number };
+  | { kind: "fastest"; noun: string; secPerKm: number; prevSecPerKm: number }
+  | { kind: "stretch"; m: number; sec: number; prevSec: number };   // the quickest 1 km, 5 km… inside a recorded run
 
 export type Note =
   | { kind: "allUp"; name: string; reps: number | null }     // reps = the uniform gain, if uniform
@@ -53,7 +54,8 @@ export type SessionItem = {
   stats: FeedStat[];
   summary: SessionSummary;
   visual: GymVisual | CardioVisual | null;
-  map?: RunMap;                 // where it went, when that was recorded
+  map?: RunMap;                 // a sample run's map
+  run?: RunStats;               // recorded: its map is with its route (data/runs.ts)
   prevLifts: Record<string, { at: string; sets: LadderSet[] }>;  // each exercise's previous session
   best: Best | null;
   records: Best[];              // everything it beat, `best` among them
@@ -162,6 +164,7 @@ export function buildFeed(data: PeakData, now: Date): FeedItem[] {
   const records = new Map<string, Bests>();                                     // per exercise
   const lastLift = new Map<string, { at: string; sets: LadderSet[] }>();
   const cardioLog = new Map<string, Effort[]>();                                // per activity
+  const stretches = new Map<number, number>();                                  // quickest seconds for each distance run
   const sessions: SessionItem[] = [];
 
   for (const sess of chrono) {
@@ -211,10 +214,11 @@ export function buildFeed(data: PeakData, now: Date): FeedItem[] {
         visual = { kind: "cardio", noun, efforts: [...comparable.slice(-8), effort] };
         if (effort.km != null) {
           const longest = Math.max(...comparable.map((e) => e.km!));
-          const fastest = Math.min(...comparable.map((e) => (e.min * 60) / e.km!));
+          const quick = comparable.reduce((a, b) => (b.min / b.km! < a.min / a.km! ? b : a)), fastest = (quick.min * 60) / quick.km!;
           const pace = (min * 60) / km;
           if (km > longest + 0.05) best = { kind: "longest", noun, km, prevKm: longest };
-          else if (pace < fastest - 1) best = { kind: "fastest", noun, secPerKm: pace, prevSecPerKm: fastest };
+          // Shorter is always quicker, so only one about as long can take the record.
+          else if (pace < fastest - 1 && km >= quick.km! * 0.9) best = { kind: "fastest", noun, secPerKm: pace, prevSecPerKm: fastest };
           // Pace only means something like for like: an easy run against the last easy run, if there is one.
           const same = [...comparable].reverse().find((e) => e.title === effort.title);
           const last = same ?? comparable[comparable.length - 1];
@@ -226,6 +230,12 @@ export function buildFeed(data: PeakData, now: Date): FeedItem[] {
         }
       }
       cardioLog.set(noun, [...prior, effort]);
+      if (noun === "run") for (const { m, sec } of sess.run?.bests ?? []) {
+        const was = stretches.get(m);
+        if (was != null && sec < was - 0.5) beaten.unshift({ kind: "stretch", m, sec, prevSec: was }); // the longest first
+        if (was == null || sec < was) stretches.set(m, sec);
+      }
+      if (beaten.length) { if (best) beaten.push(best); best = beaten[0]; }
       const hr = v.cardio.find((c) => c.avgHrBpm != null)?.avgHrBpm;
       stats = km > 0
         ? [{ label: "Distance", unit: "km", value: km }, ...time, { label: "Pace", unit: "pace", value: v.totalCardioSec / km }]
@@ -250,7 +260,7 @@ export function buildFeed(data: PeakData, now: Date): FeedItem[] {
     }
     for (const l of lifts) lastLift.set(l.exerciseId, { at: sess.createdAt, sets: l.sets.map(({ kg, reps }) => ({ kg, reps })) });
 
-    sessions.push({ kind: "session", id: sess.id, at: sess.createdAt, day: sess.localDay, title: sess.title, type: sess.type, stats, summary: v, visual, map: sess.map, prevLifts, best, records: beaten.length ? beaten : best ? [best] : [], note, starred });
+    sessions.push({ kind: "session", id: sess.id, at: sess.createdAt, day: sess.localDay, title: sess.title, type: sess.type, stats, summary: v, visual, map: sess.map, run: sess.run, prevLifts, best, records: beaten.length ? beaten : best ? [best] : [], note, starred });
   }
 
   // ── tests ──

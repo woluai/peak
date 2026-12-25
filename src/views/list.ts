@@ -3,6 +3,7 @@
 import type { Demo, UIState } from "../store";
 import type { PeakData } from "../types";
 import { CUTTING, EASY_RUN, FOLLOWING, GAINING, NO_FAT, HEAVY_DONE, HEAVY_LIVE, HEVY_BODY, HEVY_FILE, HOLD, LAST_SET, LIFT_LETTER, LIVE, LIVE_START, NEW_LETTER, NEW_USER, NOTHING_MOVED, PUSH_DAY, SAMPLE, UNPLANNED, WENT_UP, km5, reach, todayIs, withTests } from "./sample";
+import { DENIED, WARM, going, recorded } from "./sampleRun";
 import { emptyPeakData } from "../defaults";
 import { writeHevy } from "../data/hevy";
 
@@ -16,6 +17,9 @@ const PASS = km5(1531), MISS = km5(1565), FIRST = reach(34);
 const result = (r: typeof PASS): Demo => on({ tab: "train", testLeaf: r.leafId, testResultId: r.id }, withTests(SAMPLE, r));
 const strengthSession = SAMPLE.sessions.find((x) => x.title === "Push Day")!.id;
 const runSession = SAMPLE.sessions.find((x) => x.title === "Long run")!.id;
+const RAN = recorded(SAMPLE), MALL = recorded(SAMPLE, true);
+/** The run screen, or what's behind it. */
+const run = (seen: Demo["run"], ui: Partial<UIState> = {}): Demo => ({ ...on({ tab: "train", runOpen: true, ...ui }), run: seen });
 const FRESH = emptyPeakData();
 const BUILD: Step[] = ["Male", ['input[placeholder="178"]', "178"], ['input[type="date"]', "1995-06-01"], "Continue"];
 
@@ -33,7 +37,7 @@ export const GROUPS: Group[] = [
   {
     name: "Train through the week", note: "The same screen in each of its other states.",
     views: [
-      { id: "train-run", title: "A run day", note: "One planned run. Peak doesn't record runs yet, so the button logs it.", demo: on({ tab: "train" }, todayIs(SAMPLE, EASY_RUN)) },
+      { id: "train-run", title: "A run day", note: "One planned run, with its own Start.", demo: on({ tab: "train" }, todayIs(SAMPLE, EASY_RUN)) },
       { id: "train-live", title: "Mid-workout", note: "What to beat ticks itself as sets are logged.", from: "Minimize a workout", demo: on({ tab: "train" }, SAMPLE, LIVE) },
       { id: "train-done", title: "Finished", note: "What was met, where the stat stands, and a way back to what moved.", demo: on({ tab: "train" }, WENT_UP) },
       { id: "train-past", title: "Another day", note: "Tap any day to see what it held.", from: "Tap a day", demo: on({ tab: "train" }), steps: ["Monday"] },
@@ -101,6 +105,27 @@ export const GROUPS: Group[] = [
       { id: "finish-lift", title: "A lift got a new rank", note: "Every lift has its own letter, so one can move when the stat's doesn't.", from: "Finish a workout", demo: on({ finishedId: LIFT_LETTER.lastId }, LIFT_LETTER) },
       { id: "finish-lift-list", title: "New ranks, by lift", note: "Each one opens its exercise.", from: "Tap the letter", demo: on({ finishedId: LIFT_LETTER.lastId }, LIFT_LETTER), steps: ["Barbell Bench Press"] },
       { id: "finish-extra", title: "Not on the plan", note: "Still counts toward your ranks.", from: "Finish an extra workout", demo: on({ finishedId: UNPLANNED.lastId }, UNPLANNED) },
+    ],
+  },
+  {
+    name: "Running", note: "Recording one with the phone's GPS, and everything kept from it. All of it stays on the phone.",
+    views: [
+      { id: "run-ready", title: "Before you start", note: "The GPS warms up here, so the start is where you started.", from: "Record a run, on Train", demo: run(WARM, { runPlan: { activity: "run", title: "Long run", m: 13000 } }) },
+      { id: "run-denied", title: "Location is off", note: "Says why it can't start, and where to change it.", demo: run(DENIED) },
+      { id: "run-lead", title: "Starting", note: "Three seconds to put the phone away.", from: "Start run", demo: run(WARM), steps: ["Start run"] },
+      { id: "run-live", title: "Running", note: "One number and two figures, big enough to read mid-stride.", demo: run(going(4.42)) },
+      { id: "run-goal", title: "With a target", note: "The bar fills, and the line under the figures says what's left.", demo: run(going(8.2, { m: 13000 })) },
+      { id: "run-locked", title: "Locked", note: "Rain and pockets can't press anything.", from: "The lock", demo: run(going(4.42)), steps: ["Lock the screen"] },
+      { id: "run-paused", title: "Paused", note: "The GPS is off until you carry on.", from: "Pause", demo: run(going(5.3, { paused: true })) },
+      { id: "run-save", title: "Saving it", note: "Where it went, a name and a note.", from: "Finish", demo: run(going(5.3, { paused: true })), steps: ["Finish"] },
+      { id: "run-mini", title: "Minimized", note: "It keeps going while you look around.", demo: run(going(4.42), { runOpen: false }) },
+      { id: "run-page", title: "A recorded run", note: "The map, pace and hills, every kilometre, and its best times.", from: "Tap a run", demo: on({ sessionDetailId: RAN.lastId }, RAN) },
+      { id: "run-map", title: "Its map", note: "Drag and pinch to look around, or press play.", from: "Tap the map", demo: on({ sessionDetailId: RAN.lastId, mapId: RAN.lastId }, RAN) },
+      { id: "run-replay", title: "Played back", note: "The camera follows you round. Drag the ruler to look anywhere.", from: "Replay", demo: on({ sessionDetailId: RAN.lastId, mapId: RAN.lastId, mapPlay: true }, RAN) },
+      { id: "run-satellite", title: "From above", note: "Satellite photos, on runs in the US.", from: "Satellite", demo: on({ sessionDetailId: MALL.lastId, mapId: MALL.lastId, mapPlay: true }, MALL), steps: ["Satellite"] },
+      { id: "run-bare", title: "Without streets", note: "With streets off, or no connection: only the line.", demo: on({ sessionDetailId: RAN.lastId, mapId: RAN.lastId, mapPlay: true }, { ...RAN, unitSystem: "imperial", settings: { ...RAN.settings, streets: false } }) },
+      { id: "run-feed", title: "In your log", note: "The route leads, then what it beat.", demo: on({ tab: "you", youTab: "workouts" }, RAN) },
+      { id: "run-all", title: "All your running", note: "Everywhere you've been on one map, and your best time at each distance.", from: "Running, on You", demo: on({ tab: "you", youTab: "workouts", runsOpen: true }, RAN) },
     ],
   },
   {

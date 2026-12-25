@@ -12,7 +12,7 @@ import { Picture } from "../components/feed/FeedList";
 import { BodyLoad } from "../components/feed/visuals";
 import { count, figKm, figPace, joinFig } from "../components/feed/format";
 import { computeWeekStatus, matchItems, type WeekDayStatus } from "../engine";
-import { routineMuscles } from "../engine/sessionDetail";
+import { activityNoun, routineMuscles } from "../engine/sessionDetail";
 import { doneSets } from "../engine/workoutDraft";
 import { buildFeed, sessionMinutes, type SessionItem } from "../engine/feed";
 import { aboutWhen, bodyMeasureOf, etaText, goalCourse, goalLadder, type GoalCourse, type GoalLadder } from "../engine/goalLadder";
@@ -64,6 +64,7 @@ export function Train() {
             <div style={{ marginTop: 14 }}>
               {tickable && <LinkRow onClick={() => s.toggleDayDone(day.dateKey)}>{day.done ? "Undo marked as done" : "I did this somewhere else"}</LinkRow>}
               <LinkRow onClick={() => s.set({ startOpen: true })}>{days[week.todayIndex].items.some((x) => !x.done) ? "Start something else" : "Start a workout"}</LinkRow>
+              {s.recorder && !s.activeSession && !s.activeRun && <LinkRow onClick={() => s.openRun()}>Record a run</LinkRow>}
               <LinkRow onClick={() => s.set({ logOpen: true, logPreset: day.isPast ? { type: "Gym", title: "", day: day.dateKey } : null })}>Log a past workout</LinkRow>
               <LinkRow onClick={() => s.openPlanEditor()}>Edit your week</LinkRow>
             </div>
@@ -71,7 +72,7 @@ export function Train() {
         ) : (
           <>
             <PrimaryButton style={{ marginTop: lead ? 24 : 12 }} onClick={() => s.set({ startOpen: true })}>Start a workout</PrimaryButton>
-            <div style={{ marginTop: 10 }}><LinkRow onClick={() => s.set({ logOpen: true })}>Log a past workout</LinkRow></div>
+            <div style={{ marginTop: 10 }}>{s.recorder && <LinkRow onClick={() => s.openRun()}>Record a run</LinkRow>}<LinkRow onClick={() => s.set({ logOpen: true })}>Log a past workout</LinkRow></div>
             <Section name="Your week" top={32}>
               <p style={{ ...proseStyle, margin: "0 0 14px" }}>Choose your training days once, and each day's sessions wait for you here.</p>
               <GhostButton onClick={() => s.openPlanEditor()}>Choose your days</GhostButton>
@@ -262,13 +263,16 @@ function PlannedSession({ item, session, done, day, first }: Got["items"][number
   const { title, detail } = planItemText(item, data.routines);
   if (session) return <DoneSession session={session} title={title} />;
 
+  const running = !!s.activeRun && s.activeRun.title === title;
+  const records = item.type === "Cardio" && !!s.recorder && /^(run|walk)$/.test(activityNoun(title));
   const live = s.activeSession && (item.routineId ? s.activeSession.routineId === item.routineId : s.activeSession.title === title) ? s.activeSession : null;
   const usual = usualMinutes(data.sessions, item, title);
   const sub = [detail, !/min|\bh\b/.test(detail ?? "") && usual && `about ${usual} min`].filter(Boolean).join(", ");
-  const button = done || !day.isToday || (s.activeSession && !live) ? null : (
+  const word = live || running ? "Resume" : item.type === "Gym" || records ? "Start" : "Log it";
+  const button = done || !day.isToday || (s.activeSession && !live) || (s.activeRun && !running) ? null : (
     first
-      ? <PrimaryButton inline onClick={() => s.startItem(item)}>{live ? "Resume" : item.type === "Gym" ? "Start" : "Log it"}</PrimaryButton>
-      : <GhostButton style={{ height: 40, padding: "0 18px" }} onClick={() => s.startItem(item)}>{live ? "Resume" : item.type === "Gym" ? "Start" : "Log it"}</GhostButton>
+      ? <PrimaryButton inline onClick={() => s.startItem(item)}>{word}</PrimaryButton>
+      : <GhostButton style={{ height: 40, padding: "0 18px" }} onClick={() => s.startItem(item)}>{word}</GhostButton>
   );
   return (
     <section>

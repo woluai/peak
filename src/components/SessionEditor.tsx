@@ -54,6 +54,7 @@ function Form({ session, kept }: { session?: Session; kept: MutableRefObject<Dra
   const { type, title, notes, when, list, efforts } = draft;
   const edit = (over: Partial<Draft>) => setDraft((d) => ({ ...d, ...over }));
 
+  const recorded = !!session?.run; // what the phone measured stays as it was; its name and notes are yours
   const cardio = type === "Cardio" || (!!session && efforts.length > 0);
   const lifts = type !== "Cardio" || (!!session && list.length > 0);
   const activity = draft.activity ?? activityNoun(title);
@@ -73,7 +74,7 @@ function Form({ session, kept }: { session?: Session; kept: MutableRefObject<Dra
 
   const save = () => {
     const input: SessionInput = {
-      type, title: title.trim() || usual, activity: draft.activity, entries, notes, durationMin: min ?? undefined, at: endOf({ start: when.start, min }),
+      type, title: title.trim() || usual, activity: draft.activity, entries, notes, durationMin: min ?? undefined, at: recorded ? session!.createdAt : endOf({ start: when.start, min }),
       cardio: runs.map((x) => ({ distanceKm: x.distanceM ? x.distanceM / 1000 : null, durationMin: x.durationSec! / 60, avgHr: x.hr || null })),
     };
     if (session) s.updateSession(session.id, input);
@@ -94,14 +95,14 @@ function Form({ session, kept }: { session?: Session; kept: MutableRefObject<Dra
           {ENABLED_WORKOUT_TYPES.map((t) => <Chip key={t} active={t === type} onClick={() => edit({ type: t })}>{t}</Chip>)}
         </div>
       )}
-      <div style={{ marginTop: 16 }}><WhenFields value={when} onChange={(x) => edit({ when: x })} took={lifts} /></div>
+      {!recorded && <div style={{ marginTop: 16 }}><WhenFields value={when} onChange={(x) => edit({ when: x })} took={lifts} /></div>}
 
       {cardio && (
         <>
           <Choice label="Activity" value={cap(activity)}>
             {ACTIVITIES.map((x) => <MenuItem key={x} checked={x === activity} onClick={() => edit({ activity: x })}>{cap(x)}</MenuItem>)}
           </Choice>
-          <Efforts list={efforts} sys={sys} onChange={(x) => edit({ efforts: x })} />
+          {!recorded && <Efforts list={efforts} sys={sys} onChange={(x) => edit({ efforts: x })} />}
         </>
       )}
       {lifts && <ExerciseList mode="past" list={list} edit={(fn) => setDraft((d) => ({ ...d, list: fn(d.list) }))} />}

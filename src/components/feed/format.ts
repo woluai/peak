@@ -3,6 +3,7 @@
 import type { RawMeasurement, UnitSystem } from "../../types";
 import { topOf, type Best, type FeedStat, type LadderSet, type Note, type SessionItem } from "../../engine/feed";
 import { carryUnit, cmToDisplay, distanceUnit, fmtClock, kgToDisplay, KM_PER_MI, kmToDisplay, lengthUnit, loadToDisplay, metersToLengthDisplay, mToCarry, weightUnit } from "../../units";
+import { DISTANCES } from "../../engine/run";
 import type { SessionSetRow } from "../../engine/sessionDetail";
 
 import type { ReactNode } from "react";
@@ -32,6 +33,12 @@ export function figMin(min: number): Figure {
   return { value: `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, "0")}` : ""}` };
 }
 
+/** Two decimals, for a distance the phone measured. */
+export const figFar = (m: number, sys: UnitSystem): Figure => ({ value: kmToDisplay(m / 1000, sys, 2).toFixed(2), unit: distanceUnit(sys) });
+/** Up and down, in metres or feet. */
+export const climbToDisplay = (m: number, sys: UnitSystem): number => (sys === "imperial" ? m / 0.3048 : m);
+export const figClimb = (m: number, sys: UnitSystem): Figure => ({ value: Math.round(climbToDisplay(m, sys)).toLocaleString(), unit: sys === "imperial" ? "ft" : "m" });
+export const distanceName = (m: number): string => DISTANCES.find((x) => x.m === m)?.name ?? `${Math.round(m)}\u00a0m`;
 export const figKm = (km: number, sys: UnitSystem): Figure => ({ value: kmToDisplay(km, sys, 1).toFixed(1), unit: distanceUnit(sys) });
 
 const perUnit = (secPerKm: number, sys: UnitSystem): number => (sys === "imperial" ? secPerKm * KM_PER_MI : secPerKm);
@@ -99,6 +106,7 @@ const kg = (v: number, sys: UnitSystem) => joinFig(figKg(v, sys, 1));
 const km = (v: number, sys: UnitSystem) => joinFig(figKm(v, sys));
 const pace = (v: number, sys: UnitSystem) => joinFig(figPace(v, sys));
 
+const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 export function bestLine(b: Best, sys: UnitSystem): string {
   switch (b.kind) {
     case "est1rm": return `${b.name}: best est. 1RM ${kg(b.kg, sys)}, up from ${kg(b.prevKg, sys)}`;
@@ -107,6 +115,7 @@ export function bestLine(b: Best, sys: UnitSystem): string {
     case "longest": return `Longest ${b.noun} so far: ${km(b.km, sys)}, up from ${km(b.prevKm, sys)}`;
     case "longestTime": return `Longest ${b.noun} so far: ${joinFig(figMin(b.min))}, up from ${joinFig(figMin(b.prevMin))}`;
     case "fastest": return `Fastest ${b.noun} so far: ${pace(b.secPerKm, sys)}, was ${pace(b.prevSecPerKm, sys)}`;
+    case "stretch": return `Fastest ${lower(distanceName(b.m))} so far: ${fmtClock(b.sec)}, was ${fmtClock(b.prevSec)}`;
   }
 }
 
@@ -137,6 +146,7 @@ export function recordOf(b: Best, sys: UnitSystem): { title: string; by: string 
     case "longest": { const f = figKm(b.km - b.prevKm, sys); return { title: `Longest ${b.noun} so far`, by: Number(f.value) ? `${joinFig(f)} farther` : null }; }
     case "longestTime": return { title: `Longest ${b.noun} so far`, by: `${joinFig(figMin(b.min - b.prevMin))} longer` };
     case "fastest": return { title: `Fastest ${b.noun} so far`, by: `${Math.round(perUnit(b.prevSecPerKm - b.secPerKm, sys))}\u00a0s/${distanceUnit(sys)} faster` };
+    case "stretch": return { title: `Fastest ${lower(distanceName(b.m))} so far`, by: `${fmtClock(b.sec)}, ${Math.round(b.prevSec - b.sec)}\u00a0s faster` };
   }
 }
 

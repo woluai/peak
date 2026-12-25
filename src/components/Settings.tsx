@@ -1,7 +1,7 @@
 // Peak — settings: units, how a workout behaves, and your data: in from Hevy, out to a file and back.
 
 import { useMemo, useState, type ReactNode } from "react";
-import { usePeak } from "../store";
+import { usePeak, usualTitle } from "../store";
 import { C } from "../theme";
 import { GhostButton, PrimaryButton, Section, Sheet, Stepper, heroNum, nums, proseStyle, unitStyle } from "./ui";
 import { Choice, Menu, MenuItem } from "./Menu";
@@ -14,9 +14,11 @@ import { count, fmtDay, fmtShort } from "./feed/format";
 import { muscleLabel } from "../data/exerciseCatalog";
 import { holds, readHevy, withHevy, writeHevy, type NameMatch } from "../data/hevy";
 import { readBackup } from "../data/migration";
+import { readGpx, withRuns } from "../data/gpx";
+import { runsOf } from "../data/runs";
 import { fmtClock } from "../units";
 import { localDayKey } from "../utils/date";
-import { pickText, saveText } from "../utils/file";
+import { pickText, pickTexts, saveText } from "../utils/file";
 import { MAX_REST, REST_STEP, Z_INDEX } from "../constants/ui";
 import type { PeakData, UnitSystem } from "../types";
 
@@ -40,6 +42,22 @@ function Main() {
     setSaid(next ? null : <span style={{ color: C.error }}>That file isn't a backup from Peak.</span>);
     if (next) s.set({ restoring: next });
   };
+  const backUp = async () => {
+    const runs = await runsOf(sessions.filter((x) => x.run).map((x) => x.id));
+    await keep(`peak-backup-${localDayKey()}.json`, JSON.stringify({ ...s.data, runs }), "application/json");
+  };
+  const addRuns = async () => {
+    const texts = await pickTexts(".gpx,application/gpx+xml");
+    if (!texts.length) return;
+    const found = texts.map(readGpx).filter((x) => x != null).map((x) => ({ ...x, title: x.title || usualTitle("Cardio", x.points[0].t).replace("cardio", x.activity) }));
+    const { data, added, had } = withRuns(s.data, found), bad = texts.length - found.length;
+    if (added) s.replaceData(data, `${count(added, "run")} imported`);
+    setSaid([
+      had && `${count(had, "run")} already here.`,
+      bad && `${count(bad, "file")} couldn't be read. A run needs to be a .gpx file with the time at each point.`,
+    ].filter(Boolean).join(" ") || null);
+  };
+  const { native } = s.recorder ?? {};
   return (
     <Page z={Z_INDEX.page} back="You" onBack={() => s.set({ settingsOpen: false })} title="Settings">
       <div style={{ marginTop: 12 }}>
@@ -56,16 +74,21 @@ function Main() {
         <CheckRow on={settings.keepAwake} onClick={() => s.setSettings({ keepAwake: !settings.keepAwake })} title="Keep the screen on" />
         <CheckRow on={settings.rpe} onClick={() => s.setSettings({ rpe: !settings.rpe })} title="RPE column" sub="How hard each set felt, from 1 to 10" />
       </Section>
+      <Section name="Running">
+        {s.recorder && <CheckRow on={settings.autoPause} onClick={() => s.setSettings({ autoPause: !settings.autoPause })} title="Pause when I stop" />}
+        {native && <CheckRow on={settings.runVoice} onClick={() => s.setSettings({ runVoice: !settings.runVoice })} title={`Say each ${unitSystem === "imperial" ? "mile" : "kilometer"}`} />}
+        <CheckRow on={settings.streets} onClick={() => s.setSettings({ streets: !settings.streets })} title="Streets on maps" sub="The map services see which areas you look at, replays included" />
+      </Section>
       <Section name="Your data">
         <p style={{ ...proseStyle, marginTop: -4 }}>{sessions.length ? `Your ${count(sessions.length, "workout")} ${sessions.length === 1 ? "is" : "are"} kept on this device and nowhere else. A backup is one file with everything in it.` : "What you log is kept on this device and nowhere else."}</p>
         {s.saveFailed && <p role="alert" style={{ ...proseStyle, color: C.error }}>Storage here is full, so your latest changes aren't saved. Back up before you close Peak.</p>}
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
-          <GhostButton onClick={() => void keep(`peak-backup-${localDayKey()}.json`, JSON.stringify(s.data), "application/json")}>Back up</GhostButton>
+          <GhostButton onClick={() => void backUp()}>Back up</GhostButton>
           <GhostButton onClick={() => void restore()}>Restore</GhostButton>
           <GhostButton onClick={() => void keep(`peak-workouts-${localDayKey()}.csv`, writeHevy(sessions, unitSystem), "text/csv")}>Export as CSV</GhostButton>
         </div>
         <p aria-live="polite" style={{ ...proseStyle, margin: said ? "10px 0 0" : 0, overflowWrap: "anywhere" }}>{said}</p>
-        <div style={{ marginTop: 10 }}><LinkRow onClick={() => s.set({ importOpen: true })}>Import from Hevy</LinkRow></div>
+        <div style={{ marginTop: 10 }}><LinkRow onClick={() => s.set({ importOpen: true })}>Import from Hevy</LinkRow><LinkRow onClick={() => void addRuns()}>Import runs from GPX files</LinkRow></div>
       </Section>
       {s.restoring && <Restore next={s.restoring} />}
     </Page>

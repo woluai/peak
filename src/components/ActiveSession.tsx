@@ -182,18 +182,21 @@ export function MiniSessionBar() {
   if (!show) return null;
   const { done } = tally(a.exercises, s.data.unitSystem, null, true);
   const left = a.restEndsAt != null ? secondsTo(a.restEndsAt, now) : null;
+  return <MiniBar title={a.title || "Workout in progress"} onClick={() => s.set({ activeOpen: true })}
+    line={`${left == null ? fmtClock(secondsSince(a.startedAt, now)) : left ? `Rest ${fmtClock(left)}` : "Rest over"} · ${done} set${done === 1 ? "" : "s"} done`} />;
+}
+
+export function MiniBar({ title, line, action = "Resume", onClick }: { title: string; line: string; action?: string; onClick: () => void }) {
   return (
-    <button className="pk-press" onClick={() => s.set({ activeOpen: true })} style={{
+    <button className="pk-press" onClick={onClick} style={{
       position: "absolute", left: 12, right: 12, bottom: "calc(env(safe-area-inset-bottom) + 84px)", zIndex: Z_INDEX.miniBar, display: "flex", alignItems: "center", gap: 12, padding: "10px 14px",
       borderRadius: radius.lg, border: "none", background: C.overlay, boxShadow: "0 12px 32px -12px rgba(0,0,0,0.7)", cursor: "pointer", textAlign: "left",
     }}>
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: "block", fontSize: 15, fontWeight: 600, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.title || "Workout in progress"}</span>
-        <span style={{ ...nums, display: "block", fontSize: 14, lineHeight: "19px", color: C.inkDust }}>
-          {left == null ? fmtClock(secondsSince(a.startedAt, now)) : left ? `Rest ${fmtClock(left)}` : "Rest over"} · {done} set{done === 1 ? "" : "s"} done
-        </span>
+        <span style={{ display: "block", fontSize: 15, fontWeight: 600, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</span>
+        <span style={{ ...nums, display: "block", fontSize: 14, lineHeight: "19px", color: C.inkDust }}>{line}</span>
       </span>
-      <span style={{ fontSize: 15, fontWeight: 600, color: C.ink, flexShrink: 0 }}>Resume</span>
+      <span style={{ fontSize: 15, fontWeight: 600, color: C.ink, flexShrink: 0 }}>{action}</span>
     </button>
   );
 }

@@ -11,6 +11,7 @@ import type { Effort, LadderSet } from "../../engine/feed";
 import type { SessionMuscleShare } from "../../engine/sessionDetail";
 import type { RunMap, UnitSystem } from "../../types";
 import { figKm, figPace, type StatFigure } from "./format";
+import { MAP_W, placeOn, viewOf } from "../../engine/runMap";
 
 export function Stats({ items, size = 24 }: { items: (StatFigure & { label: string })[]; size?: number }) {
   return (
@@ -130,20 +131,33 @@ export function EffortBars({ efforts, sys, h = 56 }: { efforts: Effort[]; sys: U
   );
 }
 
-/** Where a run went: quiet teal streets, the route in coral. Runs to both edges of its box; `fade` dissolves the bottom. */
-export function RouteMap({ map, h = 180, fade }: { map: RunMap; h?: number; fade?: boolean }) {
+/** Where a run went: quiet teal streets, the route in coral. Runs to both edges of its box; `fade` dissolves the bottom.
+ *  `dot` is one place on it, while a chart below is being read. */
+export function RouteMap({ map, h = 180, fade, dot }: { map: RunMap | null; h?: number; fade?: boolean; dot?: { lat: number; lon: number } | null }) {
   const mask = fade ? "linear-gradient(#000 45%, transparent 97%)" : undefined;
+  const view = map?.box ? viewOf(map.box, h, fade) : [0, 0, MAP_W, 180];
+  const at = map?.proj && dot ? placeOn(dot, map.proj) : null;
+  // Lines keep their width however far the map is zoomed.
+  const line = (d: string, stroke: string, strokeWidth: number) => d && <path d={d} stroke={stroke} strokeWidth={strokeWidth} vectorEffect="non-scaling-stroke" />;
   return (
-    <svg viewBox="0 0 390 180" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Map of the route" style={{ display: "block", width: "100%", height: h, background: C.panel, WebkitMaskImage: mask, maskImage: mask }}>
-      <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-        <path d={map.lanes} stroke={C.overlay} strokeWidth={1.5} />
-        <path d={map.parks} fill={C.body} />
-        <path d={map.water} stroke={C.ground} strokeWidth={15} />
-        <path d={map.roads} stroke={C.easy} strokeWidth={4} />
-        <path d={map.route} stroke={C.panel} strokeWidth={8} />
-        <path d={map.route} stroke={C.accent} strokeWidth={3.5} />
-      </g>
-    </svg>
+    <div style={{ position: "relative", height: h, background: C.panel, WebkitMaskImage: mask, maskImage: mask }}>
+      {map && (
+        <svg viewBox={view.join(" ")} preserveAspectRatio="xMidYMid slice" role="img" aria-label="Map of the route" style={{ display: "block", width: "100%", height: h }}>
+          <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+            {!map.box && line(map.lanes, C.overlay, 1.5)}
+            <path d={map.parks} fill={C.body} />
+            {map.lakes && <path d={map.lakes} fill={C.ground} />}
+            {line(map.water, C.ground, map.box ? 4 : 15)}
+            {map.box && line(map.lanes, C.overlay, 1.5)}
+            {line(map.roads, C.easy, map.box ? 2.5 : 4)}
+            {line(map.route, C.panel, 8)}
+            {line(map.route, C.accent, 3.5)}
+          </g>
+          {at && <path d={`M${at[0]} ${at[1]}h0`} stroke={C.ink} strokeWidth={13} strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
+        </svg>
+      )}
+      {map?.box && map.roads && <span style={{ position: "absolute", right: 10, [fade ? "top" : "bottom"]: 6, fontSize: 11, lineHeight: "14px", color: C.inkWorn }}>© OpenMapTiles © OpenStreetMap</span>}
+    </div>
   );
 }
 

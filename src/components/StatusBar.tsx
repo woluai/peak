@@ -1,6 +1,7 @@
 import { C, mono } from "../theme";
 
-// Simulated iOS status bar + dynamic-island notch (part of the Peak aesthetic).
+// Simulated iOS status bar + dynamic-island notch (part of the Peak aesthetic). On a real phone only the
+// strip behind the phone's own is drawn (styles.css → .status-mock).
 export function StatusBar() {
   return (
     <>
@@ -20,8 +21,8 @@ export function StatusBar() {
           pointerEvents: "none",
         }}
       >
-        <div style={{ fontFamily: mono, fontSize: 15, fontWeight: 700, color: C.ink, letterSpacing: "-0.5px" }}>9:41</div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <div className="status-mock" style={{ fontFamily: mono, fontSize: 15, fontWeight: 700, color: C.ink, letterSpacing: "-0.5px" }}>9:41</div>
+        <div className="status-mock" style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <div style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 11 }}>
             {[5, 7, 9, 11].map((h) => (
               <div key={h} style={{ width: 3, height: h, background: C.ink, borderRadius: 1 }} />
@@ -37,6 +38,7 @@ export function StatusBar() {
         </div>
       </div>
       <div
+        className="status-mock"
         style={{
           position: "absolute",
           top: 11,

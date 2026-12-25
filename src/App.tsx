@@ -15,6 +15,8 @@ import { Settings } from "./components/Settings";
 import { RoutineBuilder } from "./components/RoutineBuilder";
 import { WeeklyPlanEditor } from "./components/WeeklyPlanEditor";
 import { ActiveSession, MiniSessionBar } from "./components/ActiveSession";
+import { MiniRunBar, RunScreen } from "./components/run/RunScreen";
+import { RunMapPage, RunsPage } from "./components/run/Runs";
 import { ExerciseDetail } from "./components/ExerciseDetail";
 import { SessionDetail } from "./components/SessionDetail";
 import { GoalDetail } from "./components/GoalDetail";
@@ -56,14 +58,18 @@ export function Screen() {
       <RoutineBuilder />
       <WeeklyPlanEditor />
       <MiniSessionBar />
+      <MiniRunBar />
       <BottomNav />
       <Coach />
       <ActiveSession />
+      <RunScreen />
       <SessionDetail />
       <Finish />
       <StatDetail />
       <GoalDetail />
       <GradeTest />
+      <RunMapPage />
+      <RunsPage />
       <ExerciseDetail />
       <Standards />
       <SessionEditor />
@@ -76,7 +82,7 @@ export function Screen() {
 /** Over everything: a way to take back the last change, and a warning when nothing can be saved. */
 function Bars() {
   const s = usePeak();
-  const bottom = s.activeSession && !s.activeOpen ? 152 : 104;
+  const bottom = (s.activeSession && !s.activeOpen) || (s.activeRun && !s.runOpen) ? 152 : 104;
   if (s.saveFailed && s.undo) return <UndoBar text={`${s.undo.text}, but not saved: storage here is full.`} onUndo={s.undoLast} bottom={bottom} z={Z_INDEX.modal} />;
   if (s.saveFailed && !s.settingsOpen) return <UndoBar text="Your latest changes aren't saved: storage here is full." action="Back up" onUndo={() => s.set({ settingsOpen: true })} bottom={bottom} z={Z_INDEX.modal} />;
   return <UndoBar key={s.undo?.text} text={s.undo?.text ?? null} onUndo={s.undoLast} onGone={s.clearUndo} bottom={bottom} z={Z_INDEX.modal} />;

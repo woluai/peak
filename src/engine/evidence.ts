@@ -2,7 +2,8 @@
 // not only with a formal test. Lifts have their own file (ranks.ts). PURE given (sessions, asOf).
 //
 //   reps    the best single set of a max-rep move is a floor on the max
-//   runs    a run of 3 km or more implies a 5 km time (Riegel: t2 = t1 · (d2/d1)^1.06)
+//   runs    a run of 3 km or more implies a 5 km time (Riegel: t2 = t1 · (d2/d1)^1.06), and a recorded
+//           one also shows the quickest 5 km inside it
 
 import type { LeafId, Session } from "../types";
 import { LEAF_BY_ID } from "../data/capabilityTree";
@@ -17,6 +18,7 @@ const REPS_LEAF: Record<string, LeafId> = {
 const RUN_LEAF = "aerobic.5k";
 const RUN_KM = 5;
 const MIN_RUN_KM = 3; // shorter runs say little about 5 km
+const FASTEST = 755;   // seconds, the 5 km world record (12:35, Cheptegei 2020): quicker was a car or a bike
 
 const DAY_MS = 86_400_000;
 
@@ -30,9 +32,12 @@ function claims(s: Session): { leafId: LeafId; value: number; setIds: string[] }
   const ran = s.activity === "run" || (!s.activity && /\b(run|jog)/i.test(s.title));
   for (const c of cardioOf(s)) {
     if (!(c.exerciseId ? c.exerciseId === "run" : ran)) continue;
-    if (c.km >= MIN_RUN_KM && c.min > 0) out.push({ leafId: RUN_LEAF, value: c.min * 60 * (RUN_KM / c.km) ** 1.06, setIds: [c.id] });
+    // A recorded run is judged by the clock on the wall: standing still doesn't make a 5 km faster.
+    const sec = s.run?.elapsedSec ?? c.min * 60, five = s.run?.bests.find((b) => b.m === RUN_KM * 1000);
+    if (c.km >= MIN_RUN_KM && sec > 0) out.push({ leafId: RUN_LEAF, value: sec * (RUN_KM / c.km) ** 1.06, setIds: [c.id] });
+    if (five) out.push({ leafId: RUN_LEAF, value: five.sec, setIds: [c.id] });
   }
-  return out;
+  return out.filter((x) => x.leafId !== RUN_LEAF || x.value >= FASTEST);
 }
 
 /**

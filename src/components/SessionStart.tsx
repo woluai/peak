@@ -5,7 +5,7 @@ import { usePeak } from "../store";
 import { C } from "../theme";
 import { GhostButton, PrimaryButton, Section, nums, proseStyle } from "./ui";
 import { Menu, MenuItem } from "./Menu";
-import { RowText, plain } from "./list";
+import { LinkRow, RowText, plain } from "./list";
 import { Page } from "./Page";
 import { fmtShort } from "./feed/format";
 import { BUILTIN_ROUTINES } from "../data/routines";
@@ -23,8 +23,10 @@ export function StartWorkout() {
     <Page z={Z_INDEX.page} back={s.tab[0].toUpperCase() + s.tab.slice(1)} onBack={() => s.set({ startOpen: false })} title="Start a workout"
       foot={live
         ? <PrimaryButton onClick={() => s.set({ startOpen: false, activeOpen: true })}>Resume {live.title || "your workout"}</PrimaryButton>
+        : s.activeRun ? <PrimaryButton onClick={() => s.openRun()}>Resume your {s.activeRun.activity}</PrimaryButton>
         : <PrimaryButton onClick={() => s.startSession()}>Start an empty workout</PrimaryButton>}>
-      {live && <p style={{ ...proseStyle, marginTop: 4 }}>Finish the one that's running before you start another.</p>}
+      {!live && !s.activeRun && s.recorder && <div style={{ marginTop: 4 }}><LinkRow onClick={() => s.openRun()}>Record a run</LinkRow></div>}
+      {(live || s.activeRun) && <p style={{ ...proseStyle, marginTop: 4 }}>Finish the one that's running before you start another.</p>}
       {folders.map((folder, i) => (
         <Section key={folder} name={folder || "Your routines"} top={i ? 32 : 24}>
           {routines.filter((r) => (r.folder ?? "") === folder).map((r) => <Routine key={r.id} r={r} />)}
@@ -57,7 +59,7 @@ function Routine({ r }: { r: RoutineDef }) {
         <button type="button" className="pk-press" aria-expanded={open} onClick={() => setOpen(!open)} style={{ ...plain, flex: 1, minWidth: 0, display: "flex", alignItems: "center", minHeight: 56 }}>
           <RowText title={r.name} sub={`${n} exercise${n === 1 ? "" : "s"}${last ? `, last done ${fmtShort(last.createdAt)}` : ""}`} />
         </button>
-        {!s.activeSession && <GhostButton onClick={() => s.startSession({ routineId: r.id })}>Start</GhostButton>}
+        {!s.activeSession && !s.activeRun && <GhostButton onClick={() => s.startSession({ routineId: r.id })}>Start</GhostButton>}
         <span style={{ marginRight: -8 }}>
           <Menu label={`${r.name}, options`}>
             {!r.builtIn && <MenuItem onClick={() => s.openRoutineEditor(r.id)}>Edit</MenuItem>}

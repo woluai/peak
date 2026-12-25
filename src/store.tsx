@@ -1,5 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { load, loadSync, save, watch, loadSyncAt, loadAt, saveAt, removeAt, watchAt, ACTIVE_SESSION_KEY } from "./storage";
+import { load, loadSync, save, watch, loadSyncAt, loadAt, saveAt, removeAt, watchAt, ACTIVE_RUN_KEY, ACTIVE_SESSION_KEY } from "./storage";
+import { recorder as phone, type Recorder, type Seen } from "./gps";
+import { emptyTrash, saveRun, trashRun, type Runs } from "./data/runs";
+import { TOP_SPEED, encodeTrack, goalIn, statsOf, type TrackPoint } from "./engine/run";
+import { activityNoun } from "./engine/sessionDetail";
+import { KM_PER_MI } from "./units";
 import { ROUTINE_BY_ID } from "./data/routines";
 import { uid } from "./utils/id";
 import { nowISO, localDayKey } from "./utils/date";
@@ -19,7 +24,7 @@ import {
   type DimensionRollup,
   type LiftRank,
 } from "./engine";
-import { awardFor, reAward, replayLifts, withAwards, type StatId } from "./engine/game";
+import { awardFor, planItemText, reAward, replayLifts, withAwards, type StatId } from "./engine/game";
 import type {
   CardioActivity,
   PeakData,
@@ -41,6 +46,7 @@ import type {
   MethodologyNote,
   RoutineDef,
   RoutineExercise,
+  RunStats,
   WeeklyPlan,
   WeeklyPlanItem,
 } from "./types";
@@ -73,6 +79,11 @@ export type UIState = {
   goalOpen: DimensionId | null;      // the new-goal sheet, at this area (null = closed)
   startOpen: boolean;                // the "start a workout" chooser
   activeOpen: boolean;               // the full-screen live Gym session
+  runOpen: boolean;                  // the run screen, before a run and during it
+  runPlan: RunPlan | null;           // what it opens on, from the plan
+  runsOpen: boolean;                 // best times, and everywhere you've run
+  mapId: string | null;              // a run's map over its page (null = closed)
+  mapPlay: boolean;                  // it opens already replaying
   routineEditorOpen: boolean;        // the routine builder
   routineEditId: string | null;      // null = building a new routine
   routineSeed: RoutineSeed | null;   // …and what it starts with, when it comes from a workout
@@ -113,6 +124,11 @@ const INITIAL_UI: UIState = {
   goalOpen: null,
   startOpen: false,
   activeOpen: false,
+  runOpen: false,
+  runPlan: null,
+  runsOpen: false,
+  mapId: null,
+  mapPlay: false,
   routineEditorOpen: false,
   routineEditId: null,
   routineSeed: null,
@@ -147,6 +163,11 @@ export type ActiveSession = {
   timing?: { exId: string; setId: string; from: number; target: number } | null;  // a set on the clock: epoch ms it starts (a few seconds ahead, for the lead-in) and the seconds to aim for, 0 for none
 };
 
+/** What a run is for: a name, and how far or how long. */
+export type RunPlan = { title?: string; activity?: CardioActivity; m?: number; sec?: number };
+/** The run being recorded. Where it has gone is the recorder's (gps.ts). */
+export type ActiveRun = RunPlan & { activity: CardioActivity; startedAt: string };
+
 // ── Action inputs ─────────────────────────────────────────────────────────────
 export type OnboardInput = {
   sex: Sex;
@@ -170,6 +191,8 @@ export type SessionInput = {
   notes?: string;
   programId?: string;          // FK → RoutineDef.id when committed from a routine
   at?: string;                 // ISO-8601, when it ended; now when left out
+  id?: string;                 // for a recorded run, whose route is already kept under it
+  run?: RunStats;
 };
 export type GoalInput = Pick<GoalV3, "name" | "dimension" | "target">;
 export type RoutineDraft = { id?: string; name: string; focus?: string; folder?: string; exercises: RoutineExercise[] };
@@ -216,7 +239,15 @@ export type PeakStore = UIState & {
   removeMeasurement: (id: string) => void;
   saveExercise: (ex: ExerciseDef) => void;
   archiveExercise: (id: string) => void;
-  replaceData: (next: PeakData, text: string) => void;  // a restore or an import, which Undo takes back
+  replaceData: (next: PeakData & { runs?: Runs }, text: string) => void;  // a restore or an import, which Undo takes back
+  // ── The run ──
+  recorder: Recorder | null;         // null where Peak can't record one
+  activeRun: ActiveRun | null;
+  openRun: (plan?: RunPlan) => void;
+  beginRun: (run: Omit<ActiveRun, "startedAt">) => void;
+  /** False when it couldn't be kept; it's still being held then. */
+  finishRun: (input: { title: string; notes: string; points: TrackPoint[]; sec: number }) => Promise<boolean>;
+  discardRun: () => void;
   // ── The live workout ──
   /** Empty, from a routine, or like a workout you've logged before. */
   startSession: (opts?: { routineId?: string; title?: string; from?: Session }) => void;
@@ -242,7 +273,7 @@ export type PeakStore = UIState & {
 const Ctx = createContext<PeakStore | null>(null);
 
 /** Fixed sample state for the design doc: nothing is read from or written to storage. */
-export type Demo = { data: PeakData; ui?: Partial<UIState>; activeSession?: ActiveSession; following?: Post[] };
+export type Demo = { data: PeakData; ui?: Partial<UIState>; activeSession?: ActiveSession; following?: Post[]; run?: { active: ActiveRun | null; seen: Seen } };
 
 const fromStorage = (d: PeakData | null) => {
   registerExercises(d?.customExercises ?? []);
@@ -251,6 +282,10 @@ const fromStorage = (d: PeakData | null) => {
   const aged = biometric ? { ...log, biometric: { ...biometric, build: snapshotBuild(biometric.build, null, at) } } : log;
   return recomputeAll(replayLifts(aged, at), at);
 };
+
+const still = async () => {};
+/** The recorder in the design doc: one moment, held. */
+const held = (seen: Seen): Recorder => ({ native: true, poll: async () => seen, watch: still, unwatch: still, start: still, pause: still, resume: still, clear: still });
 
 /** "Morning workout": what a workout is called until you name it. */
 export const usualTitle = (type: WorkoutType, at: number): string => {
@@ -268,6 +303,9 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
   // Live Gym session — persisted under its own key so a reload mid-workout is safe.
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(() => (demo ? demo.activeSession ?? null : loadSyncAt<ActiveSession>(ACTIVE_SESSION_KEY)));
   const [activeHydrated, setActiveHydrated] = useState<boolean>(() => loadSyncAt<ActiveSession>(ACTIVE_SESSION_KEY) !== null || typeof window === "undefined");
+  const [activeRun, setActiveRun] = useState<ActiveRun | null>(() => (demo ? demo.run?.active ?? null : loadSyncAt<ActiveRun>(ACTIVE_RUN_KEY)));
+  const recorder = useMemo(() => (demo ? held(demo.run?.seen ?? { access: "ok", here: null, rows: [] }) : phone), []);
+  const runRef = useRef(activeRun); runRef.current = activeRun;
   const [undo, setUndo] = useState<Undo | null>(null);
   const [failed, setFailed] = useState({ data: false, active: false });
   const dataRef = useRef(data); dataRef.current = data;
@@ -320,6 +358,12 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
   }, []);
 
   useEffect(() => {
+    if (!demo) void loadAt<ActiveRun>(ACTIVE_RUN_KEY).then((r) => { if (r && !runRef.current) setActiveRun(r); });
+  }, []);
+  // Routes of workouts deleted before this start.
+  useEffect(() => { if (hydrated && !demo) void emptyTrash(new Set(dataRef.current.sessions.map((x) => x.id))); }, [hydrated]);
+
+  useEffect(() => {
     if (!activeHydrated || demo || activeSession === savedActive.current) return;
     const id = setTimeout(() => void keepActive(activeSession), 250);
     return () => clearTimeout(id);
@@ -356,7 +400,7 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
 
     const logSession = (input: SessionInput) => {
       if (!dataRef.current.biometric) return;
-      const id = uid("session");
+      const id = input.id ?? uid("session");
       const at = input.at ?? nowISO();
       const localDay = localDayKey(new Date(at));
       update((d) => {
@@ -376,6 +420,7 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
           durationMin: input.durationMin,
           notes: input.notes?.trim() || undefined,
           activity: input.activity,
+          ...(input.run ? { run: input.run } : {}),
         };
         const award = awardFor(session, d.sessions.filter((x) => x.createdAt <= at), d);
         return { ...d, sessions: newestFirst([{ ...session, award }, ...d.sessions]) };
@@ -401,11 +446,20 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
     const saveMeasurement = (m: Measurement) =>
       update((d) => withBody({ ...d, measurements: [m, ...d.measurements.filter((x) => x.id !== m.id)].sort((a, b) => b.at.localeCompare(a.at)) }));
 
-    // Start one planned session: a gym day opens the live workout, anything else opens
-    // the log, since Peak doesn't record runs itself yet. A live session is never
-    // overwritten; it is resumed instead.
+    const openRun = (plan?: RunPlan) => set({ startOpen: false, runOpen: true, runPlan: plan ?? null });
+    const setRun = (run: ActiveRun | null) => {
+      runRef.current = run;
+      setActiveRun(run);
+      if (!demo) void (run ? saveAt(ACTIVE_RUN_KEY, run) : removeAt(ACTIVE_RUN_KEY));
+    };
+
+    // Start one planned session: a gym day opens the live workout, a run or a walk the run screen, and
+    // anything else the log. One that's already going is never overwritten; it is resumed instead.
     const startItem = (item: WeeklyPlanItem) => {
+      const { title = "", detail = "" } = planItemText(item, dataRef.current.routines), noun = activityNoun(title);
       if (activeRef.current) set({ activeOpen: true });
+      else if (runRef.current) openRun();
+      else if (item.type === "Cardio" && recorder && (noun === "run" || noun === "walk")) openRun({ title, activity: noun, ...goalIn(`${title} ${detail}`) });
       else if (item.type === "Gym") startSession({ routineId: item.routineId, title: item.routineId ? undefined : item.title });
       else set({ logOpen: true, logPreset: { type: item.type, title: item.title } });
     };
@@ -418,6 +472,31 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
       coachNews: !ui.coachSeen && !!missedLately(data, new Date()),
       following: demo?.following ?? [],
       activeSession,
+      recorder,
+      activeRun,
+      openRun,
+      beginRun: (run) => {
+        const sys = dataRef.current.unitSystem, { runVoice, autoPause } = dataRef.current.settings;
+        setUndo(null);
+        setRun({ ...run, startedAt: nowISO() });
+        void recorder?.start({ top: TOP_SPEED[run.activity] ?? 9, unit: sys === "imperial" ? KM_PER_MI * 1000 : 1000, word: sys === "imperial" ? "mile" : "kilometer", voice: runVoice, autoPause });
+      },
+      finishRun: async ({ title, notes, points, sec }) => {
+        const run = runRef.current, end = points[points.length - 1];
+        if (!run || !end) return false;
+        const id = uid("session");
+        // The route first: the phone lets go of its copy only once this one is safe.
+        if (!demo && !(await saveRun(id, { track: encodeTrack(points) }))) return false;
+        logSession({
+          id, type: "Cardio", activity: run.activity, title, notes, at: new Date(end.t).toISOString(), durationMin: Math.max(1, Math.round(sec / 60)),
+          cardio: [{ distanceKm: end.d / 1000, durationMin: sec / 60, avgHr: null }], run: statsOf(points, sec),
+        });
+        setRun(null);
+        set({ runOpen: false });
+        void recorder?.clear();
+        return true;
+      },
+      discardRun: () => { setRun(null); set({ runOpen: false }); void recorder?.clear(); },
       undo,
       undoLast: () => {
         if (undo?.data) { registerExercises(undo.data.customExercises); setData(undo.data); }
@@ -498,9 +577,9 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
             localDay: localDayKey(new Date(at)),
             entries,
             award: reAward(prev.award, entries),
-            cardio: toCardio(input.cardio),
+            cardio: prev.run ? prev.cardio : toCardio(input.cardio), // what was recorded isn't typed over
             activity: input.activity ?? prev.activity,
-            durationMin: input.durationMin,
+            durationMin: prev.run ? prev.durationMin : input.durationMin,
             notes: input.notes?.trim() || undefined,
           };
           return { ...d, sessions: newestFirst(d.sessions.map((x) => (x === prev ? next : x))) };
@@ -510,6 +589,7 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
 
       // Delete a logged session and close any view pointing at it.
       removeSession: (id) => {
+        if (!demo && dataRef.current.sessions.find((x) => x.id === id)?.run) void trashRun(id);
         undoable("Workout deleted", (d) => ({ ...d, sessions: d.sessions.filter((x) => x.id !== id) }));
         set({ sessionDetailId: null, sessionEditId: null, finishedId: null });
       },
@@ -553,8 +633,9 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
         registerExercises(own);
         set({ exDetail: null });
       },
-      replaceData: (next, text) => {
+      replaceData: ({ runs, ...next }, text) => {
         const was = dataRef.current;
+        if (!demo) void (async () => { for (const [id, file] of Object.entries(runs ?? {})) if (typeof file?.track === "string" && !(await saveRun(id, file))) report("data", false); })();
         setData(fromStorage(next));
         setUndo({ text, data: was });
       },
@@ -650,7 +731,7 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
         update((d) => ({ ...d, unitSystem: sys }));
       },
     };
-  }, [ui, data, hydrated, derived, activeSession, undo, failed]);
+  }, [ui, data, hydrated, derived, activeSession, activeRun, undo, failed]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }
