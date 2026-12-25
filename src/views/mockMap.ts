@@ -1,5 +1,5 @@
 // An invented neighbourhood for the sample runs (views.html only): bent street grid, a river,
-// a few parks, and a route that keeps to the streets. Peak records no GPS.
+// a few parks, and a route that keeps to the streets. Runs recorded with Peak have real ones (sampleRun.ts).
 import type { RunMap } from "../types";
 
 type Node = [col: number, row: number];
