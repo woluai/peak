@@ -13,12 +13,13 @@ retired: the current visual system is [`DESIGN.md`](DESIGN.md) (flat dark teal, 
 
 ## Features
 
-Three tabs, plus a coach you open from the top right of each:
+Four tabs, plus a coach you open from the top right of each:
 
 - **Home**: your streak of weeks, this week's days, and the people you follow (your own workouts until
   accounts exist).
 - **Train**: start a workout, log a past one, and your routines. With a goal and a weekly plan, the week by day
   and each session with its own Start; neither is needed to log.
+- **Food**: what you ate today against your targets, meal by meal.
 - **You**: your rank, six stats on a spider graph, recovery, your weight and body fat with your goals for them, everything
   you've logged, your measurements, and settings.
 - **Coach**: a chat built on rules and your own numbers. No model is called yet ([`docs/LATER.md`](docs/LATER.md)).
@@ -54,6 +55,16 @@ Three tabs, plus a coach you open from the top right of each:
   times in it is a plan, not a run, and is left out.
 - Free to run: the GPS is the phone's, and streets come from [OpenFreeMap](https://openfreemap.org) with no key or account.
 
+### Food
+
+- **Log a food in one tap**: each meal lists what you usually have, as you last had it, and the whole meal can be repeated.
+  5,000 foods are built in, with cups, slices, grams and ounces. Add your own, or look a packaged one up by name or barcode.
+- **Targets** for calories, protein, carbs and fat from your body, how active you are and your weight goal. After a week they're
+  corrected by your own log. Or set your own, track protein alone, or have none.
+- **Averages and vitamins**: an average day over a week or a month, 21 vitamins and minerals against what you need, sodium and
+  saturated fat.
+- **The numbers** come from the USDA, the National Academies and Open Food Facts: [`docs/FOOD.md`](docs/FOOD.md).
+
 ### Ranks
 
 - **36 lifts have a rank from E to S**, against people who train, of your sex, height and age. Each has a table of what every
@@ -68,7 +79,8 @@ Three tabs, plus a coach you open from the top right of each:
 
 Nothing is hard-coded into the screens and nothing you log leaves the device. Drawing streets asks OpenFreeMap for the
 map around a run, so it sees the area but not the route. A replay asks for the map all along the route, and for USGS photos if you choose
-them, so those services could tell roughly where it went. Settings turns all of that off. The routes of recorded runs are kept
+them, so those services could tell roughly where it went. Settings turns all of that off.
+Searching packaged foods sends what you typed to Open Food Facts, and only when you press it. The routes of recorded runs are kept
 apart from the rest (`src/data/runs.ts`), and a backup holds both. Everything else lives in a single JSON document
 persisted **on-device**:
 
@@ -153,10 +165,10 @@ apps/peak/
 │   ├── types.ts, defaults.ts  # the stored document, and what a new user starts with
 │   ├── units.ts               # kg/lb, km/mi, durations
 │   ├── theme.ts, styles.css   # colour and type tokens; frame, responsive rules, keyframes
-│   ├── screens/               # Home, Train, You, Coach, Onboarding
+│   ├── screens/               # Home, Train, Food, You, Coach, Onboarding
 │   ├── components/            # pages and sheets; workout/ is the exercise card shared by live, past and routine
-│   ├── engine/                # everything worked out from the log: records, history, volume, ranks, plans
-│   ├── data/                  # exercises, muscles, benchmarks, Hevy's CSV in and out, migrations
+│   ├── engine/                # everything worked out from the log: records, history, volume, ranks, plans, food
+│   ├── data/                  # exercises, muscles, benchmarks, foods, Hevy's CSV in and out, migrations
 │   ├── viz/                   # Trend chart, Radar, body map, the wheel, the lift figure (fit/)
 │   ├── views/                 # /views.html: every screen and state, with sample data
 │   └── utils/, constants/, fonts/, mocks/

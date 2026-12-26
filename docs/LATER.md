@@ -10,7 +10,9 @@ decided and what brings it back. The detail stays in the linked doc.
 | **Social feed** (follow, like, comment, share) | Screens picked. Accounts, tables, privacy rules and build order are in [`SOCIAL.md`](SOCIAL.md) | The app itself feels right and you want friends on it |
 | **Session-end reveal, streak repair, widgets, weekly league** | Rules in [`HABIT.md`](HABIT.md). Mocks picked: Session A, Weekly A, League C, Widget B | The reveal is mostly UI, so it can come early. Widgets need the phone app |
 | **Real AI coach** | Direction in [`VISION.md`](VISION.md). The coach chat works from rules today and offers only questions it can answer; no model is called | The chat has been used for a while |
-| **Food and sleep tracking** | In the vision, left out of the app for now: screens show logged data only | Exercise is solid |
+| **More ways to log food** | Built: search, own foods, barcodes typed in, targets and vitamins ([`FOOD.md`](FOOD.md)). Not built: scanning a barcode with the camera (a native plugin and a camera permission), photos, recipes and saved meals, water, 12 weeks at a time, the coach reading it | You've logged for a few weeks and know which one you miss |
+| **Food out of the main document** | Everything is saved as one file on each change. A year of food adds about 700 KB; a tap still took under 15 ms with that much | Saving feels slow, or the browser version runs out of room (about 5 MB) |
+| **Sleep tracking** | In the vision, not in the app | Food is solid |
 | **Phone app** | The iPhone app builds and records runs. It isn't on TestFlight or the App Store, and Android isn't set up | You want it on other people's phones |
 
 ## Onboarding to learn from: Lyfta (noted 2026-12-26)
@@ -90,7 +92,7 @@ Nothing is blocked by these today.
 - **Social:** who reads abuse reports, and at what address? Minimum age?
   Suggested answers are in `SOCIAL.md` §10.
 - **Friends league:** stays off while SPEC Decision #9 (no social leaderboards) stands.
-- **Coach, nutrition depth, wearables:** open questions in `VISION.md`.
+- **Coach, wearables:** open questions in `VISION.md`.
 - **Name:** `SPEC.md` §7.5.
 - **How hard each grade is outside of lifts:** "Self-improvement as a game" in `VISION.md`. Lifts are settled
   ([`STANDARDS.md`](STANDARDS.md)).

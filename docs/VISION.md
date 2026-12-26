@@ -292,7 +292,7 @@ targets, nutrition and sleep tracking, HealthKit ingestion, the drift detector, 
    generation only. This comes first because the first 28 days decide retention.
 2. **Training rules**: single-run distance guard, RIR/RPE-driven progression (extends `progressionHint.ts`),
    weekly sets per muscle.
-3. **Nutrition + sleep**: HealthKit sleep and bodyweight with a smoothed trend; protein target from bodyweight;
+3. **Nutrition + sleep** (food log, protein and adaptive calorie targets built 2026-12-26, [`FOOD.md`](FOOD.md)): HealthKit sleep and bodyweight with a smoothed trend; protein target from bodyweight;
    quick calorie/protein log; adaptive expenditure (needs 2–3 weeks of intake + weight data before it's
    trustworthy, so it starts from a formula estimate).
 4. **Weekly review + drift detection**: wins first, adherence per pillar, pattern-based misses, fresh-start
@@ -305,7 +305,7 @@ range, what users do after a blunt coach message), as RESEARCH.md's "Prove it" s
 ## Open questions
 
 - Which model runs the coach, and does Peak call it through the Wolu gateway (unified-api)?
-- Nutrition depth: calories + protein only, or full macros? Photo logging?
+- ~~Nutrition depth: calories + protein only, or full macros?~~ **Both, your choice (2026-12-26):** full macros, protein alone or no targets ([`FOOD.md`](FOOD.md)). Photo logging is still open.
 - Wearables beyond HealthKit/Google Fit (Garmin, Whoop, Oura)?
 - ~~Should ethnicity be a covariate?~~ **No (2026-12-23).** At the same age and height, American groups differ from the average
   in grip strength by 7% at most, and people within one group by about 16%. See [`STANDARDS.md`](STANDARDS.md).

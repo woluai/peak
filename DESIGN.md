@@ -181,12 +181,14 @@ Archivo for everything (OFL, in `src/fonts/`), with tabular lining figures.
 - **Stepper** for a small exact count. Never a slider for a number someone already knows.
 - **Chip** only for a real choice or filter. Nothing that only informs has a filled shape.
 - **Undo bar:** the only bar that comes and goes. "Set removed · Undo", 6 s, one at a time. Act and offer Undo rather than asking first.
-- **Tabs:** Home, Train, You. The coach's head sits top right on all three and stays put while the page scrolls; wide eyes and a dot mean it noticed something. A live workout or run takes the whole screen; minimized, it's a bar above the tabs.
+- **Tabs:** Home, Train, Food, You. The coach's head sits top right on all four and stays put while the page scrolls; wide eyes and a dot mean it noticed something. A live workout or run takes the whole screen; minimized, it's a bar above the tabs.
 
 ## Screens
 
 - **Home:** weeks kept in a row on a coral peak, this week as discs, then the people you follow, or your own workouts until you follow someone.
 - **Train:** the main goal as a line to its target, the week as seven columns of discs (coral done, teal planned, dash rest), then the chosen day's sessions, each a picture with its own Start. Today's first Start is on the first screen. Two quiet buttons start anything else. Then the muscles this week's sets went to, in small.
+- **Food:** the day as a ring split into protein, carbs and fat, then four meals, each with its own +. A food is its name, how much, and one number. Going over a target looks the same as reaching it: no red, no warning. Someone tracking protein alone sees no calories on the day.
+- **Add food:** what this meal usually has, as you last had it, before anything is typed. + adds it in place and turns to ✓; the row itself opens how much. Looking outside the phone is its own button and says where it goes.
 - **You:** the spider graph and six rows, the body, what you weigh. Your workouts and exercises are the other two tabs.
 - **A stat:** letter and score, the line toward the next rank, what each rank takes.
 - **A goal:** where you are at 64px with what's left across from it, the line to the target, when. A weight or body fat goal has no letter or rank colour and no word that judges; under the healthy range or too low, it says so.
@@ -205,7 +207,8 @@ Archivo for everything (OFL, in `src/fonts/`), with tabular lining figures.
 
 - **Anything that looks like data is data.** Solid is what you did, ghost is planned or before, coral is yours.
 - **Charts:** three to five ghost gridlines, labels at the ends of lines instead of a legend, two text sizes. The value under your finger shows in the figure above it, never on hover alone. One point is no chart: show the number. Where a planned end exists the axis runs to it, so the gap is what's left.
-- **Rank:** the letter in its colour. A bar of six segments filled to the score, a thin tick for where it was. The ladder has a row per letter, the next one larger. No badges, shields, levels, XP, rings or gauges.
+- **Rank:** the letter in its colour. A bar of six segments filled to the score, a thin tick for where it was. The ladder has a row per letter, the next one larger. No badges, shields, levels, XP, rings or gauges. (The food ring is a day filling up, not a rank.)
+- **Macros:** protein coral, carbs pale teal, fat mid teal, in the ring, the bars and the averages.
 - **Spider graph:** one thin outline in your overall rank's colour, a dotted one for four weeks ago. An untested stat leaves a gap.
 - **Body map:** front and back, flat, in rank colours for strength or the coral ramp for work. A muscle with no score is an outline with no fill, so it can't pass for a weak one. Never red. One you can tap gets a white outline when you do.
 - **Sets per muscle:** a set counts once for the muscles it's for and half for the ones that help, planned or done, on every body, bar and list. Warm-ups don't count.
