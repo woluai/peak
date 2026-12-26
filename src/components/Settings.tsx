@@ -94,7 +94,7 @@ function Main() {
 
 const HOLDS: [string, (d: PeakData) => number][] = [
   ["Workouts", (d) => d.sessions.length], ["Routines", (d) => d.routines.length],
-  ["Own exercises", (d) => d.customExercises.length], ["Measurements", (d) => d.measurements.length],
+  ["Own exercises", (d) => d.customExercises.length], ["Measurements", (d) => d.measurements.length], ["Foods logged", (d) => d.foodLog?.length ?? 0],
 ];
 
 function Restore({ next }: { next: PeakData }) {

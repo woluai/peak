@@ -14,11 +14,12 @@ export const Z_INDEX = {
   miniBar: 48,         // minimized "resume workout" bar (ActiveSession)
   coach: 65,           // the coach chat (Coach); under every page it can open
   statDetail: 66,      // one stat's page (StatDetail)
+  food: 66,            // average days, and what to aim for (FoodPast, FoodTargets); under the goals they lead to
   goalDetail: 67,      // goal page (GoalDetail); under the rank test its "Test" button opens
   planEditor: 68,      // the week editor (WeeklyPlanEditor)
   gradeTest: 69,       // a rank test, before and after (GradeTest); under the sheet that records it
   sheet: 70,           // bottom Sheet scrim (ui.tsx)
-  page: 72,            // pages opened from a tab: start a workout, history, body, settings
+  page: 72,            // pages opened from a tab: start a workout, history, body, add food, settings
   recovery: 75,        // full-page muscle recovery / readiness view (Recovery)
   finish: 77,          // what a finished session moved (Finish)
   activeSession: 80,   // full-screen live workout (ActiveSession)

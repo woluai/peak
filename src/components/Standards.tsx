@@ -319,7 +319,7 @@ const OPL = { href: "https://www.openpowerlifting.org", children: "OpenPowerlift
 const CROSSFIT = { href: "https://www.kaggle.com/datasets/ulrikthygepedersen/crossfit-athletes", children: "CrossFit athletes" };
 const SURVEY = { href: "https://www.kaggle.com/datasets/raford2/2017-census-data-for-4chans-fitness-board", children: "2017 survey of lifters" };
 /** A link out of the app. */
-const Out = ({ href, aside, children }: { href: string; aside?: string; children: ReactNode }) => (
+export const Out = ({ href, aside, children }: { href: string; aside?: string; children: ReactNode }) => (
   <a href={href} target="_blank" rel="noreferrer" className="pk-press" style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 44, fontSize: 15, fontWeight: 560, color: C.ink, textDecoration: "none" }}>
     <span style={{ flex: 1, minWidth: 0 }}>{children}</span>
     {aside && <span style={{ ...nums, fontWeight: 430, color: C.inkDust }}>{aside}</span>}

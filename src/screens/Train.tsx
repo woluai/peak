@@ -107,12 +107,13 @@ const QuietPair = ({ items, top }: { items: Quiet[]; top: number }) => (
 );
 
 /** The bar that stays at the top while the page scrolls. */
-function TopBar({ title, onTitle }: { title: string; onTitle?: () => void }) {
+export function TopBar({ title, onTitle, children }: { title: string; onTitle?: () => void; children?: ReactNode }) {
   return (
     <div style={{ position: "sticky", top: STICKY_TOP, zIndex: 2, display: "flex", alignItems: "center", gap: 12, margin: "0 -24px", padding: "2px 24px 4px", background: C.ground }}>
       <h1 style={{ ...h2Style, flex: 1, minWidth: 0 }}>
         {onTitle ? <button onClick={onTitle} style={{ font: "inherit", letterSpacing: "inherit", color: "inherit", padding: 0, border: "none", background: "none", textAlign: "left", cursor: "pointer" }}>{title}</button> : title}
       </h1>
+      {children}
       <CoachButton />
     </div>
   );

@@ -2,11 +2,12 @@ import { usePeak, type Tab } from "../store";
 import { C } from "../theme";
 import { Icon, initials, type IconName } from "./Icon";
 
-// Three tabs, icon and word (DESIGN.md → Navigation). You is your initials. The coach is
+// Four tabs, icon and word (DESIGN.md → Navigation). You is your initials. The coach is
 // a chat, opened from the top right; a live workout takes the whole screen.
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: "home", label: "Home", icon: "home" },
   { id: "train", label: "Train", icon: "gym" },
+  { id: "food", label: "Food", icon: "food" },
   { id: "you", label: "You", icon: "person" },
 ];
 

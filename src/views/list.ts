@@ -21,15 +21,18 @@ const RAN = recorded(SAMPLE), MALL = recorded(SAMPLE, true);
 /** The run screen, or what's behind it. */
 const run = (seen: Demo["run"], ui: Partial<UIState> = {}): Demo => ({ ...on({ tab: "train", runOpen: true, ...ui }), run: seen });
 const FRESH = emptyPeakData();
+const ATE_ALL = SAMPLE.foodLog[SAMPLE.foodLog.length - 7].day; // the last day before today
+const NO_WEIGHT: PeakData = { ...NEW_USER, biometric: { ...NEW_USER.biometric!, build: { ...NEW_USER.biometric!.build, bodyweightKg: null } } };
 const BUILD: Step[] = ["Male", ['input[placeholder="178"]', "178"], ['input[type="date"]', "1995-06-01"], "Continue"];
 
 export const GROUPS: Group[] = [
   {
-    name: "The three tabs", note: "Home is people, Train is your goal and your week, You is your rank and your log. The coach is a chat, top right on all three.",
+    name: "The four tabs", note: "Home is people, Train is your goal and your week, Food is what you ate, You is your rank and your log. The coach is a chat, top right on all four.",
     views: [
       { id: "home", title: "Home", note: "Weeks kept in a row, this week's days, then the people you follow.", demo: on() },
       { id: "home-own", title: "Following nobody", note: "Your own workouts, until you follow someone.", demo: { ...on(), following: [] } },
       { id: "train", title: "Train", note: "The main goal in real numbers, the week, each of today's sessions with its own Start, and the muscles this week got sets for.", demo: on({ tab: "train" }) },
+      { id: "food", title: "Food", note: "The day against its targets, then each meal.", demo: on({ tab: "food" }) },
       { id: "you", title: "You", note: "Your rank, and six stats on one graph, then strong and weak muscles on the body. The dotted line is four weeks ago.", demo: on({ tab: "you" }) },
       { id: "you-workouts", title: "You, workouts", note: "This week beside the last ones, then everything you've logged. A row under the numbers says what it beat and by how much.", from: "Workouts, on You", demo: on({ tab: "you", youTab: "workouts" }) },
       { id: "you-exercises", title: "You, exercises", note: "Every exercise you've done, what you did last time and its rank.", from: "Exercises, on You", demo: on({ tab: "you", youTab: "exercises" }) },
@@ -181,6 +184,24 @@ export const GROUPS: Group[] = [
       { id: "body-goal-fat", title: "A body fat goal", note: "The same, with the weight it comes to.", from: "Body fat, on a new goal", demo: on({ tab: "you", goalOpen: "body_composition" }), steps: ["Body fat", ['input[aria-label="Goal, %"]', "14"]] },
       { id: "body-goal-low", title: "Too low", note: "It won't aim for a weight that's underweight, and says when one is under what's healthy.", demo: on({ tab: "you", goalOpen: "body_composition" }), steps: [['input[aria-label="Goal, kg"]', "55"]] },
       { id: "body-ranges", title: "Where the ranges come from", note: "The studies, the pace, the limits, and why a body gets no rank.", from: "The ⓘ by Weight, on You", demo: on({ tab: "you", standards: ["body"] }) },
+    ],
+  },
+  {
+    name: "Food", note: "Five thousand built-in foods, packaged ones when you ask for them, and your own.",
+    views: [
+      { id: "food-yesterday", title: "A whole day", note: "The arrows go back a day at a time. Going over isn't marked.", from: "Day before, on Food", demo: on({ tab: "food", foodDay: ATE_ALL }) },
+      { id: "food-add", title: "Add food", note: "What this meal usually has, as you last had it. One tap adds.", from: "Add food, or + beside a meal", demo: on({ tab: "food", foodAdd: "dinner" }) },
+      { id: "food-search", title: "Search", note: "Foods you've had come first, then plain ones.", demo: on({ tab: "food", foodAdd: "dinner" }), steps: [['input[aria-label="Search foods"]', "chicken"], "Add Chicken breast, grilled"] },
+      { id: "food-amount", title: "How much", note: "A cup, a slice, grams or ounces.", from: "Tap a food", demo: on({ tab: "food", foodAdd: "dinner" }), steps: ["Fish, salmon"] },
+      { id: "food-edit", title: "Change it", note: "Its amount or its meal, or take it off.", from: "Tap a food on the day", demo: on({ tab: "food", foodEdit: SAMPLE.foodLog[SAMPLE.foodLog.length - 1].id }) },
+      { id: "food-new", title: "Your own food", note: "What the packet says for one serving. Calories are worked out when left blank.", from: "+, on Add food", demo: on({ tab: "food", foodAdd: "dinner" }), steps: ["New food", ['input[aria-label="Name"]', "Chili"]] },
+      { id: "food-past", title: "Averages and vitamins", note: "An average day, and what's short in it first.", from: "Averages and vitamins, on Food", demo: on({ tab: "food", foodPast: true }) },
+      { id: "food-targets", title: "Targets", note: "From your body, your goal and your log, or your own numbers.", from: "Targets, on Food", demo: on({ tab: "food", foodTargets: true }) },
+      { id: "food-cutting", title: "Losing weight", note: "The goal's pace comes off what you burn.", demo: on({ tab: "food", foodTargets: true }, CUTTING) },
+      { id: "food-protein", title: "Protein only", note: "No calories on the day.", demo: on({ tab: "food" }, { ...SAMPLE, foodPlan: { track: "protein", activity: 1 } }) },
+      { id: "food-none", title: "No targets", note: "Just what you ate.", demo: on({ tab: "food" }, { ...SAMPLE, foodPlan: { track: "none", activity: 1 } }) },
+      { id: "food-new-user", title: "First day", note: "Nothing eaten yet.", demo: on({ tab: "food" }, NEW_USER) },
+      { id: "food-no-weight", title: "No weight yet", note: "Targets need one.", demo: on({ tab: "food" }, NO_WEIGHT) },
     ],
   },
   {

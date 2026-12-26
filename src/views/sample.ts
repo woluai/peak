@@ -5,10 +5,11 @@ import { recomputeAll, scoreBenchmark, cohortTuple, cohortKeyString, composition
 import { withAwards } from "../engine/game";
 import { buildFeed, type Post, type SessionItem } from "../engine/feed";
 import { fromRoutine, toRecords } from "../engine/workoutDraft";
+import { eat } from "../engine/food";
 import { localDayKey } from "../utils/date";
 import { mockMap } from "./mockMap";
 import type { ActiveSession } from "../store";
-import type { BuildSnapshot, GoalV3, LeafId, Measurement, PeakData, RawMeasurement, RoutineDef, RunMap, Session, WeeklyPlan, WeeklyPlanItem } from "../types";
+import type { BuildSnapshot, Food, FoodEntry, GoalV3, LeafId, MealId, Measurement, PeakData, RawMeasurement, RoutineDef, RunMap, Session, WeeklyPlan, WeeklyPlanItem } from "../types";
 
 const now = new Date();
 const WEEKS = 9;
@@ -120,12 +121,36 @@ const MEASURED: Measurement[] = Array.from({ length: WEEKS + 1 }, (_, w): Measur
   values: { weight: Math.round((78 - 0.22 * w + [0, -0.2, 0.1, 0.4, -0.3][w % 5]) * 10) / 10, ...(w % 4 === 0 ? { fat: 17 + w / 4 * 0.5, waist: 83 + w / 4 * 0.5, armRight: 35.5 - w / 4 * 0.5, chest: 101 - w / 4 * 0.5 } : {}) },
 })).filter((m) => m.at < now.toISOString());
 
+// ── Food ─────────────────────────────────────────────────────────────────────
+/** Built-in foods by their id in foods.txt, with what 100 g holds, and one of the runner's own. */
+const FOODS = Object.fromEntries(([
+  ["2708383", "Oatmeal, regular or quick, made with milk, no added fat", "1 cup, cooked", 240, 116, 5.56, 16.2, 3.25], ["2709224", "Banana, raw", "1 banana", 126, 97, 0.74, 22.7, 0.28],
+  ["2710386", "Coffee, Latte", "1 small", 360, 43, 2.81, 4.35, 1.61], ["2707154", "Egg, whole, boiled or poached", "1 egg", 50, 143, 12.4, 0.96, 9.96], ["2707709", "Bread, whole wheat", "1 medium or regular slice", 36, 254, 12.3, 43.1, 3.55],
+  ["2705968", "Chicken breast, grilled without sauce, skin not eaten", "1 medium breast", 120, 176, 29.6, 0, 5.45], ["2708408", "Rice, white, cooked, no added fat", "1 cup, cooked", 158, 129, 2.67, 28, 0.28],
+  ["2709645", "Broccoli, fresh, cooked, no added fat", "1 cup", 155, 41, 2.67, 6.51, 0.35], ["2710186", "Olive oil", "1 tablespoon", 14, 900, 0, 0, 100], ["2706285", "Fish, salmon", "1 small/regular fillet", 140, 274, 25.4, 0.01, 18.4],
+  ["2709385", "Potato, boiled", "1 medium", 170, 126, 1.87, 20.4, 4.25], ["2708357", "Pasta, cooked", "1 cup, cooked", 140, 157, 5.76, 30.7, 0.92], ["2708616", "Pizza, cheese, from restaurant or fast food, medium crust", "1 piece, medium pizza", 86, 266, 11.4, 33.3, 9.69],
+  ["2705424", "Yogurt, Greek, nonfat milk, plain", "1 6 oz container", 170, 59, 10.3, 3.64, 0.37], ["2707485", "Almonds", "1 serving", 28, 598, 21, 21, 52.5], ["2709215", "Apple, raw", "1 medium", 200, 61, 0.17, 14.8, 0.15],
+  ["own_bar", "Oat bar", "1 serving", 45, 420, 20, 48, 15],
+] as const).map(([fid, name, label, g, kcal, protein, carbs, fat]): [string, Food] => [fid, { id: fid, name, per100: { kcal, protein, carbs, fat }, portions: [[label, g]] }]));
+const DAY_OF_FOOD: Record<MealId, [fid: string, n: number][]>[] = [
+  { breakfast: [["2708383", 1.5], ["2709224", 1], ["2710386", 1]], lunch: [["2705968", 1.5], ["2708408", 1.5], ["2709645", 1]], dinner: [["2706285", 1.5], ["2709385", 2], ["2710186", 1]], snacks: [["2705424", 1], ["2707485", 1], ["2709215", 1]] },
+  { breakfast: [["2707154", 3], ["2707709", 2], ["2710386", 1]], lunch: [["2708357", 2.5], ["2705968", 1], ["2710186", 1]], dinner: [["2705968", 1.5], ["2708408", 2], ["2709645", 1]], snacks: [["own_bar", 1], ["2709224", 1], ["2705424", 1]] },
+  { breakfast: [["2708383", 1.5], ["2709224", 1], ["2710386", 1]], lunch: [["2705968", 1.5], ["2708408", 1.5], ["2709645", 1]], dinner: [["2708616", 5]], snacks: [["2709215", 1], ["own_bar", 1]] },
+];
+const ateOn = (daysAgo: number, only?: MealId[]): FoodEntry[] => {
+  const day = localDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo));
+  return (Object.entries(DAY_OF_FOOD[daysAgo % 3]) as [MealId, [string, number][]][]).filter(([meal]) => !only || only.includes(meal))
+    .flatMap(([meal, foods]) => foods.map(([fid, n]) => { const f = FOODS[fid], [label, g] = f.portions[0]; return { ...eat(f, { g: g * n, portion: [n, label] }, day, meal), id: id("ate") }; }));
+};
+/** Most of the last month, and today up to lunch. */
+const EATEN: FoodEntry[] = [...Array.from({ length: 30 }, (_, i) => 30 - i).filter((d) => d % 11 !== 4).flatMap((d) => ateOn(d)), ...ateOn(0, ["breakfast", "lunch"])];
+
 export const SAMPLE: PeakData = lived({
   ...NEW_USER, name: "Alex Rivera",
   biometric: { ...NEW_USER.biometric!, latestComposition: compositionSnapshotFrom(78, 17, build, { asOf: now.toISOString(), method: "bia" }) },
   sessions: history(),
   benchmarkResults: [pushups(27, on(8, 5, 11)), jump(33, on(7, 2)), m400(113, on(6, 2)), pushups(34, on(2, 5, 11))],
-  weeklyPlan: week(DAYS), routines: ROUTINES, measurements: MEASURED,
+  weeklyPlan: week(DAYS), routines: ROUTINES, measurements: MEASURED, foods: [FOODS.own_bar], foodLog: EATEN,
   goals: [goal("5 km in 24:00", "aerobic", { nodeId: "aerobic.5k", targetPercentileRaw: 0.7135 }), goal("Bench press 100 kg", "strength", { nodeId: "strength.bench_1rm", targetQuantity: { value: 100, unit: "kg" } })],
 });
 

@@ -24,6 +24,7 @@ export function reconcile(loaded: Partial<PeakData> | null): PeakData {
     sessions: (loaded.sessions ?? []).map(withHelp),
     measurements: loaded.measurements ?? firstWeighIn(loaded.biometric?.latestComposition),
     settings: { ...base.settings, ...loaded.settings },
+    foodPlan: { ...base.foodPlan, ...loaded.foodPlan },
   } as PeakData;
 }
 

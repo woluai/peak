@@ -668,6 +668,45 @@ export type MeasureId =
 /** What was measured at one time: kg for weight, percent for fat, cm for the rest. */
 export type Measurement = { id: string; at: string; values: Partial<Record<MeasureId, number>> };
 
+// ── Food ─────────────────────────────────────────────────────────────────────
+export type MealId = "breakfast" | "lunch" | "dinner" | "snacks";
+export type MacroId = "protein" | "carbs" | "fat";
+export type NutrientId = "kcal" | MacroId | "fiber" | "satFat" | "sodium"
+  | "vitA" | "vitC" | "vitD" | "vitE" | "vitK" | "b1" | "b2" | "b3" | "b6" | "folate" | "b12" | "choline"
+  | "calcium" | "iron" | "magnesium" | "phosphorus" | "potassium" | "zinc" | "copper" | "selenium";
+export type Macros = Record<"kcal" | MacroId, number>;
+/** In the units of NUTRIENTS (data/foods.ts). One that's left out isn't known, which is not the same as none. */
+export type Nutrients = Macros & Partial<Record<NutrientId, number>>;
+
+/** Something to eat. The built-in ones ship as data; only your own, and packaged ones you've logged, are stored. */
+export type Food = {
+  id: string;
+  name: string;
+  brand?: string;
+  per100: Nutrients;                      // in 100 g
+  portions: [label: string, g: number][]; // the usual one first
+  plain?: boolean;                        // a staple, first in a search
+  unweighed?: boolean;                    // nobody said what a serving weighs, so it's written down as 100 g and grams aren't offered
+};
+
+/** One food, eaten. What was in it is kept with it, so correcting a food never rewrites the past. */
+export type FoodEntry = Macros & {
+  id: string;
+  day: string;                 // "YYYY-MM-DD" local day
+  meal: MealId;
+  foodId: string;
+  name: string;
+  g: number;
+  portion?: [n: number, label: string];  // how it was measured, when that wasn't grams: 2 of "1 egg"
+};
+
+export type FoodPlan = {
+  track: "full" | "protein" | "none";  // calories and protein, protein alone, or no targets
+  activity: 0 | 1 | 2 | 3;             // how much a usual day moves (ACTIVITY in engine/food.ts)
+  kcal?: number;                       // your own numbers, over the worked-out ones
+  protein?: number;
+};
+
 // ── Root document (§6.8) ─────────────────────────────────────────────────────
 export type PeakData = {
   version: number;             // document/migration version → lands as 3
@@ -690,6 +729,9 @@ export type PeakData = {
   customExercises: ExerciseDef[];
   measurements: Measurement[];             // newest first
   settings: Settings;
+  foods: Food[];
+  foodLog: FoodEntry[];                    // in the order it was logged
+  foodPlan: FoodPlan;
   weeklyPlan: WeeklyPlan | null;  // recurring weekly routine; null = not set up yet
   leafScores: Record<LeafId, LeafScore>;
   muscleEstimates: Partial<Record<MuscleGroup, MuscleGroupEstimate>>;

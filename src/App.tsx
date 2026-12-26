@@ -4,6 +4,7 @@ import { BottomNav } from "./components/BottomNav";
 import { Onboarding } from "./screens/Onboarding";
 import { Home } from "./screens/Home";
 import { Train } from "./screens/Train";
+import { Food } from "./screens/Food";
 import { You } from "./screens/You";
 import { Coach } from "./screens/Coach";
 import { BenchmarkSheet, GoalSheet } from "./components/Sheets";
@@ -27,6 +28,9 @@ import { StatDetail } from "./components/StatDetail";
 import { SessionEditor } from "./components/SessionEditor";
 import { Recovery } from "./components/Recovery";
 import { Standards } from "./components/Standards";
+import { AddFood, EditFood } from "./components/food/AddFood";
+import { FoodPast } from "./components/food/FoodPast";
+import { FoodTargets } from "./components/food/FoodTargets";
 import { UndoBar } from "./components/list";
 import { Z_INDEX } from "./constants/ui";
 
@@ -38,6 +42,8 @@ function Screens() {
       return <Home />;
     case "train":
       return <Train />;
+    case "food":
+      return <Food />;
     case "you":
       return <You />;
   }
@@ -55,6 +61,10 @@ export function Screen() {
       <Library />
       <History />
       <Body />
+      <FoodPast />
+      <FoodTargets />
+      <AddFood />
+      <EditFood />
       <Settings />
       <RoutineBuilder />
       <WeeklyPlanEditor />

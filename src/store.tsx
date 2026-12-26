@@ -43,6 +43,10 @@ import type {
   Settings,
   GoalV3,
   CompMethod,
+  Food,
+  FoodEntry,
+  FoodPlan,
+  MealId,
   MethodologyNote,
   RoutineDef,
   RoutineExercise,
@@ -57,7 +61,7 @@ import type { Post } from "./engine/feed";
 export type { LiveExercise, LiveSet, LogCardioInput, LogEntryInput, LogSetInput } from "./engine/workoutDraft";
 
 // ── Ephemeral view state (not persisted) ─────────────────────────────────────
-export type Tab = "home" | "train" | "you";
+export type Tab = "home" | "train" | "food" | "you";
 
 export type UIState = {
   tab: Tab;
@@ -99,6 +103,11 @@ export type UIState = {
   muscles: { by: "workout" | "week" | "month"; id?: string } | null;  // the sets each muscle got, opened at one of them (null = closed)
   bodyOpen: boolean;                 // body weight and measurements over time
   measureOpen: boolean;              // the form to add some, over whatever asked for it
+  foodDay: string | null;            // the day the food tab is on; null is today, whichever day that is
+  foodAdd: MealId | null;            // adding to this meal (null = closed)
+  foodEdit: string | null;           // the logged food whose amount is open
+  foodPast: boolean;                 // average days, and their vitamins
+  foodTargets: boolean;              // what a day should come to
   settingsOpen: boolean;
   importOpen: boolean;               // over the settings: a file from Hevy…
   importFile: string | null;         // …and its text, once one is chosen
@@ -145,6 +154,11 @@ const INITIAL_UI: UIState = {
   muscles: null,
   bodyOpen: false,
   measureOpen: false,
+  foodDay: null,
+  foodAdd: null,
+  foodEdit: null,
+  foodPast: false,
+  foodTargets: false,
   settingsOpen: false,
   importOpen: false,
   importFile: null,
@@ -240,6 +254,14 @@ export type PeakStore = UIState & {
   removeMeasurement: (id: string) => void;
   saveExercise: (ex: ExerciseDef) => void;
   archiveExercise: (id: string) => void;
+  // ── Food ──
+  /** Puts foods down and gives back their ids. A packaged one is kept with them, so it can be found again. */
+  addFood: (entries: Omit<FoodEntry, "id">[], opts?: { keep?: Food; undo?: string }) => string[];
+  updateFood: (id: string, next: Omit<FoodEntry, "id">) => void;
+  removeFood: (id: string, undo?: boolean) => void;
+  saveOwnFood: (food: Food) => void;
+  removeOwnFood: (id: string) => void;
+  setFoodPlan: (patch: Partial<FoodPlan>) => void;
   replaceData: (next: PeakData & { runs?: Runs }, text: string) => void;  // a restore or an import, which Undo takes back
   // ── The run ──
   recorder: Recorder | null;         // null where Peak can't record one
@@ -396,6 +418,8 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
     // Any other change ends the chance to undo: going back would drop it too.
     const update = (fn: (d: PeakData) => PeakData) => { setUndo(null); setData((d) => recomputeAll(fn(d), nowISO())); };
     const undoable = (text: string, fn: (d: PeakData) => PeakData) => { const was = dataRef.current; update(fn); setUndo({ text, data: was }); };
+    // Food moves no score, so nothing is worked out again.
+    const eating = (fn: (d: PeakData) => PeakData, undo?: string) => { const was = dataRef.current; setData(fn); setUndo(undo ? { text: undo, data: was } : null); };
     const editActive = (fn: (a: ActiveSession) => ActiveSession) => setActiveSession((a) => (a ? fn(a) : a));
     const restFor = (exerciseId: string): number => dataRef.current.restPreferences?.[exerciseId] ?? dataRef.current.settings.restSec;
 
@@ -634,6 +658,18 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
         registerExercises(own);
         set({ exDetail: null });
       },
+
+      addFood: (entries, { keep, undo } = {}) => {
+        const added = entries.map((e) => ({ ...e, id: uid("ate") }));
+        eating((d) => ({ ...d, foodLog: [...d.foodLog, ...added], foods: keep && !d.foods.some((f) => f.id === keep.id) ? [...d.foods, keep] : d.foods }), undo);
+        return added.map((e) => e.id);
+      },
+      updateFood: (id, next) => eating((d) => ({ ...d, foodLog: d.foodLog.map((e) => (e.id === id ? { ...next, id } : e)) })),
+      removeFood: (id, undo) => eating((d) => ({ ...d, foodLog: d.foodLog.filter((e) => e.id !== id) }), undo ? "Food removed" : undefined),
+      saveOwnFood: (food) => eating((d) => ({ ...d, foods: [...d.foods.filter((f) => f.id !== food.id), food] })),
+      removeOwnFood: (id) => eating((d) => ({ ...d, foods: d.foods.filter((f) => f.id !== id) }), "Food deleted"),
+      setFoodPlan: (patch) => eating((d) => ({ ...d, foodPlan: { ...d.foodPlan, ...patch } })),
+
       replaceData: ({ runs, ...next }, text) => {
         const was = dataRef.current;
         if (!demo) void (async () => { for (const [id, file] of Object.entries(runs ?? {})) if (typeof file?.track === "string" && !(await saveRun(id, file))) report("data", false); })();
