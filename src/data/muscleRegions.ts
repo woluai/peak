@@ -74,9 +74,6 @@ export const MUSCLE_REGIONS: MuscleRegionDef[] = [
   { id: "tibialis", label: "Tibialis", commonName: "Shin", anatomicalName: "Tibialis anterior", parentGroup: "tibialis", view: "front", whole: true },
 ];
 
-export const REGION_BY_ID: Record<MuscleRegion, MuscleRegionDef> =
-  Object.fromEntries(MUSCLE_REGIONS.map((r) => [r.id, r])) as Record<MuscleRegion, MuscleRegionDef>;
-
 export const REGION_TO_GROUP: Record<MuscleRegion, MuscleGroup> =
   Object.fromEntries(MUSCLE_REGIONS.map((r) => [r.id, r.parentGroup])) as Record<MuscleRegion, MuscleGroup>;
 
@@ -85,9 +82,6 @@ export const REGIONS_BY_GROUP: Partial<Record<MuscleGroup, MuscleRegion[]>> = {c
 
 /** True when a group splits into more than one trainably-distinct region. */
 export const groupHasSubRegions = (g: MuscleGroup): boolean => (REGIONS_BY_GROUP[g]?.length ?? 0) > 1;
-
-export const regionLabel = (r: MuscleRegion): string => REGION_BY_ID[r]?.label ?? r;
-export const regionsForGroup = (g: MuscleGroup): MuscleRegion[] => REGIONS_BY_GROUP[g] ?? [];
 
 /**
  * Full region-weight map for an exercise: each group weight from `muscleWeights` distributed
@@ -117,12 +111,4 @@ export function regionWeightsForExercise(ex: ExerciseDef): Partial<Record<Muscle
     }
   }
   return out;
-}
-
-/** A region's share of its parent group within an exercise (0..1), for UI breakdowns. */
-export function regionSharesForExercise(
-  ex: ExerciseDef,
-  group: MuscleGroup,
-): Partial<Record<MuscleRegion, number>> {
-  return REGION_EMPHASIS[ex.id]?.[group] ?? DEFAULT_REGION_SPLIT[group] ?? {};
 }

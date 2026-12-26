@@ -35,10 +35,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "lift_standard",
     rawCaptureSchema: [...repMaxSchema],
     restGuidanceSec: 240,
-    instructions:
-      "Warm up thoroughly. Find the heaviest barbell bench press you can complete for 1 clean rep " +
-      "with full range of motion (bar to chest, lockout). A set of 1 to 5 reps also works, " +
-      "and Peak estimates your one-rep max from it. Use a spotter.",
+    instructions: "Warm up well. One rep, bar to chest, or up to 5. Use a spotter.",
     confidenceCeiling: ceil("strength.bench_1rm"),
     category: "Strength · Push",
     starter: true,
@@ -56,9 +53,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "lift_standard",
     rawCaptureSchema: [...repMaxSchema],
     restGuidanceSec: 300,
-    instructions:
-      "Warm up. Back-squat to at least parallel (hip crease below knee). Find your heaviest clean " +
-      "single, or log a 1–5 rep top set for an estimated 1RM. Use safeties or a spotter.",
+    instructions: "Warm up well. Hips below knees, one rep or up to 5. Use safeties or a spotter.",
     confidenceCeiling: ceil("strength.squat_1rm"),
     category: "Strength · Legs",
     starter: true,
@@ -76,9 +71,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "lift_standard",
     rawCaptureSchema: [...repMaxSchema],
     restGuidanceSec: 300,
-    instructions:
-      "Warm up. Conventional or sumo deadlift from the floor to full lockout (hips and knees " +
-      "extended, shoulders back). Find your heaviest clean single, or log a 1–5 rep top set.",
+    instructions: "Warm up well. Floor to full lockout, one rep or up to 5.",
     confidenceCeiling: ceil("strength.deadlift_1rm"),
     category: "Strength · Hinge",
   },
@@ -95,9 +88,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "lift_standard",
     rawCaptureSchema: [...repMaxSchema],
     restGuidanceSec: 240,
-    instructions:
-      "Strict standing overhead press: no leg drive. Press the bar from shoulder to full overhead " +
-      "lockout. Find your heaviest clean single, or log a 1–5 rep top set.",
+    instructions: "Warm up well. Stand and press with no leg drive, one rep or up to 5.",
     confidenceCeiling: ceil("strength.ohp_1rm"),
     category: "Strength · Push",
   },
@@ -116,9 +107,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "power_norm",
     rawCaptureSchema: [{ name: "height", type: "number", unit: "m" }],
     restGuidanceSec: 90,
-    instructions:
-      "Countermovement vertical jump: stand, dip, and jump as high as possible reaching one hand up. " +
-      "Measure the difference between standing reach and jump-touch height. Best of 3 attempts.",
+    instructions: "Dip, jump and touch as high as you can. Subtract your standing reach. Take the best of 3.",
     confidenceCeiling: ceil("power.vertical_jump", 0.75),
     category: "Power · Lower Body",
     starter: true,
@@ -136,9 +125,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "power_norm",
     rawCaptureSchema: [{ name: "distance", type: "number", unit: "m" }],
     restGuidanceSec: 90,
-    instructions:
-      "Standing broad (long) jump: from a two-foot stance, swing the arms and jump forward as far as " +
-      "possible, landing on both feet. Measure heel-to-takeoff distance. Best of 3.",
+    instructions: "Jump forward off both feet. Measure from the line to your heels. Take the best of 3.",
     confidenceCeiling: ceil("power.broad_jump", 0.7),
     category: "Power · Lower Body",
   },
@@ -155,9 +142,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "power_norm",
     rawCaptureSchema: [{ name: "distance", type: "number", unit: "m" }],
     restGuidanceSec: 90,
-    instructions:
-      "Seated chest-pass throw with a 2–3kg medicine ball: sit upright against a wall and push the " +
-      "ball forward explosively. Measure the throw distance. Best of 3 attempts.",
+    instructions: "Sit against a wall with a 2 to 3 kg ball. Chest pass as far as you can. Take the best of 3.",
     confidenceCeiling: ceil("power.med_ball_throw", 0.65),
     category: "Power · Upper Body",
   },
@@ -176,9 +161,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "musc_endurance_norm",
     rawCaptureSchema: [{ name: "reps", type: "int", unit: "reps" }],
     restGuidanceSec: 0,
-    instructions:
-      "Maximum push-ups in a single continuous set to failure. Full range: chest to fist-height, " +
-      "elbows to full lockout, body in a straight line. Rest only in the up position.",
+    instructions: "One set, chest to a fist off the floor. Lock your elbows each rep. Rest only at the top.",
     confidenceCeiling: ceil("muscular_endurance.pushups_max", 0.8),
     category: "Endurance · Upper Push",
     starter: true,
@@ -196,9 +179,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "musc_endurance_norm",
     rawCaptureSchema: [{ name: "reps", type: "int", unit: "reps" }],
     restGuidanceSec: 0,
-    instructions:
-      "Maximum strict pull-ups (overhand grip) in one set: dead hang to chin over the bar, no kipping. " +
-      "Log 0 if you cannot complete one — that is a valid, honest result.",
+    instructions: "Dead hang, palms away. Chin over the bar, no kipping. None is 0.",
     confidenceCeiling: ceil("muscular_endurance.pullups_max", 0.78),
     category: "Endurance · Upper Pull",
     starter: true,
@@ -216,9 +197,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "musc_endurance_norm",
     rawCaptureSchema: [{ name: "duration", type: "duration", unit: "sec" }],
     restGuidanceSec: 0,
-    instructions:
-      "Front plank on forearms, body in a straight line from head to heels, hips level. Hold as long " +
-      "as form is maintained. Stop when the hips sag or rise. Record total seconds.",
+    instructions: "Forearms down, head to heels straight. Stop when your hips move.",
     confidenceCeiling: ceil("muscular_endurance.plank", 0.72),
     category: "Endurance · Core",
     starter: true,
@@ -236,9 +215,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "musc_endurance_norm",
     rawCaptureSchema: [{ name: "reps", type: "int", unit: "reps" }],
     restGuidanceSec: 0,
-    instructions:
-      "Maximum bodyweight (air) squats in a single continuous set: thighs to at least parallel, full " +
-      "stand at the top. Maintain control; stop when depth or tempo breaks down.",
+    instructions: "One set, thighs to level. Stand fully each rep. Stop when depth goes.",
     confidenceCeiling: ceil("muscular_endurance.squats_bw", 0.7),
     category: "Endurance · Lower",
   },
@@ -260,9 +237,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
       { name: "duration", type: "duration", unit: "sec" },
     ],
     restGuidanceSec: 0,
-    instructions:
-      "Run 5 kilometers as fast as you can sustain, on a track, road, or treadmill (flat). Record " +
-      "total finishing time. Warm up first; pace evenly.",
+    instructions: "Warm up on fresh legs. Run 5 km on flat ground.",
     confidenceCeiling: ceil("aerobic.5k", 0.9),
     category: "Aerobic · Running",
     starter: true,
@@ -283,9 +258,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
       { name: "duration", type: "duration", unit: "sec" },
     ],
     restGuidanceSec: 0,
-    instructions:
-      "Run 1 mile (1.609 km) as fast as you can sustain, ideally on a 400m track (4 laps + 9m). " +
-      "Record total finishing time. Warm up first.",
+    instructions: "Warm up on fresh legs. Run 1 mile, 4 laps and 9 m on a track.",
     confidenceCeiling: ceil("aerobic.mile", 0.88),
     category: "Aerobic · Running",
     starter: true,
@@ -306,9 +279,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
       { name: "duration", type: "duration", unit: "sec" },
     ],
     restGuidanceSec: 0,
-    instructions:
-      "Run 10 kilometers (6.2 miles) as fast as you can sustain, on a flat road, track, or treadmill. " +
-      "Record total finishing time. Race results count — enter your best recent 10K.",
+    instructions: "Run 10 km on flat ground. A recent race counts.",
     confidenceCeiling: ceil("aerobic.10k", 0.88),
     category: "Aerobic · Endurance Events",
   },
@@ -328,9 +299,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
       { name: "duration", type: "duration", unit: "sec" },
     ],
     restGuidanceSec: 0,
-    instructions:
-      "Half marathon — 21.1 km (13.1 miles). Enter your chip time from a race or a measured solo effort. " +
-      "Your build-relative percentile is age-graded.",
+    instructions: "Run 21.1 km. Use your chip time or a measured solo run.",
     confidenceCeiling: ceil("aerobic.half_marathon", 0.85),
     category: "Aerobic · Endurance Events",
   },
@@ -350,9 +319,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
       { name: "duration", type: "duration", unit: "sec" },
     ],
     restGuidanceSec: 0,
-    instructions:
-      "Marathon — 42.195 km (26.2 miles). Enter your official finishing time. A completed marathon is a " +
-      "major aerobic feat; the percentile is age-graded against recreational finishers.",
+    instructions: "Run 42.2 km. Use your official time.",
     confidenceCeiling: ceil("aerobic.marathon", 0.82),
     category: "Aerobic · Endurance Events",
   },
@@ -372,9 +339,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
       { name: "duration", type: "duration", unit: "sec" },
     ],
     restGuidanceSec: 0,
-    instructions:
-      "Sprint triathlon — ~750 m swim · 20 km bike · 5 km run. Enter your total finishing time (including " +
-      "transitions). Multisport norms are thin, so this is scored at lower confidence.",
+    instructions: "750 m swim, 20 km bike, 5 km run. Count the transitions.",
     confidenceCeiling: ceil("aerobic.tri_sprint", 0.62),
     category: "Aerobic · Endurance Events",
   },
@@ -394,9 +359,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
       { name: "duration", type: "duration", unit: "sec" },
     ],
     restGuidanceSec: 0,
-    instructions:
-      "Olympic triathlon — 1.5 km swim · 40 km bike · 10 km run. Enter your total finishing time. " +
-      "Scored at lower confidence (thin multisport seed).",
+    instructions: "1.5 km swim, 40 km bike, 10 km run. Count the transitions.",
     confidenceCeiling: ceil("aerobic.tri_olympic", 0.6),
     category: "Aerobic · Endurance Events",
   },
@@ -416,9 +379,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
       { name: "duration", type: "duration", unit: "sec" },
     ],
     restGuidanceSec: 0,
-    instructions:
-      "Half-Ironman (70.3) — 1.9 km swim · 90 km bike · 21.1 km run. Enter your total finishing time. " +
-      "A major endurance feat; scored at lower confidence.",
+    instructions: "1.9 km swim, 90 km bike, 21.1 km run. Count the transitions.",
     confidenceCeiling: ceil("aerobic.tri_70_3", 0.58),
     category: "Aerobic · Endurance Events",
   },
@@ -438,9 +399,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
       { name: "duration", type: "duration", unit: "sec" },
     ],
     restGuidanceSec: 0,
-    instructions:
-      "Full Ironman (140.6) — 3.8 km swim · 180 km bike · 42.2 km run. Enter your total finishing time. " +
-      "The benchmark endurance feat; scored at lower confidence.",
+    instructions: "3.8 km swim, 180 km bike, 42.2 km run. Count the transitions.",
     confidenceCeiling: ceil("aerobic.tri_ironman", 0.55),
     category: "Aerobic · Endurance Events",
   },
@@ -457,9 +416,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "vo2_relative",
     rawCaptureSchema: [{ name: "vo2", type: "number", unit: "ml/kg/min" }],
     restGuidanceSec: 0,
-    instructions:
-      "Estimated VO₂max (ml/kg/min). Auto-filled from a wearable (Apple Watch / Garmin) if available, " +
-      "or estimate via the Cooper 12-minute run, the 1.5-mile run, or a submaximal step test.",
+    instructions: "Use your watch's figure. Or estimate it from a 12 minute run.",
     confidenceCeiling: ceil("aerobic.vo2_proxy", 0.85),
     category: "Aerobic · Base",
   },
@@ -476,9 +433,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "vo2_relative",
     rawCaptureSchema: [{ name: "bpmDrop", type: "number", unit: "bpm" }],
     restGuidanceSec: 0,
-    instructions:
-      "1-minute heart-rate recovery: at the end of a hard effort, note peak HR, then stand/walk " +
-      "easy for 60 seconds and note HR again. Record the drop in bpm (peak − 1-min). Higher is better.",
+    instructions: "Note your heart rate after a hard effort. Walk for 60 seconds. Log how far it fell.",
     confidenceCeiling: ceil("aerobic.hr_recovery", 0.7),
     category: "Aerobic · Base",
   },
@@ -500,9 +455,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
       { name: "duration", type: "duration", unit: "sec" },
     ],
     restGuidanceSec: 0,
-    instructions:
-      "400m all-out sprint (one lap of a standard track). Warm up thoroughly first. Record finishing " +
-      "time. Maximal effort throughout.",
+    instructions: "Warm up well. One lap of a track, flat out.",
     confidenceCeiling: ceil("anaerobic.400m", 0.7),
     category: "Anaerobic · Sprint",
   },
@@ -522,9 +475,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
       { name: "duration", type: "duration", unit: "sec" },
     ],
     restGuidanceSec: 30,
-    instructions:
-      "Repeat-sprint ability: 6 × 40m maximal sprints with 30s recovery between each. Record the " +
-      "MEAN per-rep time across the set (lower is better). Warm up first.",
+    instructions: "Warm up well. Sprint 40 m 6 times, 30 s rest between. Log the average time.",
     confidenceCeiling: ceil("anaerobic.sprint_repeats", 0.6),
     category: "Anaerobic · Sprint",
   },
@@ -544,9 +495,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
       { name: "duration", type: "duration", unit: "sec" },
     ],
     restGuidanceSec: 0,
-    instructions:
-      "60-second max-effort: on a rowing erg (or running), cover as much distance as possible in 60 " +
-      "seconds all-out. Record the distance in meters. Higher is better.",
+    instructions: "Row or run flat out for 60 s. Log the meters.",
     confidenceCeiling: ceil("anaerobic.max_effort_60s", 0.6),
     category: "Anaerobic · Power-Endurance",
   },
@@ -565,9 +514,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "rom_norm",
     rawCaptureSchema: [{ name: "angle", type: "number", unit: "degree" }],
     restGuidanceSec: 0,
-    instructions:
-      "Active hip-flexion ROM: lying on your back, draw one knee toward the chest, keeping the other " +
-      "leg flat. Measure the thigh-to-torso angle (degrees) with a goniometer or phone-angle app.",
+    instructions: "Lie on your back. Pull one knee to your chest, other leg flat. Measure thigh to torso.",
     confidenceCeiling: ceil("mobility.hip", 0.7),
     category: "Mobility · Joint ROM",
   },
@@ -584,9 +531,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "rom_norm",
     rawCaptureSchema: [{ name: "angle", type: "number", unit: "degree" }],
     restGuidanceSec: 0,
-    instructions:
-      "Active shoulder-flexion ROM: standing, raise a straight arm forward and overhead as far as " +
-      "possible without arching the back. Measure the arm-to-torso angle (degrees).",
+    instructions: "Stand with your back still. Raise a straight arm overhead. Measure arm to torso.",
     confidenceCeiling: ceil("mobility.shoulder", 0.7),
     category: "Mobility · Joint ROM",
   },
@@ -603,9 +548,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "rom_norm",
     rawCaptureSchema: [{ name: "angle", type: "number", unit: "degree" }],
     restGuidanceSec: 0,
-    instructions:
-      "Ankle dorsiflexion ROM (knee-to-wall): kneel with toes a fixed distance from a wall and drive " +
-      "the knee toward it, heel down. Measure the shin-to-vertical angle (degrees).",
+    instructions: "Kneel facing a wall. Drive your knee forward, heel down. Measure the shin's lean.",
     confidenceCeiling: ceil("mobility.ankle", 0.68),
     category: "Mobility · Joint ROM",
   },
@@ -622,9 +565,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "rom_norm",
     rawCaptureSchema: [{ name: "distance", type: "number", unit: "m" }],
     restGuidanceSec: 0,
-    instructions:
-      "Sit-and-reach: seated with legs straight and feet against a box, with the feet at the 23 cm mark. Reach " +
-      "forward as far as you can and hold. Record how far your fingers got; past the toes is more.",
+    instructions: "Sit, legs straight, feet on a box at its 23 cm mark. Reach and hold. Past your toes counts more.",
     confidenceCeiling: ceil("mobility.spine", 0.72),
     category: "Mobility · Joint ROM",
   },
@@ -643,9 +584,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "balance_norm",
     rawCaptureSchema: [{ name: "duration", type: "duration", unit: "sec" }],
     restGuidanceSec: 30,
-    instructions:
-      "Single-leg stance, EYES CLOSED: stand on one leg, hands on hips, close your eyes. Time until " +
-      "the free foot touches down or you hop/open your eyes. Best of 3. Have something to grab nearby.",
+    instructions: "Stand on one leg, hands on hips, eyes closed. Stop when you hop or look. Best of 3, near something to grab.",
     confidenceCeiling: ceil("balance.single_leg_eyes_closed", 0.45),
     category: "Balance · Static",
   },
@@ -662,10 +601,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "balance_norm",
     rawCaptureSchema: [{ name: "composite", type: "number", unit: "percent" }],
     restGuidanceSec: 30,
-    instructions:
-      "Y-Balance (lower quarter): balancing on one leg, reach the free foot as far as possible in " +
-      "anterior, posteromedial, and posterolateral directions. Composite reach = sum ÷ (3 × limb " +
-      "length) × 100, as a percent of limb length.",
+    instructions: "On one leg, reach forward, back left and back right. Add the three. Divide by 3 leg lengths, as a percent.",
     confidenceCeiling: ceil("balance.y_balance", 0.42),
     category: "Balance · Dynamic",
   },
@@ -684,9 +620,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "agility_norm",
     rawCaptureSchema: [{ name: "duration", type: "duration", unit: "sec" }],
     restGuidanceSec: 120,
-    instructions:
-      "5-10-5 pro-agility shuttle: start straddling a center line, sprint 5 yards one way, touch, " +
-      "10 yards the other way, touch, 5 yards back through center. Record total time. (Deferred at launch.)",
+    instructions: "Sprint 5 yards, then 10 back the other way. Finish through the middle.",
     confidenceCeiling: ceil("agility.5_10_5", 0.35),
     category: "Agility · Change of Direction",
   },
@@ -703,9 +637,7 @@ export const BENCHMARKS: BenchmarkProtocol[] = [
     normalizationMethod: "agility_norm",
     rawCaptureSchema: [{ name: "duration", type: "duration", unit: "sec" }],
     restGuidanceSec: 120,
-    instructions:
-      "T-test: sprint forward 10 yards, shuffle 5 yards left, 10 yards right, 5 yards back to center, " +
-      "then backpedal 10 yards to start. Record total time. (Deferred at launch.)",
+    instructions: "Sprint 10 yards. Shuffle 5 left, 10 right, 5 back. Backpedal to the start.",
     confidenceCeiling: ceil("agility.t_test", 0.33),
     category: "Agility · Coordination",
   },

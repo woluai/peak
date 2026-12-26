@@ -62,7 +62,6 @@ export type SessionExerciseRow = {
   best1RM: number | null;
   volumeKg: number;          // Σ weight · armMult · reps (loaded sets only)
   totalReps: number;
-  heldKg: number;            // holds and carries as if each set were ten reps, for the muscle shares only
 };
 
 export type SessionCardioRow = {
@@ -89,36 +88,38 @@ export type SessionSummary = {
   totalDistanceKm: number;   // summed across cardio efforts
   totalCardioSec: number;
   avgPaceSecPerKm: number | null;
-  muscles: SessionMuscleShare[];  // emphasis across the session's strength work (sorted, sums to 1)
+  muscles: MuscleWork[];
 };
 
-/**
- * Aggregate per-muscle emphasis across a session's strength exercises, weighting
- * each exercise by the work it represents (tonnage where loaded, else rep count so
- * bodyweight movements still count). Returns group shares that sum to 1.
- */
-function aggregateMuscles(rows: SessionExerciseRow[]): SessionMuscleShare[] {
-  const acc: Partial<Record<MuscleGroup, number>> = {};
-  for (const row of rows) {
-    const def = EXERCISE_BY_ID[row.exerciseId];
-    if (!def) continue;
-    const work = row.volumeKg + (row.heldKg ?? 0) || row.totalReps; // bodyweight proxy
-    if (work <= 0) continue;
-    for (const g of Object.keys(def.muscleWeights) as MuscleGroup[]) {
-      const w = def.muscleWeights[g] ?? 0;
-      if (w > 0) acc[g] = (acc[g] ?? 0) + work * w;
-    }
-  }
-  const total = (Object.values(acc) as number[]).reduce((a, b) => a + b, 0);
-  if (total <= 0) return [];
-  return (Object.keys(acc) as MuscleGroup[])
-    .map((g) => ({ group: g, label: muscleLabel(g), share: (acc[g] ?? 0) / total }))
-    .sort((a, b) => b.share - a.share);
-}
+/** What a muscle got, and from which exercises. */
+export type MuscleWork = SessionMuscleShare & { sets: number; volumeKg: number; from: { exerciseId: string; sets: number }[] };
 
-/** The muscles a routine (or several, put together) will load, weighting each exercise by its sets. */
-export const routineMuscles = (r: Pick<RoutineDef, "exercises">): SessionMuscleShare[] =>
-  aggregateMuscles(r.exercises.map((e) => ({ exerciseId: e.exerciseId, volumeKg: 0, totalReps: e.sets }) as SessionExerciseRow));
+/** The sets each muscle gets, most first: a whole one where it does the work, half where it helps, and the weight moved the same way. */
+function workOf(exercises: { exerciseId: string; sets: number; volumeKg: number }[]): MuscleWork[] {
+  const got = new Map<MuscleGroup, { sets: number; volumeKg: number; from: Map<string, number> }>();
+  for (const { exerciseId, sets, volumeKg } of exercises) {
+    const def = EXERCISE_BY_ID[exerciseId];
+    if (!def || !sets || logKindOf(def) === "cardio") continue;
+    const credit = (m: MuscleGroup, part: number) => {
+      const w = got.get(m) ?? { sets: 0, volumeKg: 0, from: new Map<string, number>() };
+      w.sets += sets * part;
+      w.volumeKg += volumeKg * part;
+      w.from.set(exerciseId, (w.from.get(exerciseId) ?? 0) + sets * part);
+      got.set(m, w);
+    };
+    for (const m of def.primaryMuscles) credit(m, 1);
+    for (const m of def.secondaryMuscles) credit(m, 0.5);
+  }
+  const all = [...got.values()].reduce((n, w) => n + w.sets, 0);
+  return [...got].map(([group, w]) => ({
+    group, label: muscleLabel(group), sets: w.sets, share: w.sets / all, volumeKg: w.volumeKg,
+    from: [...w.from].map(([exerciseId, sets]) => ({ exerciseId, sets })).sort((a, b) => b.sets - a.sets),
+  })).sort((a, b) => b.sets - a.sets);
+}
+export const muscleSets = (sessions: Session[]): MuscleWork[] =>
+  workOf(sessions.flatMap((s) => s.entries.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.length, volumeKg: exerciseRow(e, s.build.bodyweightKg).volumeKg }))));
+/** What a routine (or several, put together) will give them. */
+export const routineMuscles = (r: Pick<RoutineDef, "exercises">): MuscleWork[] => workOf(r.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets, volumeKg: 0 })));
 
 /** One exercise of a session with everything that's worked out from its sets. */
 export function exerciseRow(entry: ExerciseEntry, bodyweightKg: number | null | undefined): SessionExerciseRow {
@@ -135,7 +136,6 @@ export function exerciseRow(entry: ExerciseEntry, bodyweightKg: number | null | 
   let best1RM: number | null = null;
   let topSetKg: number | null = null;
   let topSetReps: number | null = null;
-  let heldKg = 0;
   // Effective load (kg): bodyweight base + added plates for calisthenics, else the
   // raw entered weight (per-implement — matches how it was logged). Volume tonnage
   // uses the per-arm total; the est-1RM rides the effective load.
@@ -151,7 +151,6 @@ export function exerciseRow(entry: ExerciseEntry, bodyweightKg: number | null | 
     const movedPerRep = isBw ? eff : eff * armMult;
     totalReps += st.reps;
     volumeKg += movedPerRep * st.reps;
-    if (log === "time" || log === "distance") heldKg += (movedPerRep || 1) * 10;
     if (e1 != null && (best1RM == null || e1 > best1RM)) {
       best1RM = e1;
       topSetKg = eff;
@@ -174,7 +173,6 @@ export function exerciseRow(entry: ExerciseEntry, bodyweightKg: number | null | 
     best1RM,
     volumeKg,
     totalReps,
-    heldKg,
   };
 }
 
@@ -214,6 +212,6 @@ export function buildSessionSummary(session: Session): SessionSummary {
     totalDistanceKm,
     totalCardioSec,
     avgPaceSecPerKm: totalDistanceKm > 0 ? totalCardioSec / totalDistanceKm : null,
-    muscles: aggregateMuscles(exercises),
+    muscles: muscleSets([session]),
   };
 }

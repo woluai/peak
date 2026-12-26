@@ -1,28 +1,27 @@
-// Peak — full-page LOGGED SESSION report. Tapping a session in the feed opens it:
-// one hero number, its stats, the picture, the coach's line, what it moved, then
-// the per-set breakdown, cardio efforts, muscle emphasis and notes. An "⋯" menu
-// edits or removes it; exercises and cardio efforts tap through to their own
-// effort detail. Only real logged content — nothing fabricated.
+// Peak — a logged session. A lifting one leads with the muscles it loaded, a run with where it went and
+// how far; then the figures, what it beat, and every set. Names and runs open their own pages.
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { usePeak } from "../store";
 import { C } from "../theme";
-import { FullScreenOverlay, GhostButton, PerArmBadge, BodyweightBadge, Section, Row, heroNum, unitStyle, labelStyle, nums, proseStyle } from "./ui";
+import { FullScreenOverlay, GhostButton, Info, Section, Row, heroNum, unitStyle, labelStyle, nums, proseStyle } from "./ui";
+import { NavBar } from "./Page";
 import { SessionMenu } from "./SessionMenu";
-import { LinkRow } from "./list";
+import { plain } from "./list";
+import { ExerciseHead, cardStyle } from "./ExerciseCard";
 import { SessionMap } from "./feed/FeedList";
 import { RunReport } from "./run/RunReport";
 import { canReplay } from "./run/Replay";
 import { Icon } from "./Icon";
 import { useTrack } from "../data/runs";
-import { BestLine, BodyLoad, ClayKey, CoachLine, EffortBars, SetLadder, Star, Stats, loadColor } from "./feed/visuals";
-import { bestLine, figClimb, figFar, figKg, figKm, figMin, figPace, fmtWhen, joinFig, noteLine, setLabel, type Figure } from "./feed/format";
-import { buildFeed, type SessionItem } from "../engine/feed";
+import { BestMark, BodyLoad, EffortBars } from "./feed/visuals";
+import { figClimb, figFar, figKg, figKm, figMin, figPace, fmtWhen, joinFig, recordOf, setLabel, type Figure } from "./feed/format";
+import { buildFeed, type Best, type SessionItem } from "../engine/feed";
 import { peakScoreFromPercentile } from "../engine/score";
 import { startOf, type SessionCardioRow, type SessionExerciseRow, type SessionSetRow } from "../engine/sessionDetail";
 import { setMarks } from "../engine/workoutDraft";
 import { LEAF_BY_ID } from "../data/capabilityTree";
-import { fmtClock, kgToDisplay, weightUnit } from "../units";
+import { fmtClock } from "../units";
 import { Z_INDEX } from "../constants/ui";
 import type { UnitSystem } from "../types";
 
@@ -39,216 +38,197 @@ export function SessionDetail() {
 
   return (
     <FullScreenOverlay z={Z_INDEX.sessionDetail} background={C.ground}>
-      <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 12, padding: "58px 24px 8px" }}>
-        <button
-          className="pk-press"
-          onClick={close}
-          aria-label="Back"
-          style={{ height: 32, margin: "0 0 0 -4px", padding: "0 4px", display: "flex", alignItems: "center", gap: 8, border: "none", background: "none", color: C.inkDust, fontSize: 15, cursor: "default" }}
-        >
-          <svg width="7" height="12" viewBox="0 0 7 12" aria-hidden><path d="M6 1L1 6l5 5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          Back
-        </button>
-        <span style={{ ...nums, marginLeft: "auto", fontSize: 14, color: C.inkWorn, textAlign: "right" }}>
-          {item && `${item.type} · ${fmtWhen(startOf({ createdAt: item.at, durationMin: item.summary.durationMin ?? undefined, run: item.run }))}`}
-        </span>
-        {item && (
-          <span style={{ display: "flex", padding: "6px 0" }}>
-            <SessionMenu id={id} title={item.title} />
-          </span>
-        )}
-      </div>
+      <NavBar
+        title={item?.title}
+        sub={item && fmtWhen(startOf({ createdAt: item.at, durationMin: item.summary.durationMin ?? undefined, run: item.run }))}
+        aside={item && <><Moved id={item.id} /><SessionMenu id={id} title={item.title} /></>}
+        onBack={close}
+      />
       {item ? (
         <Report item={item} />
       ) : (
-        <p style={{ ...proseStyle, padding: "0 24px" }}>This session is no longer available.</p>
+        <p style={{ ...proseStyle, padding: "0 24px" }}>Session not found.</p>
       )}
     </FullScreenOverlay>
   );
 }
 
+function Moved({ id }: { id: string }) {
+  const s = usePeak();
+  const moved = Object.values(s.data.leafScores).flatMap((ls) => ls.attributions ?? []).filter((a) => a.triggeringSessionId === id);
+  const score = (p: number) => Math.round((peakScoreFromPercentile(p) ?? 0) * 100);
+  if (!moved.length) return null;
+  return (
+    <Info title="What it moved">
+      {moved.map((a) => (
+        <Row key={a.leafId}>
+          <span style={{ flex: 1 }}>{LEAF_BY_ID[a.leafId]?.label ?? a.leafId}</span>
+          <span style={nums}>{score(a.fromPercentileRaw)} → {score(a.toPercentileRaw)}</span>
+        </Row>
+      ))}
+    </Info>
+  );
+}
+
+/** A few numbers in a line, each with its unit small beside it. */
+export function Figures({ items, size = 26 }: { items: Figure[]; size?: number }) {
+  return (
+    <div style={{ ...nums, display: "flex", flexWrap: "wrap", columnGap: 24, rowGap: 4 }}>
+      {items.map((f, i) => (
+        <span key={i} style={{ fontSize: size, lineHeight: "32px", fontWeight: 600, color: C.ink, whiteSpace: "nowrap" }}>
+          {f.value}{f.unit && <span style={{ ...labelStyle, fontWeight: 500, color: C.inkDust }}>{"\u00a0"}{f.unit}</span>}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** What was beaten, a line each. */
+export function Beats({ records }: { records: Best[] }) {
+  const sys = usePeak().data.unitSystem;
+  return (
+    <>
+      {records.map((b, i) => {
+        const r = recordOf(b, sys);
+        return (
+          <div key={i} style={{ ...nums, display: "flex", alignItems: "center", gap: 8, padding: "3px 0", fontSize: 16, lineHeight: "22px", color: C.ink }}>
+            <BestMark kind={b.kind} />
+            <span style={{ flex: 1, minWidth: 0 }}>{"name" in b ? b.name : r.title}</span>
+            {r.by && <span style={{ color: C.inkDust, whiteSpace: "nowrap" }}>{r.by}</span>}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/** One row however much was beaten: several open on a tap. */
+function Beat({ records }: { records: Best[] }) {
+  const [open, setOpen] = useState(false);
+  if (records.length < 2) return <Beats records={records} />;
+  return (
+    <>
+      <button type="button" className="pk-press" aria-expanded={open} onClick={() => setOpen(!open)} style={{ ...plain, ...nums, display: "flex", alignItems: "center", gap: 8, width: "100%", minHeight: 44, fontSize: 16 }}>
+        <BestMark />
+        <span style={{ flex: 1 }}>{records.length} records</span>
+        <span style={{ color: C.ghost, marginRight: -5, transform: open ? "rotate(180deg)" : undefined }}><Icon name="down" size={20} /></span>
+      </button>
+      {open && <Beats records={records} />}
+    </>
+  );
+}
+
+const PLURAL: Record<string, string> = { run: "runs", ride: "rides", swim: "swims", row: "rows", walk: "walks" };
+
 function Report({ item }: { item: SessionItem }) {
   const s = usePeak();
   const sys = s.data.unitSystem;
-  const { summary: v, visual, records, note, run } = item;
+  const { summary: v, visual, records, run } = item;
   const track = useTrack(run ? item.id : null);
   const [dot, setDot] = useState<{ lat: number; lon: number } | null>(null); // where a chart is being read
 
   const minutes = v.durationMin ?? (v.totalCardioSec > 0 ? Math.round(v.totalCardioSec / 60) : 0);
-  const added = v.exercises.some((e) => e.sets.some((st) => (st.weightKg ?? 0) > 0));
+  const time: Figure | null = minutes > 0 ? (run ? { value: fmtClock(v.totalCardioSec) } : figMin(minutes)) : null;
   const km = v.totalDistanceKm;
   const hr = v.cardio.filter((c) => c.avgHrBpm != null);
+  const lifting = v.exercises.length > 0;
+  const openCardio = (cardioId: string) => s.set({ exDetail: { kind: "cardio", sessionId: item.id, cardioId } });
 
-  // One hero number: volume (or reps) for strength, distance for cardio, else time.
-  const heroKind = v.exercises.length ? (added && v.totalVolumeKg > 0 ? "volume" : "reps") : km > 0 ? "distance" : minutes > 0 ? "time" : null;
-  const hero: Figure | null =
-    heroKind === "volume" ? { ...figKg(v.totalVolumeKg, sys), unit: `${weightUnit(sys)} total volume` }
-      : heroKind === "reps" ? { value: String(v.totalReps), unit: "reps" }
-        : heroKind === "distance" ? (run ? figFar(km * 1000, sys) : figKm(km, sys))
-          : heroKind === "time" ? figMin(minutes)
-            : null;
-
-  const stats: (Figure & { label: string })[] = [];
-  if (minutes > 0 && heroKind !== "time") stats.push({ label: "Time", ...(run ? { value: fmtClock(v.totalCardioSec) } : figMin(minutes)) });
-  if (v.totalSets > 0) stats.push({ label: "Sets", value: String(v.totalSets) });
-  if (heroKind === "volume") stats.push({ label: "Reps", value: String(v.totalReps) });
-  if (heroKind === "reps" && v.totalVolumeKg > 0) stats.push({ label: "Volume", ...figKg(v.totalVolumeKg, sys) });
+  // Cardio leads with its distance, or failing that its time. Lifting leads with the body map.
+  const hero = lifting ? null : km > 0 ? (run ? figFar(km * 1000, sys) : figKm(km, sys)) : time;
+  const figures: Figure[] = [];
+  if (time && hero !== time) figures.push(time);
+  if (lifting && v.totalSets > 0) figures.push({ value: String(v.totalSets), unit: v.totalSets === 1 ? "set" : "sets" });
+  if (lifting && v.totalVolumeKg > 0 && v.exercises.some((e) => e.sets.some((st) => (st.weightKg ?? 0) > 0))) figures.push(figKg(v.totalVolumeKg, sys));
+  else if (lifting && v.totalReps > 0) figures.push({ value: String(v.totalReps), unit: "reps" });
   if (km > 0) {
-    if (heroKind !== "distance") stats.push({ label: "Distance", ...figKm(km, sys) });
-    stats.push({ label: "Pace", ...figPace(v.totalCardioSec / km, sys) });
+    if (lifting) figures.push(figKm(km, sys));
+    figures.push(figPace(v.totalCardioSec / km, sys));
   }
-  if (run?.upM) stats.push({ label: "Climb", ...figClimb(run.upM, sys) });
-  if (hr.length) stats.push({ label: "Heart rate", value: String(Math.round(hr.reduce((n, c) => n + c.avgHrBpm!, 0) / hr.length)), unit: "bpm" });
-
-  const moved = Object.values(s.data.leafScores)
-    .flatMap((ls) => ls.attributions ?? [])
-    .filter((a) => a.triggeringSessionId === item.id);
-  const score = (p: number) => Math.round((peakScoreFromPercentile(p) ?? 0) * 100);
+  if (run?.upM) { const up = figClimb(run.upM, sys); figures.push({ value: `↑${up.value}`, unit: up.unit }); }
+  if (hr.length) figures.push({ value: String(Math.round(hr.reduce((n, c) => n + c.avgHrBpm!, 0) / hr.length)), unit: "bpm" });
+  const figureRow = figures.length > 0 && <div style={{ marginTop: hero ? 8 : 20 }}><Figures items={figures} size={hero ? 17 : 26} /></div>;
 
   return (
     <div style={{ flex: 1, overflowY: "auto", padding: "4px 24px 48px" }}>
-      <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 600, letterSpacing: "-0.01em", color: C.ink, margin: 0, overflowWrap: "anywhere" }}>{item.title}</h1>
       {(run || item.map) && (
         <button type="button" className={run ? "pk-press" : undefined} disabled={!run} aria-label="Open the map" onClick={() => s.set({ mapId: item.id })} style={{ display: "block", width: "calc(100% + 48px)", margin: "14px -24px 0", padding: 0, border: "none", background: "none", cursor: run ? "pointer" : "default" }}>
           <SessionMap item={item} h={run ? 300 : 180} dot={dot} />
         </button>
       )}
+      {lifting && v.muscles.length > 0 && (
+        <button type="button" className="pk-press" aria-label="Muscles worked" onClick={() => s.set({ muscles: { by: "workout", id: item.id } })} style={{ ...plain, position: "relative", display: "flex", justifyContent: "center", width: "100%", marginTop: 8 }}>
+          <BodyLoad muscles={v.muscles} w={132} edge={C.ground} />
+          <span style={{ position: "absolute", right: -5, top: "50%", marginTop: -10, color: C.ghost }}><Icon name="right" size={20} /></span>
+        </button>
+      )}
       {hero && (
-        <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 14 }}>
-          <span style={heroNum(64)}>{hero.value}</span>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 20 }}>
+          <span style={heroNum(44)}>{hero.value}</span>
           {hero.unit && <span style={unitStyle}>{hero.unit}</span>}
           {run && track && canReplay(track) && <GhostButton onClick={() => s.set({ mapId: item.id, mapPlay: true })} style={{ marginLeft: "auto", alignSelf: "center", height: 44, display: "flex", alignItems: "center", gap: 6 }}><Icon name="play" size={18} />Replay</GhostButton>}
         </div>
       )}
-      {stats.length > 0 && <div style={{ marginTop: 16 }}><Stats items={stats} size={22} /></div>}
-      {records.map((b, i) => <BestLine key={i}>{bestLine(b, sys)}</BestLine>)}
-      {v.notes && <p style={{ ...proseStyle, marginTop: 16, color: C.ink, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{v.notes}</p>}
+      {figureRow}
+      {records.length > 0 && <div style={{ marginTop: 20 }}><Beat records={records} /></div>}
+      {v.notes && <p style={{ ...proseStyle, fontSize: 16, marginTop: 20, color: C.ink, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{v.notes}</p>}
 
-      {v.muscles.length > 0 && (
-        <Section name="Session load" aside={<ClayKey />} top={32}>
-          <div style={{ display: "flex", justifyContent: "center" }}>
-            <BodyLoad muscles={v.muscles} w={128} />
-          </div>
-        </Section>
-      )}
       {run && track && track.length > 1 && <RunReport item={item} points={track} onAt={setDot} />}
+
+      {lifting && (
+        <div style={{ marginTop: 24 }}>
+          {v.exercises.map((ex, i) => (
+            <ExerciseBlock
+              key={ex.entryId}
+              ex={ex}
+              style={cardStyle(!i, ex.superset != null && v.exercises[i - 1]?.superset === ex.superset, ex.superset != null && v.exercises[i + 1]?.superset === ex.superset)}
+              sys={sys}
+              starred={item.starred}
+              onOpen={() => s.set({ exDetail: { kind: "strength", exerciseId: ex.exerciseId } })}
+            />
+          ))}
+        </div>
+      )}
+
       {visual?.kind === "cardio" && (
-        <Section name="Against recent efforts" aside={visual.efforts[visual.efforts.length - 1].km != null ? `${sys === "imperial" ? "mi" : "km"} and pace` : "minutes"} top={32}>
-          <EffortBars efforts={visual.efforts} sys={sys} h={96} />
+        <Section name={PLURAL[visual.noun] ? `Recent ${PLURAL[visual.noun]}` : "Recent"} aside={v.cardio[0] && <button type="button" className="pk-press" aria-label="All runs like this one" onClick={() => openCardio(v.cardio[0].cardioId)} style={{ ...plain, minWidth: 44, height: 44, margin: "-10px 0", textAlign: "right", fontSize: 16, fontWeight: 600 }}>All</button>}>
+          <EffortBars efforts={visual.efforts} sys={sys} h={120} />
         </Section>
       )}
 
-      {note && <CoachLine top={32}>{noteLine(note, sys)}</CoachLine>}
-
-      {moved.length > 0 && (
-        <Section name="What it moved">
-          {moved.map((a) => (
-            <Row key={a.leafId}>
-              <span style={{ flex: 1 }}>{LEAF_BY_ID[a.leafId]?.label ?? a.leafId}</span>
-              <span style={nums}>{score(a.fromPercentileRaw)} → {score(a.toPercentileRaw)} / 100</span>
-            </Row>
-          ))}
-        </Section>
-      )}
-
-      {v.exercises.length > 0 && (
-        <Section name="Exercises" aside={v.exercises.length}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
-            {v.exercises.map((ex, i) => (
-              <ExerciseBlock
-                key={ex.entryId}
-                ex={ex}
-                superset={ex.superset != null && { starts: v.exercises[i - 1]?.superset !== ex.superset, ends: v.exercises[i + 1]?.superset !== ex.superset }}
-                sys={sys}
-                prev={item.prevLifts[ex.exerciseId]}
-                starred={item.starred}
-                onOpen={() => s.set({ exDetail: { kind: "strength", exerciseId: ex.exerciseId } })}
-              />
-            ))}
-          </div>
-        </Section>
-      )}
-
-      {run && v.cardio[0] && <div style={{ marginTop: 14 }}><LinkRow onClick={() => s.set({ exDetail: { kind: "cardio", sessionId: item.id, cardioId: v.cardio[0].cardioId } })}>Others like this one</LinkRow></div>}
-      {!run && v.cardio.length > 0 && (
-        <Section name="Cardio" aside={v.cardio.length}>
-          {v.cardio.map((c) => (
-            <CardioRow key={c.cardioId} c={c} sys={sys} onOpen={() => s.set({ exDetail: { kind: "cardio", sessionId: item.id, cardioId: c.cardioId } })} />
-          ))}
-        </Section>
-      )}
-
-      {v.muscles.length > 0 && (
-        <Section name="Muscle emphasis">
-          {v.muscles.map((m) => (
-            <Row key={m.group} style={{ minHeight: 26 }}>
-              <span style={{ width: 84, flexShrink: 0, color: C.inkDust }}>{m.label}</span>
-              <span style={{ flex: 1, display: "flex" }}>
-                <span style={{ width: `${Math.max(2, (m.share / v.muscles[0].share) * 100)}%`, height: 6, borderRadius: 3, background: loadColor(m.share / v.muscles[0].share) }} />
-              </span>
-              <span style={{ ...nums, width: 34, textAlign: "right" }}>{Math.round(m.share * 100)}%</span>
-            </Row>
-          ))}
-          <p style={{ ...labelStyle, margin: "10px 0 0" }}>
-            Estimated emphasis across this session's work — the same attribution Peak uses to infer your strength.
-          </p>
+      {(lifting || v.cardio.length > 1) && v.cardio.length > 0 && (
+        <Section name="Cardio">
+          {v.cardio.map((c) => <CardioRow key={c.cardioId} c={c} sys={sys} onOpen={() => openCardio(c.cardioId)} />)}
         </Section>
       )}
     </div>
   );
 }
 
-const SET_COLS = { ...nums, display: "grid", gridTemplateColumns: "28px 1fr 36px 72px 14px", gap: 8, alignItems: "center" } as const;
 const KIND_WORD = { warmup: "warm-up", drop: "drop set", failure: "to failure" } as const;
-const linkStyle = { width: "100%", display: "flex", alignItems: "center", gap: 8, padding: 0, background: "none", border: "none", textAlign: "left", color: C.ink, cursor: "pointer" } as const;
-const Chevron = (): ReactNode => <span aria-hidden style={{ marginLeft: "auto", color: C.inkWorn, fontSize: 16, lineHeight: 1 }}>›</span>;
+const linkStyle = { ...plain, width: "100%", display: "flex", alignItems: "center", gap: 8 } as const;
+const Chevron = () => <span style={{ marginLeft: "auto", marginRight: -5, color: C.ghost }}><Icon name="right" size={20} /></span>;
 
-function ExerciseBlock({ ex, superset, sys, prev, starred, onOpen }: {
-  ex: SessionExerciseRow;
-  superset: { starts: boolean; ends: boolean } | false;
-  sys: UnitSystem;
-  prev?: SessionItem["prevLifts"][string];
-  starred: string[];
-  onOpen: () => void;
-}) {
-  const bodyweight = ex.sets[0]?.bodyweight ?? false;
-  const lift = ex.log === "reps";
+function ExerciseBlock({ ex, style, sys, starred, onOpen }: { ex: SessionExerciseRow; style: CSSProperties; sys: UnitSystem; starred: string[]; onOpen: () => void }) {
   const marks = setMarks(ex.sets);
-  const row = (set: SessionSetRow, mark: string, star: boolean, key: string) => (
-    <div key={key} style={{ ...SET_COLS, minHeight: 26, fontSize: 15, color: mark === "W" ? C.inkDust : C.ink }}>
-      <span aria-label={set.kind ? KIND_WORD[set.kind] : undefined} style={{ color: C.inkWorn }}>{mark}</span>
-      <span>{setLabel({ kg: set.weightKg, reps: set.reps, sec: set.sec, m: set.m }, set.bodyweight, sys, ex.perArm)}</span>
-      <span style={{ color: C.inkDust }}>{set.rpe ?? ""}</span>
-      <span style={{ textAlign: "right", color: C.inkDust }}>{lift && set.est1RM != null && mark !== "W" ? `${kgToDisplay(set.est1RM, sys, 0)} ${weightUnit(sys)}` : ""}</span>
-      <span>{star && <span aria-label="best so far"><Star /></span>}</span>
+  const row = (set: SessionSetRow, mark: string, best: boolean, key: string) => (
+    <div key={key} style={{ ...nums, display: "grid", gridTemplateColumns: "44px 1fr auto", alignItems: "center", gap: 12, minHeight: 28, fontSize: 16, lineHeight: "24px", color: mark === "W" ? C.inkDust : C.ink }}>
+      <span aria-label={set.kind ? KIND_WORD[set.kind] : undefined} style={{ textAlign: "center", color: C.inkWorn }}>{mark}</span>
+      <span>
+        {setLabel({ kg: set.weightKg, reps: set.reps, sec: set.sec, m: set.m }, set.bodyweight, sys, ex.perArm)}
+        {best && <> <BestMark size={16} label="Record" /></>}
+      </span>
+      {set.rpe != null && <span aria-label={`RPE ${set.rpe}`} style={{ color: C.inkWorn }}>@{set.rpe}</span>}
     </div>
   );
   return (
-    <div style={{ position: "relative" }}>
-      {superset && <span aria-hidden style={{ position: "absolute", left: -14, top: superset.starts ? 4 : -32, bottom: superset.ends ? 4 : 0, width: 2, borderRadius: 1, background: C.ghost }} />}
-      {superset && superset.starts && <div style={labelStyle}>Superset</div>}
-      <button className="pk-press" onClick={onOpen} style={{ ...linkStyle, minHeight: 32 }}>
-        <span style={{ fontSize: 16, fontWeight: 600 }}>{ex.name}</span>
-        {ex.perArm && <PerArmBadge />}
-        {bodyweight && lift && <BodyweightBadge />}
-        <Chevron />
-      </button>
-      {ex.note && <p style={{ ...proseStyle, margin: "2px 0 0", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{ex.note}</p>}
-      {lift && ex.sets.length > 0 && (
-        <div style={{ marginTop: 8 }}>
-          <SetLadder sets={ex.sets.map((x) => ({ kg: x.weightKg, reps: x.reps }))} prev={prev?.sets} bodyweight={bodyweight} h={72} />
-          {prev && <div style={{ ...labelStyle, ...nums, marginTop: 6 }}>Outline is the previous session.</div>}
-        </div>
-      )}
-      <div style={{ ...SET_COLS, ...labelStyle, marginTop: 10 }}>
-        <span>Set</span>
-        <span>{lift ? "Load × reps" : "Done"}</span>
-        <span>RPE</span>
-        <span style={{ textAlign: "right" }}>{lift && "Est. 1RM"}</span>
-        <span />
+    <div role="group" aria-label={ex.superset == null ? ex.name : `${ex.name}, superset`} style={{ ...style, paddingBottom: 12 }}>
+      <div style={{ display: "flex", alignItems: "center" }}><ExerciseHead id={ex.exerciseId} name={ex.name} onClick={onOpen} /><Chevron /></div>
+      {ex.note && <p style={{ ...proseStyle, fontSize: 16, margin: "6px 0 0 56px", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{ex.note}</p>}
+      <div style={{ marginTop: 6 }}>
+        {ex.warmups.map((set, i) => row(set, "W", false, `w${i}`))}
+        {ex.sets.map((set, i) => row(set, marks[i], starred.includes(`${ex.entryId}:${i}`), `${i}`))}
       </div>
-      {ex.warmups.map((set, i) => row(set, "W", false, `w${i}`))}
-      {ex.sets.map((set, i) => row(set, marks[i], starred.includes(`${ex.entryId}:${i}`), `${i}`))}
     </div>
   );
 }
@@ -262,7 +242,7 @@ function CardioRow({ c, sys, onOpen }: { c: SessionCardioRow; sys: UnitSystem; o
     c.avgHrBpm != null ? `${c.avgHrBpm} bpm` : "",
   ];
   return (
-    <button className="pk-press" onClick={onOpen} style={{ ...linkStyle, ...nums, minHeight: 36, fontSize: 15 }}>
+    <button type="button" className="pk-press" onClick={onOpen} style={{ ...linkStyle, ...nums, minHeight: 44, fontSize: 16 }}>
       <span>{parts.filter(Boolean).join(" · ")}</span>
       <Chevron />
     </button>

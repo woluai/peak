@@ -96,6 +96,7 @@ export type UIState = {
   recoveryOpen: boolean;             // the full-page muscle recovery / readiness view
   libraryOpen: boolean;              // every exercise, to look one up
   historyOpen: boolean;              // the calendar and totals over everything logged
+  muscles: { by: "workout" | "week" | "month"; id?: string } | null;  // the sets each muscle got, opened at one of them (null = closed)
   bodyOpen: boolean;                 // body weight and measurements over time
   measureOpen: boolean;              // the form to add some, over whatever asked for it
   settingsOpen: boolean;
@@ -141,6 +142,7 @@ const INITIAL_UI: UIState = {
   recoveryOpen: false,
   libraryOpen: false,
   historyOpen: false,
+  muscles: null,
   bodyOpen: false,
   measureOpen: false,
   settingsOpen: false,
@@ -176,7 +178,6 @@ export type OnboardInput = {
   bodyweightKg?: number | null;
   bodyFatPct?: number | null;        // percent (e.g. 15)
   compMethod?: CompMethod;
-  healthConnected?: boolean;
   benchmarks: { leafId: LeafId; raw: RawMeasurement }[];
 };
 
@@ -266,7 +267,7 @@ export type PeakStore = UIState & {
   saveWeeklyPlan: (days: WeeklyPlanItem[][]) => void;
   clearWeeklyPlan: () => void;
   toggleDayDone: (dateKey: string) => void;
-  startItem: (item: WeeklyPlanItem) => void;
+  startItem: (item: WeeklyPlanItem, day?: string) => void;
   setName: (name: string) => void;
 };
 
@@ -454,14 +455,14 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
     };
 
     // Start one planned session: a gym day opens the live workout, a run or a walk the run screen, and
-    // anything else the log. One that's already going is never overwritten; it is resumed instead.
-    const startItem = (item: WeeklyPlanItem) => {
+    // anything else the log, on its own day. One that's already going is never overwritten; it is resumed instead.
+    const startItem = (item: WeeklyPlanItem, day?: string) => {
       const { title = "", detail = "" } = planItemText(item, dataRef.current.routines), noun = activityNoun(title);
       if (activeRef.current) set({ activeOpen: true });
       else if (runRef.current) openRun();
       else if (item.type === "Cardio" && recorder && (noun === "run" || noun === "walk")) openRun({ title, activity: noun, ...goalIn(`${title} ${detail}`) });
       else if (item.type === "Gym") startSession({ routineId: item.routineId, title: item.routineId ? undefined : item.title });
-      else set({ logOpen: true, logPreset: { type: item.type, title: item.title } });
+      else set({ logOpen: true, logPreset: { type: item.type, title: item.title, day } });
     };
 
     return {
@@ -524,7 +525,7 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
           bodyFatPct: input.bodyFatPct ?? null,
           ffmi: null,
           capturedAt: at,
-          source: input.healthConnected ? "healthkit" : "user-stated",
+          source: "user-stated",
         };
         const comp: CompositionSnapshot | null =
           input.bodyweightKg != null
@@ -541,7 +542,7 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
           biometric: {
             build,
             latestComposition: comp,
-            healthSources: { healthKit: !!input.healthConnected, googleFit: false },
+            healthSources: { healthKit: false, googleFit: false },
             cohort: tuple,
             cohortKey: cohortKeyString(build),
           },

@@ -1,8 +1,9 @@
 // Peak — the sheet that records a test result (§4.1, §4.2). Gated on the store's benchOpen
-// flag. The instructions live on the rank test page.
+// flag. How to do the test is on the rank test page.
 import { useEffect, useState } from "react";
 import { usePeak } from "../../store";
 import { Sheet, Field, Chip, PrimaryButton, UnitToggle, DurationInput } from "../ui";
+import { C } from "../../theme";
 import { testMax } from "../../engine/ranks";
 import { BENCHMARK_BY_LEAF, standardDistanceKm, eventNeedsHours } from "../../data/benchmarks";
 import { variantsForLeaf } from "../../data/benchmarkVariants";
@@ -111,98 +112,67 @@ function ResultSheet() {
   let equivNote: string | null = null;
   if (raw && activeVariant && !activeVariant.isStandard) {
     const kg = testMax(raw, s.data.biometric?.build.sex ?? "unspecified");
-    if (kg) equivNote = `Worth about ${kgToDisplay(kg, sys, 0)} ${weightUnit(sys)} for one rep on the ${testName(proto.leafId).toLowerCase()}.`;
+    if (kg) equivNote = `≈ ${kgToDisplay(kg, sys, 0)} ${weightUnit(sys)} ${testName(proto.leafId).toLowerCase()}`;
   }
+
+  const clock = proto.measure === "hold_duration" || proto.measure === "balance_hold" || proto.measure === "time_for_distance" || proto.measure === "sprint_time";
+  const length = proto.measure === "jump_height" || proto.measure === "throw_distance" || proto.measure === "reach_distance";
+  // A test with one number: its label is the unit, and the box holds an example.
+  const small: [string, string, string] = [lengthUnit(sys), imp ? "22" : "55", imp ? "0.1" : "1"];
+  const one: Partial<Record<typeof proto.measure, [label: string, example: string, step?: string]>> = {
+    rep_max: ["Reps", "0"],
+    distance_in_time: ["Meters", "250"],
+    vo2_proxy: ["ml/kg/min", "45", "0.1"],
+    jump_height: small,
+    throw_distance: small,
+    reach_distance: small,
+    rom: ["Degrees", "120"],
+  };
+  const field = one[proto.measure];
 
   return (
     <Sheet title={`${testName(leafId)} result`} onClose={close}>
-      {/* ── max_load: variant picker + load + reps ── */}
       {proto.measure === "max_load" && (
         <>
           {variants.length > 1 && (
-            <Field label="Variant" hint={activeVariant && !activeVariant.isStandard ? activeVariant.note : "Log whichever you train. Peak converts it to the standard lift."}>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
-                {variants.map((v) => (
-                  <Chip key={v.id} active={activeVariant?.id === v.id} onClick={() => setVariantId(v.id)}>{v.label}</Chip>
-                ))}
-              </div>
-            </Field>
+            <div role="group" aria-label="Variant" style={{ display: "flex", flexWrap: "wrap", gap: 7, marginBottom: 14 }}>
+              {variants.map((v) => (
+                <Chip key={v.id} active={activeVariant?.id === v.id} onClick={() => setVariantId(v.id)}>{v.label}</Chip>
+              ))}
+            </div>
           )}
-          <Field label={`${perHand ? "Per dumbbell" : "Load"} (${weightUnit(sys)})`} hint={equivNote ?? undefined}>
-            <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}><UnitToggle kind="weight" /></div>
-            <NumInput value={load} onChange={setLoad} placeholder={imp ? (perHand ? "45" : "225") : (perHand ? "20" : "100")} step="0.5" />
-          </Field>
-          <Field label="Reps in that set" hint="A set of 1 to 5 reps is fine. Peak estimates your one-rep max from it.">
-            <NumInput value={reps} onChange={setReps} placeholder="1" />
-          </Field>
+          <div style={{ display: "flex", justifyContent: "flex-end" }}><UnitToggle kind="weight" /></div>
+          <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <Field label={`${weightUnit(sys)}${perHand ? " per dumbbell" : ""}`} hint={equivNote ?? undefined}>
+                <NumInput label={`Weight, ${weightUnit(sys)}`} value={load} onChange={setLoad} placeholder={imp ? (perHand ? "45" : "225") : (perHand ? "20" : "100")} step="0.5" />
+              </Field>
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <Field label="Reps">
+                <NumInput label="Reps" value={reps} onChange={setReps} placeholder="1" />
+              </Field>
+            </div>
+          </div>
         </>
       )}
 
-      {/* ── rep_max ── */}
-      {proto.measure === "rep_max" && (
-        <Field label="Max reps">
-          <NumInput value={val} onChange={setVal} placeholder="0" />
+      {/* a clock names itself */}
+      {clock && (
+        <div style={{ marginBottom: 14 }}>
+          <DurationInput valueSec={durSec} onChange={setDurSec} showHours={proto.measure === "time_for_distance" && eventNeedsHours(leafId)} />
+          {raw?.kind === "time_for_distance" && <div style={{ fontSize: 13, color: C.muted, marginTop: 8 }}>{paceLabel(standardDistanceKm(leafId), durSec ?? 0, sys)}</div>}
+        </div>
+      )}
+
+      {field && (
+        <Field label={field[0]}>
+          {length && <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}><UnitToggle kind="length" /></div>}
+          <NumInput label={field[0]} value={val} onChange={setVal} placeholder={field[1]} step={field[2]} />
         </Field>
       )}
 
-      {/* ── holds (plank, balance) ── */}
-      {(proto.measure === "hold_duration" || proto.measure === "balance_hold") && (
-        <Field label="Hold time">
-          <DurationInput valueSec={durSec} onChange={setDurSec} />
-        </Field>
-      )}
-
-      {/* ── time_for_distance: clock only, distance fixed ── */}
-      {proto.measure === "time_for_distance" && (
-        <Field
-          label="Finishing time"
-          hint={
-            raw?.kind === "time_for_distance"
-              ? `Pace · ${paceLabel(standardDistanceKm(leafId), durSec ?? 0, sys)}`
-              : "Enter your finishing time."
-          }
-        >
-          <DurationInput valueSec={durSec} onChange={setDurSec} showHours={eventNeedsHours(leafId)} />
-        </Field>
-      )}
-
-      {/* ── sprint_time: clock only ── */}
-      {proto.measure === "sprint_time" && (
-        <Field label="Time">
-          <DurationInput valueSec={durSec} onChange={setDurSec} />
-        </Field>
-      )}
-
-      {/* ── distance_in_time: meters covered in a fixed 60s ── */}
-      {proto.measure === "distance_in_time" && (
-        <Field label="Distance covered (m)" hint="How far you went in the 60-second effort.">
-          <NumInput value={val} onChange={setVal} placeholder="250" />
-        </Field>
-      )}
-
-      {/* ── vo2 ── */}
-      {proto.measure === "vo2_proxy" && (
-        <Field label="VO₂max (ml/kg/min)">
-          <NumInput value={val} onChange={setVal} placeholder="45" step="0.1" />
-        </Field>
-      )}
-
-      {/* ── jump / throw / reach: small length (cm/in) ── */}
-      {(proto.measure === "jump_height" || proto.measure === "throw_distance" || proto.measure === "reach_distance") && (
-        <Field label={`Measurement (${lengthUnit(sys)})`}>
-          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}><UnitToggle kind="length" /></div>
-          <NumInput value={val} onChange={setVal} placeholder={imp ? "22" : "55"} step={imp ? "0.1" : "1"} />
-        </Field>
-      )}
-
-      {/* ── rom ── */}
-      {proto.measure === "rom" && (
-        <Field label="Angle (degrees)">
-          <NumInput value={val} onChange={setVal} placeholder="120" />
-        </Field>
-      )}
-
-      <PrimaryButton disabled={!raw} onClick={onSave}>Save result</PrimaryButton>
+      <PrimaryButton disabled={!raw} onClick={onSave}>Save</PrimaryButton>
     </Sheet>
   );
 }

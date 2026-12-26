@@ -1,30 +1,33 @@
-// Peak — one exercise, or runs like one of yours: how its numbers have moved, your bests, the muscles
-// it works, and every time you did it.
+// Peak — one exercise, or runs like one of yours: the lift, its rank in a row, how its numbers have moved,
+// your bests, every time you did it and the muscles it works. The why is behind the ⓘ.
 
 import { useMemo, useState, type ReactNode } from "react";
 import { usePeak } from "../store";
 import { C } from "../theme";
-import { Chip, GhostButton, Row, Section, nums, proseStyle } from "./ui";
+import { Chip, GhostButton, Info, Row, Section, labelStyle, nums, proseStyle } from "./ui";
 import { ExerciseForm } from "./ExerciseForm";
 import { Page } from "./Page";
-import { R, testName } from "./game";
-import { LinkRow, plain } from "./list";
-import { LiftStanding } from "./Standards";
-import { BodyLoad, Star } from "./feed/visuals";
-import { axisOf, figKm, fmtDay, fmtShort, joinFig, setsLine } from "./feed/format";
+import { Mark, R } from "./game";
+import { plain } from "./list";
+import { gapText, liftText } from "./Standards";
+import { Icon } from "./Icon";
+import { BestMark, BodyLoad } from "./feed/visuals";
+import { axisOf, figKm, fmtShort, joinFig, setsLine } from "./feed/format";
 import { LiftPanel, canShowLift } from "../viz/LiftPanel";
 import { Trend } from "../viz/Trend";
-import { buildMusclesWorked, monthAhead, type MuscleWorked } from "../engine/exerciseDetail";
-import { gradeOf, testsOf } from "../engine/game";
+import { buildMusclesWorked, monthAhead } from "../engine/exerciseDetail";
+import { gradeOf, nextGrade, testsOf } from "../engine/game";
+import { buildCohort } from "../engine";
+import { bodyweightOf, kgAtScore } from "../engine/ranks";
 import { bestOf, effortsLike, effortsOf, metricsFor, recordsIn, repBests, type Effort, type Metric } from "../engine/lifts";
 import { EXERCISE_BY_ID } from "../data/exercises";
-import { standardFor } from "../data/distributions/strength";
+import { standardFor, typicalKg, whyNoStandard } from "../data/distributions/strength";
 import { exerciseSubtitle, isPerArm, logKindOf } from "../data/exerciseCatalog";
 import { loadToDisplay, weightUnit } from "../units";
 import { Z_INDEX } from "../constants/ui";
-import type { LogKind } from "../types";
+import type { ExerciseDef, LogKind } from "../types";
 
-const FIRST = 10; // rows of history before "Show all"
+const FIRST = 5; // rows of history before "All"
 
 export function ExerciseDetail() {
   const { exDetail: spec } = usePeak();
@@ -34,10 +37,7 @@ export function ExerciseDetail() {
 const Shell = ({ title, sub, aside, children }: { title: string; sub?: string; aside?: ReactNode; children: ReactNode }) => {
   const s = usePeak();
   return (
-    <Page z={Z_INDEX.exerciseDetail} back="Back" onBack={() => s.set({ exDetail: null })} title={title} aside={aside}>
-      {sub && <div style={{ fontSize: 15, lineHeight: "22px", color: C.inkDust }}>{sub}</div>}
-      {children}
-    </Page>
+    <Page z={Z_INDEX.exerciseDetail} onBack={() => s.set({ exDetail: null })} title={title} sub={sub} aside={aside}>{children}</Page>
   );
 };
 
@@ -50,28 +50,54 @@ function Exercise({ id }: { id: string }) {
   const efforts = useMemo(() => effortsOf(id, data.sessions), [id, data.sessions]);
   const metrics = useMemo(() => metricsFor(log, efforts), [log, efforts]);
   const muscles = ex ? buildMusclesWorked(ex) : [];
-  const tests = ex ? testsOf(data, ex.id) : [];
+  const figure = canShowLift(id), reps = !!ex && log === "reps", standard = reps && !!standardFor(id);
+  const tests = ex && !standard ? testsOf(data, ex.id) : []; // one letter a page
   return (
     <>
-      <Shell title={ex?.name ?? id} sub={ex && exerciseSubtitle(ex)} aside={ex?.custom && !ex.archived && <GhostButton onClick={() => setEditing(true)} style={{ margin: "-2px 0" }}>Edit</GhostButton>}>
-        {canShowLift(id) && <div style={{ margin: "16px -24px 0" }}><LiftPanel exerciseId={id} height={280} /></div>}
-        {ex && <div style={{ marginTop: 24 }}><LiftStanding ex={ex} /></div>}
-        {ex && standardFor(id) && <div style={{ marginTop: 4 }}><LinkRow onClick={() => s.set({ standards: [id] })}>Strength standards</LinkRow></div>}
+      <Shell title={ex?.name ?? id} sub={ex && exerciseSubtitle(ex)} aside={ex && <>
+        <Info title="This exercise">
+          {reps && !standard && <p style={proseStyle}>{whyNoStandard(ex)}</p>}
+          {standard && <p style={proseStyle}>Your rank compares you with people who train, of your sex, height and age. Tap it for what each letter takes.</p>}
+          {muscles.length > 0 && <p style={proseStyle}>Works {muscles.map((m) => m.label.toLowerCase()).join(", ")}.</p>}
+          {metrics.length > 0 && <p style={proseStyle}>{reps && metrics[0].name === "Est. 1RM" && "Est. 1RM is weight × (1 + reps ÷ 30). "}A dashed line on the chart is a month ahead at your recent pace.</p>}
+        </Info>
+        {ex.custom && !ex.archived && <GhostButton onClick={() => setEditing(true)} style={{ margin: "-2px 0" }}>Edit</GhostButton>}
+      </>}>
+        {figure && <div style={{ margin: "8px -24px 0" }}><LiftPanel exerciseId={id} height={280} /></div>}
+        {standard && <Standing ex={ex!} />}
         {tests.map((t) => (
           <Row key={t.leafId}>
-            <span style={{ flex: 1, color: C.inkDust }}>{testName(t.leafId)} for {t.stat.name.toLowerCase()}</span>
-            <span style={nums}><R g={gradeOf(t.score)} />&nbsp; {t.score} / 100</span>
+            <span style={{ flex: 1, color: C.inkDust }}>{t.stat.name}</span>
+            <span style={nums}><R g={gradeOf(t.score)} />&nbsp; {t.score}</span>
           </Row>
         ))}
         {metrics.length ? (
           <Log log={log} metrics={metrics} efforts={efforts} perArm={!!ex && isPerArm(ex)} />
         ) : (
-          <p style={{ ...proseStyle, marginTop: 24 }}>Nothing logged yet. Your chart, records and past sets show up here once you've done it.</p>
+          !figure && !standard && <p style={{ ...proseStyle, marginTop: 24 }}>Not done yet</p>
         )}
-        {muscles.length > 0 && <Muscles muscles={muscles} />}
+        {muscles.length > 0 && <div style={{ display: "flex", justifyContent: "center", marginTop: 40 }}><BodyLoad muscles={muscles} w={metrics.length ? 112 : 132} edge={C.ground} /></div>}
       </Shell>
       {editing && <ExerciseForm id={id} onClose={() => setEditing(false)} />}
     </>
+  );
+}
+
+/** One row that opens the lift's standards: your letter and how far the next one is.
+ *  Never done, it's what people like you lift. */
+function Standing({ ex }: { ex: ExerciseDef }) {
+  const s = usePeak();
+  const build = s.data.biometric?.build, sys = s.data.unitSystem;
+  if (!build) return null;
+  const who = buildCohort(build), bw = bodyweightOf(build), r = s.derived.lifts[ex.id];
+  const next = r && nextGrade(r.score);
+  return (
+    <button type="button" className="pk-press" onClick={() => s.set({ standards: [ex.id] })} style={{ ...plain, ...nums, display: "flex", alignItems: "center", gap: 12, width: "100%", minHeight: 56, marginTop: 12, fontSize: 16 }}>
+      {r && <Mark g={gradeOf(r.score)} size={34} />}
+      <span style={{ flex: 1, color: C.inkDust }}>{!r ? "Typical" : next ? <>{gapText(ex, r, kgAtScore(ex.id, next.from, who)!, bw, sys)} to <R g={next.g} /></> : "Top rank"}</span>
+      {!r && <span style={{ fontWeight: 600 }}>{liftText(ex, typicalKg(ex.id, who)!, bw, sys, "target")}</span>}
+      <span style={{ color: C.ghost, marginRight: -5 }}><Icon name="right" size={20} /></span>
+    </button>
   );
 }
 
@@ -100,7 +126,7 @@ function Log({ log, metrics, efforts, perArm }: { log: LogKind; metrics: Metric[
   const points = useMemo(() => efforts.filter((e) => m.of(e) > 0).map((e) => ({ at: e.at, value: axis.of(m.of(e)) })).reverse(), [efforts, m, sys]);
   const reps = useMemo(() => (log === "reps" ? repBests(efforts) : []), [log, efforts]);
   const records = useMemo(() => recordsIn(efforts, log), [log, efforts]);
-  const open = (id: string) => s.set({ exDetail: null, sessionDetailId: id });
+  const open = (id: string) => s.set({ exDetail: null, muscles: null, sessionDetailId: id }); // the pages that would cover it
 
   return (
     <>
@@ -109,7 +135,7 @@ function Log({ log, metrics, efforts, perArm }: { log: LogKind; metrics: Metric[
           {metrics.map((x, i) => <Chip key={x.name} active={i === at} onClick={() => setPicked(i)}>{x.name}</Chip>)}
         </div>
       )}
-      <div style={{ marginTop: 20 }}>
+      <div style={{ marginTop: 16 }}>
         <Trend key={m.name} points={points} axis={axis} ahead={at || m.lower ? null : monthAhead(points)} label={`${m.name} over time`} />
       </div>
 
@@ -122,20 +148,22 @@ function Log({ log, metrics, efforts, perArm }: { log: LogKind; metrics: Metric[
         </Section>
       )}
       {reps.length > 1 && (
-        <Section name="Heaviest for each number of reps">
+        <Section name="Rep records">
           {reps.map((r) => <Best key={r.reps} what={`${r.reps} rep${r.reps === 1 ? "" : "s"}`} value={`${loadToDisplay(r.kg, sys).toLocaleString()}\u00a0${weightUnit(sys)}`} at={r.at} onClick={() => open(r.id)} />)}
         </Section>
       )}
 
-      <Section name="History" aside={`${efforts.length} workout${efforts.length === 1 ? "" : "s"}`}>
+      <Section name="History">
         {efforts.slice(0, all ? undefined : FIRST).map((e) => (
-          <button key={e.id} type="button" className="pk-press" onClick={() => open(e.id)} style={{ ...plain, display: "block", width: "100%", padding: "7px 0" }}>
-            <span style={{ ...nums, display: "flex", alignItems: "baseline", gap: 6, fontSize: 16, lineHeight: "21px", fontWeight: 560 }}>{fmtDay(e.at)}{records.has(e.id) && <span role="img" aria-label="Record"><Star /></span>}</span>
-            <span style={{ ...nums, display: "block", fontSize: 15, lineHeight: "22px", color: C.inkDust }}>{setsLine(e.sets, sys, perArm)}</span>
-            {e.note && <span style={{ display: "block", fontSize: 15, lineHeight: "22px", color: C.inkWorn, overflowWrap: "anywhere" }}>{e.note}</span>}
+          <button key={e.id} type="button" className="pk-press" onClick={() => open(e.id)} style={{ ...plain, ...nums, display: "block", width: "100%", minHeight: 40, padding: "6px 0", fontSize: 16, lineHeight: "22px" }}>
+            <span style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
+              <span style={{ minWidth: 76, whiteSpace: "nowrap", color: C.inkDust }}>{fmtShort(e.at)}{records.has(e.id) && <> <BestMark size={16} label="Record" /></>}</span>
+              <span style={{ flex: 1, minWidth: 0, textAlign: "right" }}>{setsLine(e.sets, sys, perArm)}</span>
+            </span>
+            {e.note && <span style={{ display: "block", color: C.inkWorn, overflowWrap: "anywhere" }}>{e.note}</span>}
           </button>
         ))}
-        {!all && efforts.length > FIRST && <GhostButton onClick={() => setAll(true)} style={{ marginTop: 10 }}>Show all {efforts.length}</GhostButton>}
+        {!all && efforts.length > FIRST && <GhostButton onClick={() => setAll(true)} style={{ marginTop: 8 }}>All {efforts.length}</GhostButton>}
       </Section>
     </>
   );
@@ -145,25 +173,6 @@ const Best = ({ what, value, at, onClick }: { what: string; value: string; at: s
   <button type="button" className="pk-press" onClick={onClick} style={{ ...plain, ...nums, display: "flex", alignItems: "center", gap: 12, width: "100%", minHeight: 36, fontSize: 16 }}>
     <span style={{ flex: 1, color: C.inkDust }}>{what}</span>
     <span style={{ fontWeight: 600 }}>{value}</span>
-    <span style={{ minWidth: 52, textAlign: "right", fontSize: 14, color: C.inkWorn }}>{fmtShort(at)}</span>
+    <span style={{ ...labelStyle, minWidth: 52, textAlign: "right" }}>{fmtShort(at)}</span>
   </button>
 );
-
-const sentence = (s: string) => s[0] + s.slice(1).toLowerCase();
-function Muscles({ muscles }: { muscles: MuscleWorked[] }) {
-  return (
-    <Section name="Muscles worked">
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 20 }}>
-        <div style={{ ...nums, flex: 1, minWidth: 0 }}>
-          {muscles.map((m) => (
-            <div key={m.group} style={{ marginBottom: 8 }}>
-              <div style={{ fontSize: 16, lineHeight: "22px" }}>{m.label} <span style={{ color: C.inkDust }}>{Math.round(m.share * 100)}%</span></div>
-              {m.regions.length > 1 && <div style={{ fontSize: 14, lineHeight: "19px", color: C.inkWorn }}>{m.regions.map((r, i) => `${i ? r.label.toLowerCase() : sentence(r.label)} ${Math.round(r.share * 100)}%`).join(", ")}</div>}
-            </div>
-          ))}
-        </div>
-        <BodyLoad muscles={muscles} w={72} edge={C.ground} />
-      </div>
-    </Section>
-  );
-}

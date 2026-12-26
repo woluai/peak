@@ -4,10 +4,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePeak } from "../../store";
 import { C } from "../../theme";
-import { FullScreenOverlay, GhostButton, Section, nums, proseStyle } from "../ui";
-import { Page } from "../Page";
-import { BackRow } from "../game";
-import { plain } from "../list";
+import { FullScreenOverlay, GhostButton, Section, heroNum, nums, proseStyle, unitStyle } from "../ui";
+import { NavBar, Page } from "../Page";
+import { oneLine, plain } from "../list";
 import { count, distanceName, figClimb, figFar, figMin, fmtShort, joinFig } from "../feed/format";
 import { loadRun, useTrack } from "../../data/runs";
 import { DISTANCES, decodeTrack, linesOf, thin } from "../../engine/run";
@@ -25,7 +24,7 @@ export function RunMapPage() {
   const title = s.data.sessions.find((x) => x.id === s.mapId)?.title;
   return (
     <FullScreenOverlay z={Z_INDEX.sessionEditor} background={C.ground}>
-      <BackRow label={title ?? "Back"} onClick={() => s.set({ mapId: null, mapPlay: false })} />
+      <NavBar title={title} onBack={() => s.set({ mapId: null, mapPlay: false })} />
       <div style={{ flex: 1, minHeight: 0 }}>{points && points.length > 1 && <Replay points={points} auto={s.mapPlay} />}</div>
     </FullScreenOverlay>
   );
@@ -65,25 +64,26 @@ function Runs() {
     ["Longest", latest, (x) => joinFig(figMin(x.run!.elapsedSec / 60))],
     ["Most climb", hilly, (x) => joinFig(figClimb(x.run!.upM ?? 0, sys))],
   ];
+  const total = figFar(recorded.reduce((n, x) => n + far(x), 0), sys);
   const open = (id: string) => s.set({ runsOpen: false, sessionDetailId: id });
-  const row = (name: string, value: string, x: Session) => (
-    <button key={name} type="button" className="pk-press" onClick={() => open(x.id)} style={{ ...plain, ...nums, display: "flex", alignItems: "center", gap: 12, width: "100%", minHeight: 40, fontSize: 16 }}>
-      <span style={{ flex: 1, color: C.inkDust }}>{name}</span>
+  const row = (name: string, value: string, x: Session, key = name) => (
+    <button key={key} type="button" className="pk-press" onClick={() => open(x.id)} style={{ ...plain, ...nums, display: "flex", alignItems: "center", gap: 12, width: "100%", minHeight: 40, fontSize: 16 }}>
+      <span style={{ ...oneLine, flex: 1, minWidth: 0, color: C.inkDust }}>{name}</span>
       <span style={{ fontWeight: 600 }}>{value}</span>
       <span style={{ minWidth: 52, textAlign: "right", fontSize: 14, color: C.inkWorn }}>{fmtShort(x.createdAt)}</span>
     </button>
   );
   if (big) return (
     <FullScreenOverlay z={Z_INDEX.sessionEditor} background={C.ground}>
-      <BackRow label="Running" onClick={() => setBig(false)} />
+      <NavBar title="Running" onBack={() => setBig(false)} />
       <div style={{ flex: 1, minHeight: 0 }}><StreetMap route={route ?? []} thin streets={settings.streets} credit={24} label="Everywhere you've run" /></div>
     </FullScreenOverlay>
   );
   return (
-    <Page z={Z_INDEX.sessionEditor} back="Back" onBack={() => s.set({ runsOpen: false })} title="Running">
+    <Page z={Z_INDEX.sessionEditor} onBack={() => s.set({ runsOpen: false })} title="Running">
       {!recorded.length ? (
         <>
-          <p style={proseStyle}>Record a run, or add ones you've done from GPX files, and your best times and a map of everywhere you've been show up here.</p>
+          <p style={proseStyle}>No runs yet</p>
           {s.recorder && <GhostButton onClick={() => { s.set({ runsOpen: false }); s.openRun(); }} style={{ marginTop: 14 }}>Record a run</GhostButton>}
         </>
       ) : (
@@ -91,9 +91,12 @@ function Runs() {
           <button type="button" aria-label="Open the map of everywhere you've run" onClick={() => setBig(true)} style={{ ...plain, display: "block", width: "calc(100% + 48px)", height: 260, margin: "14px -24px 0" }}>
             {!!route?.length && <StreetMap route={route} thin still streets={settings.streets} label="Everywhere you've run" />}
           </button>
-          <div style={{ ...nums, marginTop: 10, fontSize: 15, lineHeight: "22px", color: C.inkDust }}>{joinFig(figFar(recorded.reduce((n, x) => n + far(x), 0), sys))} on {count(recorded.length, "route")}</div>
-          {bests.length > 0 && <Section name="Best times" top={32}>{bests.map((b) => row(distanceName(b.m), fmtClock(b.sec), b.x))}</Section>}
-          {longest && <Section name="Most" top={32}>{most.map(([name, x, value]) => x && row(name, value(x), x))}</Section>}
+          <div style={{ ...nums, marginTop: 20 }}><span style={heroNum(40)}>{total.value}</span> <span style={unitStyle}>{total.unit}, {count(recorded.length, "route")}</span></div>
+          {bests.length > 0 && <Section name="Bests" top={32}>
+            {bests.map((b) => row(distanceName(b.m), fmtClock(b.sec), b.x))}
+            {most.map(([name, x, value]) => x && row(name, value(x), x))}
+          </Section>}
+          <Section name="Runs" top={32}>{recorded.map((x) => row(x.title, joinFig(figFar(far(x), sys)), x, x.id))}</Section>
         </>
       )}
     </Page>

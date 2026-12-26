@@ -45,12 +45,12 @@ export function Mark({ g, size, dim, style }: { g: Letter | null; size: number; 
 export const R = ({ g, style }: { g: Letter | null; style?: CSSProperties }) => <span style={{ flexShrink: 0, fontWeight: 700, color: g ? rankColor(g) : C.inkDust, ...style }}>{g ?? "–"}</span>;
 
 /** What each rank takes, S first: the ones reached are ticked, the next one is larger with what's left to do.
- *  `score` is null when there's no result yet. */
+ *  `score` is null when there's no result yet. E takes nothing, so it has no row. */
 export function Ladder({ score, value, left, aside }: { score: number | null; value: (from: number) => string; left?: string; aside?: (g: Letter) => string }) {
   const step = score == null ? -1 : stepOf(score);
   return (
     <>
-      {[...GRADES].reverse().map((x) => {
+      {GRADES.slice(1).reverse().map((x) => {
         const i = GRADES.indexOf(x);
         const done = i <= step, isNext = i === step + 1 && score != null;
         return (
@@ -58,10 +58,10 @@ export function Ladder({ score, value, left, aside }: { score: number | null; va
             {isNext && <span style={{ position: "absolute", left: -12, top: 12, bottom: 12, width: 2, borderRadius: 1, background: C.accent }} />}
             <Mark g={x.g} size={isNext ? 34 : 24} style={{ width: 30 }} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ ...nums, fontSize: isNext ? 22 : 16, fontWeight: isNext ? 600 : 500, color: isNext ? C.ink : done ? C.inkDust : C.inkWorn }}>{i ? value(x.from) : "Where everyone starts"}</div>
+              <div style={{ ...nums, fontSize: isNext ? 22 : 16, fontWeight: isNext ? 600 : 500, color: isNext ? C.ink : done ? C.inkDust : C.inkWorn }}>{value(x.from)}</div>
               {isNext && left && <div style={{ ...nums, fontSize: 14, color: C.inkDust, marginTop: 2 }}>{left}</div>}
             </div>
-            {aside && i > 0 && <span style={{ ...nums, fontSize: 14, color: C.inkWorn }}>{aside(x.g)}</span>}
+            {aside && <span style={{ ...nums, fontSize: 14, color: C.inkWorn }}>{aside(x.g)}</span>}
             {done && <span role="img" aria-label="Reached" style={{ fontSize: 15, color: C.ink }}>✓</span>}
           </div>
         );
@@ -83,19 +83,6 @@ export const Delta = ({ now, was }: { now: number | null; was: number | null }) 
   const text = was == null ? "new" : now === was ? "same" : now > was ? `+${now - was}` : `−${was - now}`;
   return <span style={{ ...nums, fontSize: 14, color: was != null && now > was ? C.inkDust : C.inkWorn }}>{text}</span>;
 };
-
-/** The back row at the top of a full page. */
-export function BackRow({ label, onClick, aside }: { label: string; onClick: () => void; aside?: ReactNode }) {
-  return (
-    <div style={{ flexShrink: 0, padding: "54px 24px 8px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-      <button className="pk-press" onClick={onClick} style={{ display: "flex", alignItems: "center", gap: 6, height: 32, margin: "0 0 0 -4px", padding: "0 4px", border: "none", background: "none", color: C.inkDust, fontSize: 15, cursor: "default" }}>
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden><path d="M10 4L6 8l4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        {label}
-      </button>
-      {aside}
-    </div>
-  );
-}
 
 /** The app's one authored reveal: a rank just earned takes the whole screen. Tap anywhere to go on. */
 export function GradeUp({ g, kicker, line, sub, onDone }: { g: Letter; kicker: string; line: string; sub?: ReactNode; onDone: () => void }) {
@@ -122,12 +109,11 @@ export const toNext = (score: number): string => {
   return next ? `${points(next.from - score)} to ${next.g}` : "at the top rank";
 };
 
-/** "8 in one set", "6 reps at 80 kg", "3 sets of 8". */
+/** "80 kg × 6", "8 reps", "3 × 8". */
 export function objectiveText(o: Objective, sys: UnitSystem): string {
-  if (o.sets > 1) return `${o.sets} sets of ${o.reps}`;
-  const bodyweight = EXERCISE_BY_ID[o.exerciseId]?.isBodyweight;
-  if (o.kg == null) return `${o.reps} in one set`;
-  return `${o.reps} ${o.reps === 1 ? "rep" : "reps"} at ${bodyweight ? "+" : ""}${loadToDisplay(o.kg, sys)}\u00a0${weightUnit(sys)}`;
+  if (o.sets > 1) return `${o.sets} × ${o.reps}`;
+  if (o.kg == null) return `${o.reps} ${o.reps === 1 ? "rep" : "reps"}`;
+  return `${EXERCISE_BY_ID[o.exerciseId]?.isBodyweight ? "+" : ""}${loadToDisplay(o.kg, sys)}\u00a0${weightUnit(sys)} × ${o.reps}`;
 }
 
 const TEST_NAME: Record<LeafId, string> = {
@@ -138,9 +124,6 @@ const TEST_NAME: Record<LeafId, string> = {
 };
 /** A test's short name on chips and headings. */
 export const testName = (leafId: LeafId): string => TEST_NAME[leafId] ?? LEAF_BY_ID[leafId]?.label ?? leafId;
-
-/** "an E", "a D". */
-export const aGrade = (g: Letter): string => `${"EAS".includes(g) ? "an" : "a"} ${g}`;
 
 /** Who the targets are for: "a man of 31 at 178 cm". */
 export const forWhom = (b: BuildSnapshot, sys: UnitSystem): string =>
@@ -186,19 +169,6 @@ function withUnit(leafId: LeafId, v: number, sys: UnitSystem): string {
 }
 /** A result on a test, or your weight or body fat, in human units. */
 export const testValue = (leafId: LeafId, value: number, sys: UnitSystem, as: As = "result"): string => withUnit(leafId, shown(leafId, value, sys, as), sys);
-
-/** A target as something to do: "5 km in 25:53 or faster", "39 push-ups in one set". */
-export function testTarget(leafId: LeafId, value: number, sys: UnitSystem): string {
-  const v = testValue(leafId, value, sys, "target");
-  const name = testName(leafId);
-  if (lowerIsBetter(leafId)) return `${name} in ${v} or faster`;
-  switch (LEAF_BY_ID[leafId]?.unit) {
-    case "kg": return `${name}, ${v} for one rep`;
-    case "reps": return `${v} ${name.toLowerCase()} in one set`;
-    case "sec": return `${name} for ${v}`;
-    default: return `${name}, ${v}`;
-  }
-}
 
 /** How far a result is from a target, as the two read on screen: "28 seconds", "3 reps", "8 kg". */
 export function testGap(leafId: LeafId, value: number, target: number, sys: UnitSystem): string {

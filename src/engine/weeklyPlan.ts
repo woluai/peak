@@ -235,12 +235,13 @@ export function moveItem(days: WeeklyPlanItem[][], id: string, day: number, at =
 }
 
 /** For each day, the muscle it shares most with the next day (Sunday runs into Monday), when two
- *  sessions on them work at least half the same muscles. Null = nothing to point out. */
+ *  sessions on them share much of their work. Null = nothing to point out. 0.4 sits in the gap
+ *  between routines that overlap (0.45 and up) and ones that don't (under 0.3). */
 export function backToBack(days: { label: string; share: number }[][][]): (string | null)[] {
   return days.map((today, i) => {
     for (const a of today) for (const b of days[(i + 1) % 7]) {
       const shared = a.map((m) => ({ label: m.label, share: Math.min(m.share, b.find((x) => x.label === m.label)?.share ?? 0) }));
-      if (shared.reduce((n, m) => n + m.share, 0) >= 0.5) return shared.reduce((x, y) => (y.share > x.share ? y : x)).label;
+      if (shared.reduce((n, m) => n + m.share, 0) >= 0.4) return shared.reduce((x, y) => (y.share > x.share ? y : x)).label;
     }
     return null;
   });

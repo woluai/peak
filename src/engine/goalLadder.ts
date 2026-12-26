@@ -4,8 +4,8 @@
 // it runs from the last time you measured before setting it to the target. PURE given
 // (goal, data, now); a date only ever comes from a real projection.
 
-import type { CapabilityLeaf, GoalV3, PeakData, ScorePoint, TierId } from "../types";
-import { TIER_BANDS } from "../constants";
+import type { CapabilityLeaf, CohortDist, GoalV3, PeakData, ScorePoint, TierId } from "../types";
+import { PROJ, TIER_BANDS } from "../constants";
 import { DIM_META, LEAF_BY_ID, isDimensionEnabled, leavesForDimension, leavesForSubcategory } from "../data/capabilityTree";
 import { lookupCohortDist } from "../data/distributions";
 import { buildCohort } from "./cohort";
@@ -47,7 +47,7 @@ export type GoalLadder = {
 };
 
 const DAY_MS = 86_400_000, WEEK_MS = 7 * DAY_MS;
-const MAX_ETA_WEEKS = 260; // beyond five years the slope is noise, not a date
+const MAX_ETA_WEEKS = 52; // a year out is a guess, not a date
 
 const scoreOf = (percentile: number | null): number | null => {
   const s = peakScoreFromPercentile(percentile);
@@ -60,6 +60,26 @@ function targetOf(goal: GoalV3, data: PeakData): number | undefined {
   const build = data.biometric?.build;
   const dist = nodeId && targetQuantity && build ? lookupCohortDist(nodeId, buildCohort(build)) : null;
   return dist && targetQuantity ? percentileInGaussian(targetQuantity.value, dist) : targetPercentileRaw;
+}
+
+/** A target typed in the test's own unit is met in that unit: scores are rounded, and flat at both ends. Null when it can't say. */
+function met(goal: GoalV3, data: PeakData): boolean | null {
+  const { nodeId, targetQuantity } = goal.target ?? {};
+  const build = data.biometric?.build;
+  const value = nodeId ? data.leafScores[nodeId]?.raw?.value : undefined;
+  const dist = nodeId && targetQuantity && build ? lookupCohortDist(nodeId, buildCohort(build)) : null;
+  if (!dist || !targetQuantity || value == null) return null;
+  const short = (targetQuantity.value - value) * (dist.lowerIsBetter ? -1 : 1);
+  return short < 0.05;
+}
+
+/** The target in the test's own unit, however it was set. */
+export function goalTarget(goal: GoalV3, data: PeakData): number | null {
+  const { nodeId, targetQuantity } = goal.target ?? {};
+  if (targetQuantity) return targetQuantity.value;
+  const pct = targetOf(goal, data), build = data.biometric?.build;
+  const dist = nodeId && build ? lookupCohortDist(nodeId, buildCohort(build)) : null;
+  return dist && pct != null ? rawAtPercentile(pct, dist) : null;
 }
 
 /** History gains a point on every recompute, so keep only where the value changed. */
@@ -82,6 +102,15 @@ function dailyPoints(history: ScorePoint[]): ScorePoint[] {
   const byDay = new Map<string, ScorePoint>();
   for (const p of history) if (p.percentileRaw != null) byDay.set(localDayKey(new Date(p.at)), p);
   return [...byDay.values()];
+}
+
+/** A test's results in its own unit, one a day, oldest first: all of them, or those within some days of the newest. */
+function resultsOf(leafId: string, dist: CohortDist, data: PeakData, days = Infinity): Result[] {
+  // A lift is read back from the log: the same kilos are another percentile at another age.
+  const lift = LEAF_BY_ID[leafId].viaMuscles && LEAF_BY_ID[leafId].contributingExerciseIds[0];
+  const daily = dailyPoints(data.leafScores[leafId]?.history ?? []), since = Date.parse(daily[daily.length - 1]?.at) - days * DAY_MS;
+  return daily.filter((p) => Date.parse(p.at) >= since)
+    .map((p) => ({ at: new Date(p.at), value: (lift && liftRanks(data, p.at)[lift]?.kg) || rawAtPercentile(p.percentileRaw!, dist) }));
 }
 
 /** When a trend reaches its target, or why nobody can say yet. */
@@ -169,7 +198,7 @@ export function goalLadder(goal: GoalV3, data: PeakData, now: Date): GoalLadder 
 
   const targetPercentile = targetOf(goal, data);
   const target = scoreOf(targetPercentile ?? null);
-  const reached = target != null && current != null && current >= target;
+  const reached = met(goal, data) ?? (target != null && current != null && current >= target);
 
   const rungs: Rung[] = [];
   if (leaf) for (const p of leaves[0].past) rungs.push({ kind: "past", ...p });
@@ -186,7 +215,14 @@ export function goalLadder(goal: GoalV3, data: PeakData, now: Date): GoalLadder 
   if (reached) status = "reached";
   else if (target == null) status = "no_target";
   else if (!leaf) status = "not_one_capability";
-  else ({ window, status } = arrival(dailyPoints(data.leafScores[leaf.id]?.history ?? []), targetPercentile!, now));
+  else {
+    // In the test's own unit. Percentiles flatten at the top, where another 100 kg looks like a few weeks' work.
+    const build = data.biometric?.build, to = goalTarget(goal, data);
+    const dist = build ? lookupCohortDist(leaf.id, buildCohort(build)) : null;
+    const left = (value: number) => (to! - value) * (dist!.lowerIsBetter ? -1 : 1);
+    const points = dist && to != null ? resultsOf(leaf.id, dist, data, PROJ.windowDays) : [];
+    ({ window, status } = arrival(points.map((p) => ({ at: p.at.toISOString(), percentileRaw: null, cappedPercentile: null, normalizedValue: 1 - left(p.value) })), 1, now));
+  }
 
   return { leaf, current, target, rungs, leaves, window, status };
 }
@@ -211,15 +247,11 @@ export function goalCourse(goal: GoalV3, data: PeakData): GoalCourse | null {
   const at = leafId && LEAF_BY_ID[leafId] ? testStanding(leafId, data) : null;
   const dist = leafId && build ? lookupCohortDist(leafId, buildCohort(build)) : null;
   if (!leafId || pct == null || !at || !dist) return null;
-  const history = dailyPoints(data.leafScores[leafId]?.history ?? []);
-  // A lift is read back from the log: the same kilos are another percentile at another age.
-  const lift = LEAF_BY_ID[leafId].viaMuscles && LEAF_BY_ID[leafId].contributingExerciseIds[0];
-  const points = history
-    .map((p) => ({ at: new Date(p.at), value: (lift && liftRanks(data, p.at)[lift]?.kg) || rawAtPercentile(p.percentileRaw!, dist) }))
+  const points = resultsOf(leafId, dist, data)
     .filter((p, i, all) => i === 0 || i === all.length - 1 || Math.round(p.value) !== Math.round(all[i - 1].value));
-  const target = rawAtPercentile(pct, dist);
   if (points.length) points[points.length - 1].value = at.value;
-  return { leafId, points, current: at.value, target, progress: Math.max(0, Math.min(1, at.score / Math.max(1, scoreOf(pct)!))) };
+  const done = met(goal, data) ?? at.score >= scoreOf(pct)!;
+  return { leafId, points, current: at.value, target: goalTarget(goal, data)!, progress: done ? 1 : Math.max(0, Math.min(0.99, at.score / Math.max(1, scoreOf(pct)!))) };
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -228,15 +260,6 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export function shortDate(d: Date, now: Date): string {
   const far = Math.abs(d.getTime() - now.getTime()) > 330 * 86_400_000;
   return `${MONTHS[d.getMonth()]} ${d.getDate()}${far ? `, ${d.getFullYear()}` : ""}`;
-}
-
-/** "Reached", "Expected Feb 3 – Mar 10" or "Needs more data". */
-export function etaText(l: GoalLadder, now: Date): string {
-  if (l.status === "reached") return "Reached";
-  if (!l.window) return "Needs more data";
-  const low = shortDate(l.window.low, now);
-  const high = shortDate(l.window.high, now);
-  return low === high ? `Expected around ${low}` : `Expected ${low} – ${high}`;
 }
 
 /** "late January": when a window is centred, said the way a person would. */

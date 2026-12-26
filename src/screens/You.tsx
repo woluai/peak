@@ -1,24 +1,25 @@
 // Peak — YOU tab: who you are, your rank, then your six stats, everything you've logged, or every
 // exercise you've done. Under the stats: strong and weak muscles, then recovery, and your weight with its goals.
+// Before any stat has a score, the three quickest tests stand in for the six rows.
 import { useMemo, useState } from "react";
 import { usePeak } from "../store";
 import { SCREEN_STYLE, STICKY_TOP, contentPad } from "./layoutPresets";
 import { C } from "../theme";
-import { GhostButton, Section, h2Style, inputStyle, nums, proseStyle } from "../components/ui";
+import { GhostButton, Info, Section, h2Style, inputStyle, nums, proseStyle } from "../components/ui";
 import { R, points, rankColor, testName } from "../components/game";
-import { MuscleMap, RecoveryRow } from "../components/BodyStrength";
+import { statTests } from "../components/StatDetail";
+import { MuscleMap } from "../components/BodyStrength";
 import { CoachButton, Icon, initials } from "../components/Icon";
 import { ThisWeek } from "../components/History";
 import { BodySection, measured } from "../components/Body";
 import { LinkRow, RowText, plain } from "../components/list";
 import { FeedList } from "../components/feed/FeedList";
-import { fmtShort, setsLine } from "../components/feed/format";
+import { setsLine } from "../components/feed/format";
 import { Radar } from "../viz/Radar";
 import { computeRecovery } from "../engine";
-import { buildFeed } from "../engine/feed";
 import { exerciseRow, type SessionExerciseRow } from "../engine/sessionDetail";
-import { STATS, TEST_OPENS_WITHIN, dataAt, gradeOf, nextGrade, standing } from "../engine/game";
-import { localDayKey, nowISO } from "../utils/date";
+import { STATS, dataAt, gradeOf, nextGrade, standing, testOpen, type StatId } from "../engine/game";
+import { nowISO } from "../utils/date";
 
 const FOUR_WEEKS = 28 * 86_400_000;
 const FIRST_TESTS = ["strength.bench_1rm", "muscular_endurance.pushups_max", "aerobic.5k"];
@@ -39,7 +40,7 @@ export function You() {
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <Name />
-            <p style={{ ...nums, margin: 0, fontSize: 15, lineHeight: "22px", color: C.inkDust }}>
+            <p style={{ ...nums, margin: 0, fontSize: 14, lineHeight: "22px", color: C.inkDust }}>
               {overall == null ? "No rank yet" : <>Rank <R g={gradeOf(overall)} />{next ? <>, {points(next.from - overall)} to <R g={next.g} /></> : ", the top one"}</>}
             </p>
           </div>
@@ -97,62 +98,62 @@ function YourStats({ now: { overall, stats } }: { now: ReturnType<typeof standin
   const s = usePeak();
   const { data } = s;
   const was = useMemo(() => standing(dataAt(data, new Date(Date.now() - FOUR_WEEKS).toISOString())), [data]);
-  const recovery = useMemo(() => computeRecovery(data, nowISO()), [data]);
+  const recovered = useMemo(() => computeRecovery(data, nowISO()).overall, [data]);
+  const scored = STATS.some(({ id }) => stats[id] != null);
+  const open = (id: StatId) => s.set({ statOpen: id });
   return (
     <>
       <div style={{ marginTop: 4 }}>
-        <Radar axes={STATS.map(({ id, name }) => ({ name, score: stats[id], was: was.stats[id] }))} color={overall == null ? C.inkDust : rankColor(gradeOf(overall))} />
+        <Radar axes={STATS.map(({ id, name }) => ({ name, score: stats[id], was: was.stats[id] }))} color={overall == null ? C.inkDust : rankColor(gradeOf(overall))} onPick={scored ? undefined : (i) => open(STATS[i].id)} />
       </div>
       {overall == null && <FirstTests />}
-      <div style={{ marginTop: 4 }}>
-        {STATS.map((stat) => {
-          const score = stats[stat.id];
-          const before = was.stats[stat.id];
-          const next = score == null ? null : nextGrade(score);
-          const ready = next && next.from - score! <= TEST_OPENS_WITHIN;
-          return (
-            <button key={stat.id} className="pk-press" onClick={() => s.set({ statOpen: stat.id })} style={{ ...nums, display: "flex", alignItems: "baseline", width: "100%", minHeight: 44, padding: "10px 0 0", border: "none", background: "none", color: C.ink, textAlign: "left", cursor: "pointer" }}>
-              <R g={score == null ? null : gradeOf(score)} style={{ width: 27, fontSize: 17 }} />
-              <span style={{ fontSize: 16, fontWeight: 560 }}>{stat.name}</span>
-              {score != null && before != null && before !== score && <span style={{ marginLeft: 8, fontSize: 13, color: C.inkDust }}>{score > before ? `+${score - before}` : `−${before - score}`}</span>}
-              <span style={{ marginLeft: "auto", fontSize: 15, color: C.inkDust }}>
-                {score == null ? "Not tested" : !next ? "Top rank" : ready ? <>Test for <R g={next.g} /></> : <>{points(next.from - score)} to <R g={next.g} /></>}
-              </span>
-              <span style={{ width: 44, textAlign: "right", fontSize: 19, fontWeight: 600 }}>{score}</span>
-            </button>
-          );
-        })}
-      </div>
+      {scored && (
+        <div style={{ marginTop: 4 }}>
+          {STATS.map((stat) => {
+            const score = stats[stat.id];
+            const before = was.stats[stat.id];
+            const { lead } = statTests(stat, data);
+            // An untested stat's first test is always open; a tested one's once it's close to the next rank.
+            const test = lead && testOpen(lead.at) && (lead.at || score == null) ? lead.id : null;
+            return (
+              <div key={stat.id} role="group" aria-label={stat.name} style={{ position: "relative" }}>
+                <button type="button" className="pk-press" onClick={() => open(stat.id)} style={{ ...plain, ...nums, display: "flex", alignItems: "center", width: "100%", height: 44, fontSize: 16 }}>
+                  <R g={score == null ? null : gradeOf(score)} style={{ width: 27 }} />
+                  <span style={{ fontWeight: 560 }}>{stat.name}</span>
+                  {score != null && before != null && before !== score && <span style={{ marginLeft: 8, fontSize: 13, color: C.inkDust }}>{score > before ? `+${score - before}` : `−${before - score}`}</span>}
+                  <span style={{ marginLeft: "auto", fontWeight: 600 }}>{score}</span>
+                </button>
+                {test && <GhostButton onClick={() => s.openTest(test)} style={{ position: "absolute", right: 44, top: 6, height: 32, fontSize: 14 }}>Test</GhostButton>}
+              </div>
+            );
+          })}
+        </div>
+      )}
       <MuscleMap />
-      <Section name="Recovery"><RecoveryRow snap={recovery} onOpen={() => s.set({ recoveryOpen: true })} /></Section>
+      <div style={{ marginTop: 32 }}>
+        <LinkRow value={data.sessions.length ? `${recovered}%` : undefined} onClick={() => s.set({ recoveryOpen: true })}>Recovery</LinkRow>
+      </div>
       <BodySection />
     </>
   );
 }
 
-/** Before there is enough for a rank: the three quickest tests, and how many are left. */
+/** Before there is enough for a rank: the three quickest tests still to do, one tap each. */
 function FirstTests() {
   const s = usePeak();
   const left = FIRST_TESTS.filter((id) => s.data.leafScores[id]?.percentileRaw == null);
-  const done = s.derived.headline.testedLeaves;
+  if (!left.length) return null;
+  const need = Math.max(1, 3 - s.derived.headline.testedLeaves);
   return (
-    <div style={{ margin: "8px 0 18px" }}>
-      <p style={{ ...proseStyle, marginTop: 0 }}>
-        {done >= 3 ? "Test a second stat for an overall rank." : `An overall rank needs three tests across two stats. You have ${done}.`} Logged training counts too.
-      </p>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-        {left.map((id) => <GhostButton key={id} onClick={() => s.openTest(id)}>{testName(id)}</GhostButton>)}
-      </div>
-    </div>
+    <Section name={`${need} ${need === 1 ? "test" : "tests"} to a rank`} top={24} aside={<Info title="Your rank"><p style={{ ...proseStyle, margin: 0 }}>An overall rank needs three tests across two stats. Logged training counts too.</p></Info>}>
+      {left.map((id) => <LinkRow key={id} onClick={() => s.openTest(id)}>{testName(id)}</LinkRow>)}
+    </Section>
   );
 }
 
 function Workouts() {
   const s = usePeak();
   const { data } = s;
-  const day = localDayKey();
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `day` stands in for now
-  const feed = useMemo(() => buildFeed(data, new Date()), [data, day]);
   const weight = data.measurements.find((m) => m.values.weight != null)?.values.weight;
   return (
     <>
@@ -160,29 +161,31 @@ function Workouts() {
       {!data.sessions.length && <LinkRow onClick={() => s.set({ settingsOpen: true, importOpen: true })}>Import from Hevy</LinkRow>}
       <LinkRow value={weight != null ? measured("weight", weight, data.unitSystem) : undefined} onClick={() => s.set({ bodyOpen: true })}>Weight and measurements</LinkRow>
       <LinkRow onClick={() => s.set({ runsOpen: true })}>Running</LinkRow>
-      <FeedList items={feed} />
+      <FeedList />
     </>
   );
 }
 
-/** Every exercise you've done, what you did last time and its rank, the latest first. */
+/** Every exercise you've done, its rank and what you did last time, the latest first. */
 function Exercises() {
   const s = usePeak();
   const { sessions, unitSystem: sys } = s.data;
   const done = useMemo(() => {
-    const rows = new Map<string, { at: string; row: SessionExerciseRow }>();
-    for (const x of sessions) for (const e of x.entries) if (e.sets.length && !rows.has(e.exerciseId)) rows.set(e.exerciseId, { at: x.createdAt, row: exerciseRow(e, x.build.bodyweightKg) });
-    return [...rows.values()].map((x) => ({ ...x, rank: s.derived.lifts[x.row.exerciseId] }));
+    const rows = new Map<string, SessionExerciseRow>();
+    for (const x of sessions) for (const e of x.entries) if (e.sets.length && !rows.has(e.exerciseId)) rows.set(e.exerciseId, exerciseRow(e, x.build.bodyweightKg));
+    return [...rows.values()].map((row) => ({ row, rank: s.derived.lifts[row.exerciseId] }));
   }, [sessions, s.derived.lifts]);
   return (
-    <div style={{ marginTop: 6 }}>
-      <LinkRow onClick={() => s.set({ libraryOpen: true })}>All exercises</LinkRow>
-      <LinkRow onClick={() => s.set({ standards: ["all"] })}>Strength standards</LinkRow>
-      {!done.length && <p style={{ ...proseStyle, marginTop: 4 }}>The ones you've done show up here, each with its chart, records and past sets.</p>}
-      {done.map(({ at, row, rank }) => (
-        <button key={row.exerciseId} type="button" className="pk-press" onClick={() => s.set({ exDetail: { kind: "strength", exerciseId: row.exerciseId } })} style={{ ...plain, display: "flex", alignItems: "center", gap: 8, width: "100%", minHeight: 58 }}>
-          <RowText title={row.name} sub={`${fmtShort(at)} · ${setsLine(row.sets, sys, row.perArm)}`} />
-          {rank && <R g={gradeOf(rank.score)} style={{ fontSize: 17 }} />}
+    <div style={{ marginTop: 12 }}>
+      <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+        <GhostButton onClick={() => s.set({ libraryOpen: true })} style={{ flex: 1, height: 44, fontSize: 14 }}>All exercises</GhostButton>
+        <GhostButton onClick={() => s.set({ standards: ["all"] })} style={{ flex: 1, height: 44, fontSize: 14 }}>Standards</GhostButton>
+      </div>
+      {!done.length && <p style={proseStyle}>No exercises yet</p>}
+      {done.map(({ row, rank }) => (
+        <button key={row.exerciseId} type="button" className="pk-press" onClick={() => s.set({ exDetail: { kind: "strength", exerciseId: row.exerciseId } })} style={{ ...plain, display: "flex", alignItems: "center", width: "100%", minHeight: 58 }}>
+          <span style={{ width: 27, flexShrink: 0 }}>{rank && <R g={gradeOf(rank.score)} style={{ fontSize: 16 }} />}</span>
+          <RowText title={row.name} sub={setsLine(row.sets, sys, row.perArm)} />
           <span style={{ color: C.ghost, marginRight: -5 }}><Icon name="right" size={20} /></span>
         </button>
       ))}

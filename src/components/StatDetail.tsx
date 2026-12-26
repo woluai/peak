@@ -1,22 +1,32 @@
 // Peak — one stat's full page: its letter and score, the line rising toward the next
-// rank, then what each rank takes on each of its tests, and what moved it lately.
-// Strength adds the body: map, snapshots, lift curves and every muscle.
+// rank, then what each rank takes on its tests, and what moved it lately. Who the
+// targets are for and where the numbers come from are behind ⓘ. Strength adds the body.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { usePeak } from "../store";
 import { C } from "../theme";
-import { Chip, FullScreenOverlay, GhostButton, PrimaryButton, Section, nums, proseStyle } from "./ui";
-import { BackRow, Delta, Ladder, Mark, forWhom, points, testGap, testName, testValue, toNext } from "./game";
+import { Chip, FullScreenOverlay, GhostButton, Info, PrimaryButton, Section, heroNum, nums, proseStyle, unitStyle } from "./ui";
+import { Delta, Ladder, Mark, forWhom, points, testGap, testName, testValue, toNext } from "./game";
 import { BodyStrength } from "./BodyStrength";
+import { NavBar } from "./Page";
 import { YourLifts, whoCan } from "./Standards";
 import { fmtShort } from "./feed/format";
 import {
   GRADES, STAT_BY_ID, TEST_OPENS_WITHIN, gradeOf, gradeWindow, nextGrade, recentRaises, stepOf, targetFor, testOpen, testStanding, timeline,
-  type StatDef, type TimelinePoint,
+  type StatDef, type TestStanding, type TimelinePoint,
 } from "../engine/game";
 import { percentileFromPeakScore } from "../engine/score";
 import { Z_INDEX } from "../constants/ui";
 import { nowISO } from "../utils/date";
-import type { LeafId } from "../types";
+import type { LeafId, PeakData } from "../types";
+
+/** A stat's tests that have targets for this build, and the one to lead with: closest to its next rank. */
+export function statTests(stat: StatDef, data: PeakData): { tests: Test[]; lead?: Test } {
+  const build = data.biometric?.build;
+  const tests = build ? stat.tests.filter((id) => targetFor(id, 20, build) != null).map((id) => ({ id, at: testStanding(id, data) })) : [];
+  const gap = (t: Test) => (t.at ? (nextGrade(t.at.score)?.from ?? 200) - t.at.score : 999);
+  return { tests, lead: [...tests].sort((a, b) => gap(a) - gap(b))[0] };
+}
+type Test = { id: LeafId; at: TestStanding | null };
 
 export function StatDetail() {
   const s = usePeak();
@@ -29,8 +39,12 @@ function StatPage({ stat }: { stat: StatDef }) {
   const { data } = s;
   const now = nowISO();
   const line = useMemo(() => timeline(data, now), [data]);
-  const raises = useMemo(() => recentRaises(data, stat.id, now), [data]);
+  const raises = useMemo(() => recentRaises(data, stat.id, now).filter((r) => r.delta).slice(0, 8), [data]);
   const score = line[line.length - 1].standing.stats[stat.id];
+  const next = score == null ? null : nextGrade(score);
+  const { tests, lead } = useMemo(() => statTests(stat, data), [data]);
+  const [picked, setPicked] = useState<LeafId | null>(null);
+  const test = tests.find((t) => t.id === picked) ?? lead;
   const muscles = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!s.statMuscles) return;
@@ -41,48 +55,78 @@ function StatPage({ stat }: { stat: StatDef }) {
 
   return (
     <FullScreenOverlay z={Z_INDEX.statDetail}>
-      <BackRow label="Back" onClick={() => s.set({ statOpen: null })} />
+      <NavBar title={stat.name} onBack={() => s.set({ statOpen: null })} aside={<About stat={stat} test={test} />} />
       <div style={{ flex: 1, overflowY: "auto", padding: "14px 24px 48px" }}>
-        <div style={{ display: "flex", alignItems: "flex-end", gap: 18 }}>
-          <Mark g={score == null ? null : gradeOf(score)} size={104} style={{ lineHeight: 0.8 }} />
-          <div>
-            <h1 style={{ margin: 0, fontSize: 28, lineHeight: "34px", fontWeight: 600, letterSpacing: "-0.01em", color: C.ink }}>{stat.name}</h1>
-            <div style={{ ...nums, fontSize: 15, color: C.inkDust, marginTop: 2 }}>{score == null ? stat.means : `${score} / 100, ${toNext(score)}`}</div>
+        {score == null ? (
+          <p style={{ margin: 0, fontSize: 22, fontWeight: 600, color: C.ink }}>Not tested</p>
+        ) : (
+          <div style={{ display: "flex", alignItems: "flex-end", gap: 18 }}>
+            <Mark g={gradeOf(score)} size={104} style={{ lineHeight: 0.8 }} />
+            <div>
+              <div style={heroNum(34)}>{score}<span style={unitStyle}>{" / 100"}</span></div>
+              <div style={{ ...nums, fontSize: 16, color: C.inkDust, marginTop: 4 }}>{next ? toNext(score) : "Top rank"}</div>
+            </div>
           </div>
-        </div>
+        )}
 
         {score != null && <Climb stat={stat} line={line} now={now} />}
-        <Takes stat={stat} />
+        {test && <Takes tests={tests} test={test} onPick={setPicked} />}
 
-        {stat.id === "strength" && <YourLifts />}
+        {stat.id === "strength" && (
+          <>
+            <div ref={muscles}><BodyStrength /></div>
+            <YourLifts />
+          </>
+        )}
 
-        {score != null && (
-          <Section name="What raises it" aside="last 2 weeks">
-            {raises.length === 0 && <p style={{ ...proseStyle, margin: 0 }}>Nothing logged in the last two weeks.</p>}
-            {raises.slice(0, 8).map((r) => (
+        {raises.length > 0 && (
+          <Section name="Last 2 weeks">
+            {raises.map((r) => (
               <button
                 key={r.id}
                 className="pk-press"
                 disabled={r.kind === "test"}
                 onClick={() => s.set({ sessionDetailId: r.id })}
-                style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, width: "100%", minHeight: 34, padding: 0, border: "none", background: "none", textAlign: "left", fontSize: 15, color: C.ink, cursor: "default" }}
+                style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, width: "100%", minHeight: 44, padding: 0, border: "none", background: "none", textAlign: "left", fontSize: 16, color: C.ink, cursor: "default" }}
               >
                 <span>{r.title}<span style={{ ...nums, color: C.inkWorn }}> · {fmtShort(r.at)}</span></span>
-                {r.delta ? <Delta now={r.delta} was={0} /> : <span style={{ fontSize: 14, color: C.inkWorn }}>no change</span>}
+                <Delta now={r.delta} was={0} />
               </button>
             ))}
           </Section>
         )}
-
-        {stat.id === "strength" && (
-          <div ref={muscles}>
-            <Section name="Strength by muscle" aside="each at its best lift" top={48}>
-              <BodyStrength />
-            </Section>
-          </div>
-        )}
       </div>
     </FullScreenOverlay>
+  );
+}
+
+/** Behind ⓘ: who the targets are for, where your number comes from and when its test opens. */
+function About({ stat, test }: { stat: StatDef; test?: Test }) {
+  const { data } = usePeak();
+  const build = data.biometric?.build, sys = data.unitSystem, at = test?.at;
+  const next = at ? nextGrade(at.score) : null;
+  const lifts = stat.id === "strength"; // its scores are set against people who train, the others against everyone
+  const topOneIn = Math.round(1 / (1 - percentileFromPeakScore(0.8451)) / 25) * 25;
+  return (
+    <Info title={stat.name}>
+      <div style={{ ...proseStyle, ...nums, margin: 0, display: "flex", flexDirection: "column", gap: 12 }}>
+        {build && (
+          <span>
+            Targets are for {forWhom(build, sys)}.{" "}
+            {lifts ? `Of people who train, ${GRADES.slice(1).map((g) => whoCan(g.g).replace(" can", ` can do ${g.g}`)).join(", ")}.` : `S is about 1 in ${topOneIn} people like you.`}
+          </span>
+        )}
+        {test && at && (
+          <span>
+            {testName(test.id)}: you're at {testValue(test.id, at.value, sys)}{at.source === "logged" ? ", worked out from logged training" : ""}.
+            {at.stale && " It's old, so log a fresh one."}
+            {next && !testOpen(at) && ` The ${next.g} test opens at ${points(next.from - TEST_OPENS_WITHIN)}, and you have ${at.score}.`}
+          </span>
+        )}
+        {!at && <span>{stat.means}</span>}
+        {lifts && <span>A muscle takes the rank of its best lift. An outline has no rank yet, or no standard.</span>}
+      </div>
+    </Info>
   );
 }
 
@@ -94,7 +138,7 @@ function Climb({ stat, line, now }: { stat: StatDef; line: TimelinePoint[]; now:
   const last = pts[pts.length - 1];
   const next = nextGrade(last.v);
   const win = gradeWindow(line, stat.id, now);
-  if (pts.length < 2) return <p style={{ ...proseStyle, marginTop: 20 }}>Your line starts here. Two weeks of training and it shows where you're heading.</p>;
+  if (pts.length < 2) return null; // one point is no chart, and the number is above it
 
   const weeksTo = (d: Date) => (d.getTime() - Date.parse(now)) / (7 * 86_400_000);
   const wedge = win && next && weeksTo(win.high) <= MAX_AHEAD ? { low: Math.max(0.2, weeksTo(win.low)), high: weeksTo(win.high) } : null;
@@ -105,87 +149,56 @@ function Climb({ stat, line, now }: { stat: StatDef; line: TimelinePoint[]; now:
   const x = (week: number) => L + 8 + ((week - from) / (to - from)) * (W - L - 14);
   const y = (v: number) => H - ((v - lo) / (hi - lo)) * H;
   const text = (color: string): CSSProperties => ({ ...nums, fontSize: 13, fill: color });
+  const date = next && win && (+win.high - +win.low < 4 * 864e5 ? fmtShort(win.high) : `${fmtShort(win.low)} to ${fmtShort(win.high)}`);
 
   return (
-    <>
-      <svg viewBox={`0 0 ${W} ${H + 24}`} width="100%" style={{ display: "block", marginTop: 32, overflow: "visible" }} role="img"
-        aria-label={`${stat.name} went from ${pts[0].v} to ${last.v} since ${fmtShort(pts[0].date)}.`}>
-        {GRADES.filter((g) => g.from >= lo && g.from <= hi).map((g) => {
-          const goal = g.g === next?.g;
-          return (
-            <g key={g.g}>
-              <line x1={L} x2={W} y1={y(g.from)} y2={y(g.from)} stroke={goal ? C.accent : C.ghost} strokeDasharray={goal ? "4 4" : undefined} opacity={goal ? 0.9 : 0.6} />
-              <text x={0} y={y(g.from) + (g.from === lo ? -4 : 5)} fill={goal ? C.accent : C.inkWorn} fontSize={15} fontWeight={650}>{g.g}</text>
-            </g>
-          );
-        })}
-        {wedge && next && <path d={`M${x(0)} ${y(last.v)}L${x(wedge.low)} ${y(next.from)}L${x(wedge.high)} ${y(next.from)}Z`} fill={C.accent} stroke={C.accent} strokeWidth={1.5} strokeLinejoin="round" opacity={0.25} />}
-        <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(p.week)} ${y(p.v)}`).join("")} fill="none" stroke={C.ink} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
-        <circle cx={x(0)} cy={y(last.v)} r={5} fill={C.accent} />
-        <text x={x(from)} y={H + 20} style={text(C.inkWorn)}>{fmtShort(pts[0].date)}</text>
-        <text x={x(0)} y={H + 20} textAnchor={wedge ? "middle" : "end"} style={text(C.ink)}>now</text>
-        {wedge && wedge.high > 1.5 && <text x={W} y={H + 20} textAnchor="end" style={text(C.inkWorn)}>{fmtShort(win!.high)}</text>}
-      </svg>
-      {next && (
-        <p style={{ margin: "16px 0 0", fontSize: 16, lineHeight: "24px", maxWidth: "34ch", color: C.ink }}>
-          {win ? `At this pace you reach ${next.g} ${range(win.low, win.high)}.` : `No steady climb yet, so no date for ${next.g}.`}
-        </p>
-      )}
-    </>
+    <svg viewBox={`0 0 ${W} ${H + 24}`} width="100%" style={{ display: "block", marginTop: 32, overflow: "visible" }} role="img"
+      aria-label={`${stat.name} went from ${pts[0].v} to ${last.v} since ${fmtShort(pts[0].date)}.${date ? ` On course for ${next!.g}, ${date}.` : ""}`}>
+      {GRADES.filter((g) => g.from >= lo && g.from <= hi).map((g) => {
+        const goal = g.g === next?.g;
+        return (
+          <g key={g.g}>
+            <line x1={L} x2={W} y1={y(g.from)} y2={y(g.from)} stroke={goal ? C.accent : C.ghost} strokeDasharray={goal ? "4 4" : undefined} opacity={goal ? 0.9 : 0.6} />
+            <text x={0} y={y(g.from) + (g.from === lo ? -4 : 5)} fill={goal ? C.accent : C.inkWorn} fontSize={16} fontWeight={650}>{g.g}</text>
+          </g>
+        );
+      })}
+      {wedge && next && <path d={`M${x(0)} ${y(last.v)}L${x(wedge.low)} ${y(next.from)}L${x(wedge.high)} ${y(next.from)}Z`} fill={C.accent} stroke={C.accent} strokeWidth={1.5} strokeLinejoin="round" opacity={0.25} />}
+      <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(p.week)} ${y(p.v)}`).join("")} fill="none" stroke={C.ink} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={x(0)} cy={y(last.v)} r={5} fill={C.accent} />
+      {date && <text x={W} y={y(next.from) - 9} textAnchor="end" style={text(C.ink)}>{date}</text>}
+      {x(0) - x(from) > 80 && <text x={x(from)} y={H + 20} style={text(C.inkWorn)}>{fmtShort(pts[0].date)}</text>}
+      <text x={x(0)} y={H + 20} textAnchor={wedge ? "middle" : "end"} style={text(C.ink)}>now</text>
+    </svg>
   );
 }
 
-const range = (low: Date, high: Date) => (+high - +low < 4 * 864e5 ? `around ${fmtShort(high)}` : `between ${fmtShort(low)} and ${fmtShort(high)}`);
-
 // ── What each rank takes ────────────────────────────────────────────────────
-function Takes({ stat }: { stat: StatDef }) {
+function Takes({ tests, test: { id, at }, onPick }: { tests: Test[]; test: Test; onPick: (id: LeafId) => void }) {
   const s = usePeak();
-  const { data } = s;
-  const sys = data.unitSystem;
-  const build = data.biometric?.build;
-  // Lead with the test closest to its next rank, then any with a result, then the first.
-  const tests = useMemo(() => {
-    if (!build) return [];
-    return stat.tests.filter((id) => targetFor(id, 20, build) != null).map((id) => ({ id, at: testStanding(id, data) }));
-  }, [data]);
-  const gap = (t: (typeof tests)[number]) => (t.at ? (nextGrade(t.at.score)?.from ?? 200) - t.at.score : 999);
-  const [picked, setPicked] = useState<LeafId | null>(null);
-  const test = tests.find((t) => t.id === picked) ?? [...tests].sort((a, b) => gap(a) - gap(b))[0];
-  if (!build || !test) return null;
-
-  const { id, at } = test;
+  const sys = s.data.unitSystem, build = s.data.biometric!.build;
   const next = at ? nextGrade(at.score) : null;
   const target = next && targetFor(id, next.from, build);
-  const lifts = stat.id === "strength"; // its scores are set against people who train, the others against everyone
-  const topOneIn = Math.round(1 / (1 - percentileFromPeakScore(0.8451)) / 25) * 25;
 
   return (
-    <Section name="What each rank takes" top={36}>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
-        {tests.map((t) => <Chip key={t.id} active={t.id === id} onClick={() => setPicked(t.id)}>{testName(t.id)}</Chip>)}
-      </div>
+    <div style={{ marginTop: 36 }}>
+      {tests.length > 1 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
+          {tests.map((t) => <Chip key={t.id} active={t.id === id} onClick={() => onPick(t.id)}>{testName(t.id)}</Chip>)}
+        </div>
+      )}
       <Ladder
         score={at && at.score}
         value={(from) => testValue(id, targetFor(id, from, build)!, sys, "target")}
-        left={at && target != null ? `you're at ${testValue(id, at.value, sys)}, ${testGap(id, at.value, target, sys)} to go` : undefined}
-        aside={lifts ? whoCan : undefined}
+        left={at && target != null ? `${testGap(id, at.value, target, sys).replace(/ min$/, "")} to go` : undefined}
       />
-      <p style={proseStyle}>
-        For {forWhom(build, sys)}. {lifts ? "Beside each rank is how many people who train can do it." : `S is about 1 in ${topOneIn} people like you.`}
-        {at?.source === "logged" && " Your number is worked out from logged training."}
-        {at?.stale && " It's old now, so a fresh result would help."}
-      </p>
-
       <div style={{ marginTop: 20 }}>
         {testOpen(at) ? (
-          <PrimaryButton inline onClick={() => s.openTest(id)}>{at ? `Take the ${next!.g} test` : `Take the first ${testName(id).toLowerCase()} test`}</PrimaryButton>
+          <PrimaryButton onClick={() => s.openTest(id)}>{at ? `Take the ${next!.g} test` : tests.length > 1 ? "Take the first test" : `Take the ${testName(id).toLowerCase()} test`}</PrimaryButton>
         ) : (
-          <>
-            {next && <p style={{ ...proseStyle, margin: "0 0 12px" }}>The {next.g} test opens at {next.from - TEST_OPENS_WITHIN}, when you're close enough to pass it safely. You're at {points(at!.score)}.</p>}
-            <GhostButton onClick={() => s.set({ benchOpen: true, benchLeaf: id })}>Log a result</GhostButton>
-          </>
+          <GhostButton onClick={() => s.set({ benchOpen: true, benchLeaf: id })} style={{ width: "100%", height: 44 }}>Log a result</GhostButton>
         )}
       </div>
-    </Section>
+    </div>
   );
 }

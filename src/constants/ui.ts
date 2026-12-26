@@ -24,6 +24,7 @@ export const Z_INDEX = {
   activeSession: 80,   // full-screen live workout (ActiveSession)
   sessionDetail: 81,   // logged-session page (SessionDetail); above a live workout, whose exercises lead to it
   sessionEditor: 82,   // a past workout being written or corrected (SessionEditor)
+  muscles: 82,         // the sets each muscle got (Muscles); a session leads to it, and it leads to an exercise
   routineEditor: 83,   // the routine builder (RoutineBuilder)
   exerciseDetail: 84,  // exercise/effort page (ExerciseDetail); every list of exercises can open it
   standards: 86,       // strength standards (Standards); from an exercise or a stat

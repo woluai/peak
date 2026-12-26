@@ -10,6 +10,7 @@ import { BenchmarkSheet, GoalSheet } from "./components/Sheets";
 import { StartWorkout } from "./components/SessionStart";
 import { Library } from "./components/ExercisePickerModal";
 import { History } from "./components/History";
+import { Muscles } from "./components/Muscles";
 import { Body } from "./components/Body";
 import { Settings } from "./components/Settings";
 import { RoutineBuilder } from "./components/RoutineBuilder";
@@ -64,6 +65,7 @@ export function Screen() {
       <ActiveSession />
       <RunScreen />
       <SessionDetail />
+      <Muscles />
       <Finish />
       <StatDetail />
       <GoalDetail />
@@ -84,7 +86,7 @@ function Bars() {
   const s = usePeak();
   const bottom = (s.activeSession && !s.activeOpen) || (s.activeRun && !s.runOpen) ? 152 : 104;
   if (s.saveFailed && s.undo) return <UndoBar text={`${s.undo.text}, but not saved: storage here is full.`} onUndo={s.undoLast} bottom={bottom} z={Z_INDEX.modal} />;
-  if (s.saveFailed && !s.settingsOpen) return <UndoBar text="Your latest changes aren't saved: storage here is full." action="Back up" onUndo={() => s.set({ settingsOpen: true })} bottom={bottom} z={Z_INDEX.modal} />;
+  if (s.saveFailed && !s.settingsOpen) return <UndoBar text="Not saved: storage is full" action="Back up" onUndo={() => s.set({ settingsOpen: true })} bottom={bottom} z={Z_INDEX.modal} />;
   return <UndoBar key={s.undo?.text} text={s.undo?.text ?? null} onUndo={s.undoLast} onGone={s.clearUndo} bottom={bottom} z={Z_INDEX.modal} />;
 }
 

@@ -68,7 +68,7 @@ function Run() {
       {saving && run && <SaveRun run={run} live={live} onBack={() => setSaving(false)} />}
       {dropping && (
         <Sheet title={`Discard this ${run?.activity}?`} onClose={() => setDropping(false)}>
-          <p style={{ ...proseStyle, ...nums, margin: 0 }}>{joinFig(figFar(live.m, s.data.unitSystem))} and {fmtClock(live.sec)} go with it. This can't be undone.</p>
+          <p style={{ ...proseStyle, ...nums, margin: 0 }}>{joinFig(figFar(live.m, s.data.unitSystem))}, {fmtClock(live.sec)}. This can't be undone.</p>
           <GhostButton onClick={s.discardRun} style={{ width: "100%", height: 52, marginTop: 20, color: C.error }}>Discard</GhostButton>
           <GhostButton onClick={() => setDropping(false)} style={{ width: "100%", height: 48, marginTop: 8, background: "none", color: C.inkDust }}>Keep going</GhostButton>
         </Sheet>
@@ -117,13 +117,13 @@ function Ready({ live, plan }: { live: Live; plan: RunPlan | null }) {
       <h1 style={{ margin: 0, fontSize: 26, lineHeight: "32px", fontWeight: 600, letterSpacing: "-0.018em" }}>{plan?.title || `Record a ${activity}`}</h1>
       {access === "denied" || access === "rough" ? (
         <>
-          <p role="alert" style={{ ...proseStyle, marginBottom: 20 }}>{access === "denied" ? "Peak isn't allowed to see where you are, so it can't measure a run. Allow Location for Peak in your settings." : "Peak only sees roughly where you are. Turn on Precise Location for it in your settings."}</p>
+          <p role="alert" style={{ ...proseStyle, marginBottom: 20 }}>{access === "rough" ? "Precise Location is off" : s.recorder!.native ? "Location is off for Peak" : "Allow Location in your browser"}</p>
           {s.recorder!.native && <PrimaryButton onClick={() => void openPhoneSettings()}>Open settings</PrimaryButton>}
         </>
       ) : (
         <>
           <div role="status" style={{ fontSize: 15, lineHeight: "22px", color: C.inkDust, marginTop: 2 }}>
-            {!here ? "Finding you" : here.acc > WEAK ? "Weak GPS signal. Open sky helps." : "GPS ready"}
+            {!here ? "Finding you" : here.acc > WEAK ? "Weak GPS signal" : "GPS ready"}
           </div>
           <div style={{ margin: "10px 0 14px" }}>
             <Choice label="Activity" value={noun}>
@@ -194,7 +194,7 @@ function Going({ run, live, locked, setLocked, onFinish }: { run: ActiveRun; liv
       ) : (
         <div style={{ display: "flex", gap: 8 }}>
           <span style={{ flex: 1 }}><PrimaryButton onClick={() => void s.recorder!.pause()}>Pause</PrimaryButton></span>
-          <GhostButton onClick={() => setLocked(true)} style={{ width: 52, height: 52, padding: 0, display: "grid", placeItems: "center" }}><Icon name="lock" /><span style={hidden}>Lock the screen</span></GhostButton>
+          <button type="button" className="pk-press" onClick={() => setLocked(true)} aria-label="Lock the screen" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 52, padding: "0 18px", border: "none", borderRadius: radius.md, background: C.fill, color: C.ink, fontSize: 16, fontWeight: 600, cursor: "pointer" }}><Icon name="lock" size={20} />Lock</button>
         </div>
       )}
     </div>
@@ -210,13 +210,13 @@ function Said({ run, live: { seen, points, m, sec, paused, still }, unit, sys }:
   const word = sys === "imperial" ? "Mile" : "Kilometer";
   const left = run.m ? run.m - m : run.sec ? run.sec - sec : null;
   let text: ReactNode = null;
-  if (seen && (seen.access === "denied" || seen.access === "rough")) text = <span style={{ color: C.caution }}>Location is off for Peak, so nothing is being measured.</span>;
+  if (seen && (seen.access === "denied" || seen.access === "rough")) text = <span style={{ color: C.caution }}>Location is off. Nothing is measured.</span>;
   else if (paused) text = "Paused";
   else if (still) text = "Waiting for you to move";
-  else if (seen && (!here || here.age > LOST)) text = <span style={{ color: C.caution }}>No GPS signal. Distance catches up when it's back.</span>;
+  else if (seen && (!here || here.age > LOST)) text = <span style={{ color: C.caution }}>No GPS signal</span>;
   else if (here && here.acc > WEAK) text = <span style={{ color: C.caution }}>Weak GPS signal</span>;
   else if (split && since <= SPLIT_FOR) text = <span style={{ color: C.ink, fontWeight: 600 }}>{word} {n} in {fmtClock(split.sec)}</span>;
-  else if (left != null) text = left > 0 ? (run.m ? `${joinFig(figFar(left, sys))} to go` : `${fmtClock(left)} to go`) : "That's your target";
+  else if (left != null) text = left > 0 ? (run.m ? `${joinFig(figFar(left, sys))} to go` : `${fmtClock(left)} to go`) : "Target reached";
   return <div role="status" style={{ minHeight: 22, margin: "14px 0", fontSize: 15, lineHeight: "22px", color: C.inkDust }}>{text}</div>;
 }
 
@@ -248,5 +248,5 @@ export function MiniRunBar() {
   const show = !!s.activeRun && !s.runOpen;
   const { m, sec, paused, seen } = useLive(show);
   if (!show) return null;
-  return <MiniBar title={s.activeRun!.title || `${cap(s.activeRun!.activity)} in progress`} line={!seen ? "\u00a0" : `${joinFig(figFar(m, s.data.unitSystem))} · ${fmtClock(sec)}${paused ? " · paused" : ""}`} action={paused ? "Resume" : "Open"} onClick={() => s.openRun()} />;
+  return <MiniBar title={s.activeRun!.title || cap(s.activeRun!.activity)} line={!seen ? "\u00a0" : `${joinFig(figFar(m, s.data.unitSystem))} · ${fmtClock(sec)}${paused ? " · paused" : ""}`} action={paused ? "Resume" : "Open"} onClick={() => s.openRun()} />;
 }

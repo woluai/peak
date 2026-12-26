@@ -32,19 +32,19 @@ export function SaveRun({ run, live: { points, m, sec }, onBack }: { run: Active
     if (!(await s.finishRun({ title: title.trim() || usual, notes, points, sec }))) { setFailed(true); setBusy(false); }
   };
   if (!some) return (
-    <Page z={Z_INDEX.picker} back={run.activity === "walk" ? "Walk" : "Run"} onBack={onBack} title="Nothing to save yet" foot={<GhostButton onClick={s.discardRun} style={{ width: "100%", height: 52, color: C.error }}>Discard</GhostButton>}>
-      <p style={proseStyle}>The GPS hasn't seen you go anywhere. Go back and carry on, or discard this one.</p>
+    <Page z={Z_INDEX.picker} onBack={onBack} foot={<GhostButton onClick={s.discardRun} style={{ width: "100%", height: 52, color: C.error }}>Discard</GhostButton>}>
+      <p style={proseStyle}>No distance to save yet</p>
     </Page>
   );
   return (
-    <Page z={Z_INDEX.picker} back={run.activity === "walk" ? "Walk" : "Run"} onBack={onBack} foot={<PrimaryButton onClick={() => void save()} disabled={busy}>Save {run.activity}</PrimaryButton>}>
+    <Page z={Z_INDEX.picker} onBack={onBack} foot={<PrimaryButton onClick={() => void save()} disabled={busy}>Save {run.activity}</PrimaryButton>}>
       <TitleInput value={title} onChange={setTitle} placeholder={usual} label="Title" />
       <div style={{ margin: "14px -24px 0" }}><RouteMap map={map} /></div>
       <div style={{ marginTop: 18 }}>
         <Stats items={[{ label: "Distance", ...figFar(m, sys) }, { label: "Time", value: fmtClock(sec) }, { label: "Pace", ...figPace(sec / (m / 1000), sys) }, ...(climb && climb.up >= 1 ? [{ label: "Climb", ...figClimb(climb.up, sys) }] : [])]} size={22} />
       </div>
-      {failed && <p role="alert" style={{ ...proseStyle, color: C.error }}>Storage here is full, so this couldn't be saved. It's still being held: make some room and try again.</p>}
-      <TextBox value={notes} onChange={setNotes} placeholder="How did it go?" aria-label="Notes" style={{ marginTop: 20, minHeight: 88 }} />
+      {failed && <p role="alert" style={{ ...proseStyle, color: C.error }}>Storage is full, so this isn't saved. Free up space and try again.</p>}
+      <TextBox value={notes} onChange={setNotes} placeholder="Note" aria-label="Notes" style={{ marginTop: 20, minHeight: 88 }} />
     </Page>
   );
 }

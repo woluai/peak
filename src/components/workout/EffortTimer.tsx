@@ -41,7 +41,7 @@ export function EffortTimer({ a, onStop }: { a: ActiveSession; onStop: (sec: num
               <div aria-hidden style={{ height: 4, marginTop: 28, borderRadius: 2, background: C.hair, overflow: "hidden" }}>
                 <div style={{ height: "100%", background: C.ink, transformOrigin: "left", transform: `scaleX(${Math.min(1, sec / target)})` }} />
               </div>
-              <div style={{ ...nums, ...unitStyle, marginTop: 12 }}>{togo > 0 ? `${fmtClock(togo)} to ${fmtClock(target)}` : togo === 0 ? "That's your target" : `${fmtClock(-togo)} past ${fmtClock(target)}`}</div>
+              <div style={{ ...nums, ...unitStyle, marginTop: 12 }}>{togo > 0 ? `${fmtClock(togo)} to ${fmtClock(target)}` : togo === 0 ? "On target" : `${fmtClock(-togo)} past ${fmtClock(target)}`}</div>
             </>
           )}
         </div>

@@ -3,12 +3,10 @@
 
 import { useState } from "react";
 import { usePeak, usualTitle, type ActiveSession } from "../../store";
-import { C } from "../../theme";
 import { GhostButton, PrimaryButton, TextBox, TitleInput, nums, proseStyle } from "../ui";
 import { CheckRow } from "../list";
 import { Page } from "../Page";
 import { WhenFields, endOf, type When } from "./When";
-import { figKg, joinFig } from "../feed/format";
 import { fromRoutine, tally, tickAll, toRoutine } from "../../engine/workoutDraft";
 import { findRoutine } from "../../engine/game";
 import { Z_INDEX } from "../../constants/ui";
@@ -25,7 +23,7 @@ export function SaveWorkout({ a, onBack }: { a: ActiveSession; onBack: () => voi
   const [keep, setKeep] = useState(false);
   const title = a.title.trim() || usualTitle("Gym", when.start);
 
-  const { done, all, volumeKg } = tally(a.exercises, sys, data.biometric?.build.bodyweightKg ?? null, true);
+  const { done, all } = tally(a.exercises, sys, null, true);
   const open = a.exercises.flatMap((e) => e.sets).filter((st) => !st.done).length;
   const ticked = tickAll(a.exercises, data.sessions, sys);
   const canTick = ticked.some((e, i) => e.sets.some((st, k) => st.done && !a.exercises[i].sets[k].done));
@@ -44,27 +42,23 @@ export function SaveWorkout({ a, onBack }: { a: ActiveSession; onBack: () => voi
   const edit = (over: Partial<ActiveSession>) => s.editActive((x) => ({ ...x, ...over }));
 
   return (
-    <Page z={Z_INDEX.picker} back="Workout" onBack={onBack} foot={<PrimaryButton onClick={save} disabled={!done}>Save workout</PrimaryButton>}>
+    <Page z={Z_INDEX.picker} onBack={onBack} foot={<PrimaryButton onClick={save} disabled={!done}>Save workout</PrimaryButton>}>
       <TitleInput value={a.title} onChange={(x) => edit({ title: x })} placeholder={title} label="Workout title" />
-      <div style={{ ...nums, marginTop: 4, fontSize: 15, lineHeight: "22px", color: C.inkDust }}>
-        {[`${done} set${done === 1 ? "" : "s"}`, volumeKg > 0 && joinFig(figKg(volumeKg, sys))].filter(Boolean).join(" · ")}
-      </div>
-
       {open > 0 && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, marginTop: 20 }}>
-          <p style={{ ...proseStyle, ...nums, margin: 0 }}>{open === 1 ? "1 set isn't ticked, so it won't be saved." : `${open} sets aren't ticked, so they won't be saved.`}</p>
-          {canTick && <GhostButton onClick={() => edit({ exercises: ticked })}>Tick {open === 1 ? "it" : "them"}</GhostButton>}
+          <p style={{ ...proseStyle, ...nums, margin: 0 }}>{open} set{open === 1 ? "" : "s"} not ticked</p>
+          {canTick && <GhostButton onClick={() => edit({ exercises: ticked })}>Tick {open === 1 ? "it" : "all"}</GhostButton>}
         </div>
       )}
 
       <div style={{ marginTop: 24 }}><WhenFields value={when} onChange={setWhen} /></div>
-      {stopped && <p style={{ ...proseStyle, marginTop: 6 }}>Counted up to your last set, since the workout was left running.</p>}
+      {stopped && <p style={{ ...proseStyle, marginTop: 6 }}>Ends at your last set</p>}
 
-      <TextBox value={a.notes ?? ""} onChange={(notes) => edit({ notes })} placeholder="How did it go?" aria-label="Notes" style={{ marginTop: 20, minHeight: 88 }} />
+      <TextBox value={a.notes ?? ""} onChange={(notes) => edit({ notes })} placeholder="Note" aria-label="Notes" style={{ marginTop: 20, minHeight: 88 }} />
 
       {changed && all > 0 && (
         <div style={{ marginTop: 20 }}>
-          <CheckRow on={keep} onClick={() => setKeep(!keep)} title={own ? `Update ${own.name}` : "Keep as a routine"} sub={own ? "With today's exercises, sets and rest" : "The exercises, sets and rest, to start from next time"} />
+          <CheckRow on={keep} onClick={() => setKeep(!keep)} title={own ? `Update ${own.name}` : "Keep as a routine"} />
         </div>
       )}
     </Page>

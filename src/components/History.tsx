@@ -1,19 +1,19 @@
-// Peak — everything you've logged, added up: a bar for each week, a calendar, and the sets each muscle got.
+// Peak — everything you've logged, added up: a bar for each week, a calendar, and the way to your muscles.
 
 import { useMemo, useState } from "react";
 import { usePeak } from "../store";
 import { C, radius } from "../theme";
-import { Chip, Row, Section, heroNum, labelStyle, nums, panelStyle, unitStyle } from "./ui";
+import { Chip, Section, heroNum, labelStyle, nums, panelStyle, unitStyle } from "./ui";
 import { Icon } from "./Icon";
 import { Menu, MenuItem, menuButton } from "./Menu";
 import { Page } from "./Page";
 import { LinkRow, plain } from "./list";
-import { BodyLoad, loadColor } from "./feed/visuals";
+import { MusclesThisWeek } from "./Muscles";
 import { count, figMin, fmtShort, joinFig, type Figure } from "./feed/format";
 import { BarChart } from "../viz/Trend";
 import { mondayIndex } from "../engine";
 import { keyToDate, sessionMinutes } from "../engine/feed";
-import { muscleSets, periods, type Period } from "../engine/history";
+import { periods, type Period } from "../engine/history";
 import { distanceUnit, kgToDisplay, kmToDisplay, weightUnit } from "../units";
 import { localDayKey } from "../utils/date";
 import { Z_INDEX } from "../constants/ui";
@@ -26,10 +26,10 @@ export function History() {
   const s = usePeak();
   if (!s.historyOpen) return null;
   return (
-    <Page z={Z_INDEX.page} back="You" onBack={() => s.set({ historyOpen: false })} title="Your training">
+    <Page z={Z_INDEX.page} onBack={() => s.set({ historyOpen: false })} title="Your training">
       <Totals />
       <Calendar />
-      <Muscles />
+      <MusclesThisWeek />
     </Page>
   );
 }
@@ -89,7 +89,7 @@ function Totals() {
   const last = shown.length - 1;
   const i = at ?? last;
   const nameOf = (k: number) => {
-    if (k === last) return `This ${by} so far`;
+    if (k === last) return `This ${by}`;
     const d = keyToDate(shown[k].start);
     return by === "week" ? `Week of ${fmtShort(d)}` : monthOf(d);
   };
@@ -115,9 +115,9 @@ function Totals() {
           </Menu>
         )}
       </div>
-      <div style={{ ...nums, marginTop: 6, fontSize: 15, lineHeight: "22px", color: C.inkDust }}>
-        {said(i)}
-        {usual && <div>Your average is {joinFig(usual)}</div>}
+      <div style={{ ...nums, display: "flex", flexWrap: "wrap", justifyContent: "space-between", columnGap: 12, marginTop: 6, fontSize: 15, lineHeight: "22px", color: C.inkDust }}>
+        <span>{said(i)}</span>
+        {usual && <span>Average {joinFig(usual)}</span>}
       </div>
       <div style={{ marginTop: 16 }}>
         <BarChart values={shown.map(m.of)} tick={m.tick ?? ((v) => v.toLocaleString())} from={end(0)} to={`This ${by}`} at={at} onAt={setAt} said={(k) => `${said(k)}, ${joinFig(m.fig(m.of(shown[k])))}`} label={`${m.name} by ${by}`} />
@@ -183,42 +183,6 @@ function Calendar() {
         <div style={{ marginTop: 8 }}>
           {byDay.get(picked)?.map((x) => <LinkRow key={x.id} value={sessionMinutes(x) > 0 ? joinFig(figMin(sessionMinutes(x))) : undefined} onClick={() => open(x.id)}>{x.title}</LinkRow>)}
         </div>
-      )}
-    </Section>
-  );
-}
-
-// ── Muscle by muscle ─────────────────────────────────────────────────────────
-const LATELY: [string, number][] = [["Last 7 days", 1], ["Last 4 weeks", 4], ["Last 3 months", 13]];
-const setsText = (n: number) => (n < 10 ? Math.round(n * 2) / 2 : Math.round(n)).toLocaleString();
-
-function Muscles() {
-  const { sessions } = usePeak().data;
-  const [pick, setPick] = useState(1);
-  const [name, weeks] = LATELY[pick];
-  const now = new Date();
-  const since = localDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7 * weeks + 1));
-  const got = useMemo(() => muscleSets(sessions, since), [sessions, since]);
-  // A log younger than the span is averaged over the weeks it has.
-  const age = Math.ceil((now.getTime() - keyToDate(sessions[sessions.length - 1]?.localDay ?? since).getTime()) / (7 * 86_400_000));
-  const over = Math.max(1, Math.min(weeks, age));
-  return (
-    <Section name="Sets a week for each muscle">
-      <Menu label="Which weeks" align="left" width={200} style={menuButton} trigger={<>{name}<Icon name="down" size={18} /></>}>
-        {LATELY.map(([x], i) => <MenuItem key={x} checked={i === pick} onClick={() => setPick(i)}>{x}</MenuItem>)}
-      </Menu>
-      {got.length === 0 ? <p style={{ margin: "16px 0 0", fontSize: 15, lineHeight: "22px", color: C.inkDust }}>No sets logged in this time.</p> : (
-        <>
-          <div style={{ display: "flex", justifyContent: "center", margin: "20px 0 16px" }}><BodyLoad muscles={got} w={112} edge={C.ground} /></div>
-          {got.map((m) => (
-            <Row key={m.group} style={{ minHeight: 28 }}>
-              <span style={{ width: 92, flexShrink: 0, color: C.inkDust }}>{m.label[0] + m.label.slice(1).toLowerCase()}</span>
-              <span style={{ flex: 1, display: "flex" }}><span style={{ width: `${Math.max(2, (m.sets / got[0].sets) * 100)}%`, height: 6, borderRadius: 3, background: loadColor(m.sets / got[0].sets) }} /></span>
-              <span style={{ ...nums, width: 34, textAlign: "right" }}>{setsText(m.sets / over)}</span>
-            </Row>
-          ))}
-          <p style={{ ...labelStyle, margin: "10px 0 0" }}>A set counts once for the muscles it's for and half for the ones that help. Warm-ups don't count.</p>
-        </>
       )}
     </Section>
   );

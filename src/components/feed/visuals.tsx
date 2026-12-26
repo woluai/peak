@@ -7,7 +7,8 @@ import { C, FATIGUE_RAMP } from "../../theme";
 import { labelStyle, nums } from "../ui";
 import { FRONT, BACK } from "../../data/bodyGeometry";
 import { MUSCLE_TO_SVG } from "../../data/muscleMap";
-import type { Effort, LadderSet } from "../../engine/feed";
+import { Icon, type IconName } from "../Icon";
+import type { Best, Effort, LadderSet } from "../../engine/feed";
 import type { SessionMuscleShare } from "../../engine/sessionDetail";
 import type { RunMap, UnitSystem } from "../../types";
 import { figKm, figPace, type StatFigure } from "./format";
@@ -29,12 +30,16 @@ export function Stats({ items, size = 24 }: { items: (StatFigure & { label: stri
   );
 }
 
-export const Star = () => <span style={{ color: C.accent }}>★</span>;
+const BEST_ICON: Record<Best["kind"], IconName> = { est1rm: "up", reps: "up", hold: "timer", longest: "route", longestTime: "route", fastest: "timer", stretch: "timer" };
+/** The mark beside a record, by what kind it is. */
+export const BestMark = ({ kind = "est1rm", size = 18, label }: { kind?: Best["kind"]; size?: number; label?: string }) => (
+  <span role={label && "img"} aria-label={label} style={{ display: "inline-flex", flexShrink: 0, verticalAlign: "middle", color: C.accent }}><Icon name={BEST_ICON[kind]} size={size} stroke={1.8} /></span>
+);
 
 export function BestLine({ children }: { children: ReactNode }) {
   return (
     <div style={{ ...nums, display: "flex", gap: 6, marginTop: 14, fontSize: 15, color: C.ink }}>
-      <Star />
+      <BestMark />
       <span style={{ minWidth: 0 }}>{children}</span>
     </div>
   );
@@ -77,18 +82,25 @@ export function SetLadder({ sets, prev, bodyweight, h = 92 }: { sets: LadderSet[
 
 const RAMP_TOP = FATIGUE_RAMP.length - 1;
 
-/** Small front and back maps tinted by each muscle's share of this session's work. */
-export function BodyLoad({ muscles, w, edge = C.panel }: { muscles: SessionMuscleShare[]; w: number; edge?: string }) {
+type Load = Pick<SessionMuscleShare, "group" | "share">;
+/** How hard each drawn area worked beside the hardest, 0 to 1. Front and side delts share one, which shows the harder of the two. */
+export function areaLoads(muscles: Load[]): Record<string, number> {
+  const max = Math.max(...muscles.map((m) => m.share), 1e-4);
   const load: Record<string, number> = {};
-  for (const m of muscles) for (const k of MUSCLE_TO_SVG[m.group].svgKeys) load[k] = (load[k] ?? 0) + m.share;
-  const max = Math.max(...Object.values(load), 1e-4);
+  for (const m of muscles) for (const k of MUSCLE_TO_SVG[m.group].svgKeys) load[k] = Math.max(load[k] ?? 0, m.share / max);
+  return load;
+}
+
+/** Small front and back maps tinted by each muscle's share of the work. */
+export function BodyLoad({ muscles, w, edge = C.panel }: { muscles: Load[]; w: number; edge?: string }) {
+  const load = areaLoads(muscles);
   return (
     <div style={{ display: "flex", gap: w / 8, flexShrink: 0 }}>
       {[FRONT, BACK].map((g, i) => (
-        <svg key={i} viewBox={g.viewBox} style={{ width: w, display: "block" }} role="img" aria-label={`${i ? "Back" : "Front"} muscles by session load`}>
+        <svg key={i} viewBox={g.viewBox} style={{ width: w, display: "block" }} role="img" aria-label={`${i ? "Back" : "Front"} muscles by load`}>
           <path d={g.silhouette} fill={C.body} />
           {Object.entries(g.muscles).map(([id, d]) => (
-            <path key={id} d={d} fill={load[id] ? loadColor(load[id] / max) : C.body} stroke={edge} strokeWidth={3} />
+            <path key={id} d={d} fill={load[id] ? loadColor(load[id]) : C.body} stroke={edge} strokeWidth={3} />
           ))}
         </svg>
       ))}
@@ -96,15 +108,15 @@ export function BodyLoad({ muscles, w, edge = C.panel }: { muscles: SessionMuscl
   );
 }
 
-/** Clay step for a muscle's load relative to the session's heaviest, in (0, 1]. */
+/** The work-done colour for a muscle beside the hardest worked, in (0, 1]. */
 export const loadColor = (rel: number): string => FATIGUE_RAMP[Math.max(1, Math.round(rel * RAMP_TOP))];
 
 export function ClayKey() {
   return (
     <div style={{ ...labelStyle, display: "flex", alignItems: "center", gap: 4 }}>
-      <span style={{ marginRight: 2 }}>Light</span>
+      <span style={{ marginRight: 2 }}>Fewer sets</span>
       {FATIGUE_RAMP.slice(1).map((c) => <span key={c} style={{ width: 12, height: 6, borderRadius: 2, background: c }} />)}
-      <span style={{ marginLeft: 2 }}>Heavy</span>
+      <span style={{ marginLeft: 2 }}>More</span>
     </div>
   );
 }
@@ -156,7 +168,7 @@ export function RouteMap({ map, h = 180, fade, dot }: { map: RunMap | null; h?: 
           {at && <path d={`M${at[0]} ${at[1]}h0`} stroke={C.ink} strokeWidth={13} strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
         </svg>
       )}
-      {map?.box && map.roads && <span style={{ position: "absolute", right: 10, [fade ? "top" : "bottom"]: 6, fontSize: 11, lineHeight: "14px", color: C.inkWorn }}>© OpenMapTiles © OpenStreetMap</span>}
+      {map?.box && map.roads && <span style={{ position: "absolute", right: 10, [fade ? "top" : "bottom"]: 6, fontSize: 11, lineHeight: "14px", color: C.inkDust }}>© OpenMapTiles © OpenStreetMap</span>}
     </div>
   );
 }

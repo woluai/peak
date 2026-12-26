@@ -1,4 +1,5 @@
-// Peak — the line icons (24 grid, 1.5 stroke) and the coach button that sits top right.
+// Peak — the line icons (24 grid, 1.5 stroke), a bare icon you can press, and the coach button that sits top right.
+import type { CSSProperties, MouseEvent } from "react";
 import { usePeak } from "../store";
 import { C } from "../theme";
 import type { WorkoutType } from "../types";
@@ -29,6 +30,8 @@ const PATHS = {
   search: "M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12ZM15 15l5 5",
   sliders: "M4 8h7.5M16.5 8H20M4 16h3.5M12.5 16H20M14 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5ZM10 13.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z",
   down: "M7 10l5 5 5-5",
+  edit: "M5 19l.8-3.4L15.4 6a1.7 1.7 0 0 1 2.4 0l.2.2a1.7 1.7 0 0 1 0 2.4L8.4 18.2zM13.7 7.7l2.6 2.6",
+  info: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 11.2v4.6M12 8.2v.1",
   heart: "M12 19.5S4.5 15 4.5 9.7A4 4 0 0 1 12 7.8a4 4 0 0 1 7.5 1.9C19.5 15 12 19.5 12 19.5Z",
 } as const;
 export type IconName = keyof typeof PATHS;
@@ -40,6 +43,13 @@ export function Icon({ name, size = 22, stroke = 1.5, fill }: { name: IconName; 
     </svg>
   );
 }
+
+/** A bare icon you can press: 44 px to the finger, but only the icon's own size in the layout. */
+export const IconButton = ({ name, label, onClick, size = 22, disabled, style }: { name: IconName; label: string; onClick: (e: MouseEvent<HTMLButtonElement>) => void; size?: number; disabled?: boolean; style?: CSSProperties }) => (
+  <button type="button" className="pk-press" aria-label={label} disabled={disabled} onClick={onClick} style={{ display: "grid", placeItems: "center", flexShrink: 0, width: 44, height: 44, margin: "-10px -11px", padding: 0, border: "none", background: "none", color: disabled ? C.ghost : C.inkDust, cursor: disabled ? "default" : "pointer", ...style }}>
+    <Icon name={name} size={size} />
+  </button>
+);
 
 export const WORKOUT_ICON: Record<WorkoutType, IconName> = { Gym: "gym", Cardio: "run", Mobility: "stretch", Sport: "sport" };
 

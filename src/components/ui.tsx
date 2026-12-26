@@ -1,28 +1,18 @@
 // Peak — shared UI primitives + formatting helpers, (DESIGN.md):
 // dark teal, soft white, coral for buttons and your own data, no cards-in-cards.
-// Tab screens build on the helpers at the bottom (Section, StatusRow, Row, heroNum).
+// Tab screens build on the helpers at the bottom (Section, Row, heroNum).
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { createPortal } from "react-dom";
 import { C, mono, radius } from "../theme";
-import { TIER_COLOR, TIER_BANDS } from "../constants";
 import { Z_INDEX, ANIMATIONS } from "../constants/ui";
-import type { TierId, CurveProvenance, UnitSystem } from "../types";
+import type { CurveProvenance, UnitSystem } from "../types";
 import { usePeak } from "../store";
+import { IconButton } from "./Icon";
 import { clockToSec, secToClock, pad2 } from "../units";
-
-/** Band a percentile [0,1] into its tier (half-open, lower-inclusive; §2.3). */
-export function tierFromPct(p: number): TierId {
-  for (const b of TIER_BANDS) if (p >= b.lo && p < b.hi) return b.tier;
-  return "peak";
-}
 
 // ── Formatting ────────────────────────────────────────────────────────────────
 export const pct100 = (p: number | null): number => (p == null ? 0 : Math.round(p * 100));
-export const tierColor = (t: TierId | null): string => (t ? TIER_COLOR[t] : C.muted);
-
-export function score100(p: number | null): string {
-  return p == null ? "—" : String(Math.round(p * 100));
-}
 
 // ── Card ──────────────────────────────────────────────────────────────────────
 // A quiet raised surface for overlays and sheets. Tab screens separate
@@ -45,139 +35,9 @@ export function Card({ children, style, onClick }: { children: ReactNode; style?
   );
 }
 
-// ── Percentile bar with confidence band (§2.4 — soft leaves show a wider band) ─
-export function PercentileBar({
-  percentile,
-  confidence,
-  color,
-  height = 8,
-}: {
-  percentile: number | null;
-  confidence?: number | null;
-  color?: string;
-  height?: number;
-}) {
-  const p = pct100(percentile);
-  // Color by tier when no explicit color is given (untested → neutral).
-  const col = color ?? (percentile == null ? C.muted : tierColor(tierFromPct(percentile)));
-  // Confidence band half-width in percentile points: lower confidence → wider band.
-  const conf = confidence ?? 0.6;
-  const band = percentile == null ? 0 : Math.round((1 - conf) * 18);
-  const lo = Math.max(0, p - band);
-  const hi = Math.min(100, p + band);
-  return (
-    <div style={{ height, borderRadius: height / 2, background: C.fill, overflow: "hidden", position: "relative" }}>
-      {percentile != null && band > 0 && (
-        <div style={{ position: "absolute", left: `${lo}%`, width: `${hi - lo}%`, top: 0, bottom: 0, background: `${col}33` }} />
-      )}
-      <div style={{ position: "absolute", left: 0, width: `${p}%`, top: 0, bottom: 0, background: col, borderRadius: height / 2 }} />
-    </div>
-  );
-}
-
-// ── Stat tile ─────────────────────────────────────────────────────────────────
-// One tile primitive with three layout variants, so the score/body tiles, the
-// session-detail totals, and the live-session stat strip all share a def:
-//   • "card"    (default) — score/body headline tiles: card bg, value over label.
-//   • "totals"  — session-detail totals: line border, label over an ellipsised value.
-//   • "compact" — live-session stat strip: inner bg, tighter radius/padding, `wide`.
-// `accent` is an alias for `color` (the value color); whichever is set wins.
-export function StatTile({
-  value,
-  label,
-  color,
-  accent,
-  variant = "card",
-  wide,
-}: {
-  value: ReactNode;
-  label: string;
-  color?: string;
-  accent?: string;
-  variant?: "card" | "totals" | "compact";
-  wide?: boolean;
-}) {
-  const valColor = accent ?? color ?? C.ink;
-
-  // Live-session strip: small Raised cells so the numbers hold their place.
-  if (variant === "compact") {
-    return (
-      <div style={{ flex: wide ? 1.25 : 1, background: C.raised, borderRadius: radius.md, padding: "9px 11px" }}>
-        <div style={{ fontSize: 19, fontWeight: 600, color: valColor, lineHeight: 1.1 }}>{value}</div>
-        <div style={{ fontSize: 13, color: C.inkWorn, marginTop: 4 }}>{label}</div>
-      </div>
-    );
-  }
-
-  // "card" and "totals": no box, the value over a Label (no equal-size tile grids).
-  return (
-    <div style={{ flex: 1, minWidth: 0 }}>
-      {variant === "totals" && <div style={{ fontSize: 13, color: C.inkWorn, marginBottom: 4 }}>{label}</div>}
-      <div style={{ fontSize: 20, fontWeight: 600, color: valColor, lineHeight: 1.1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{value}</div>
-      {variant !== "totals" && <div style={{ fontSize: 13, color: C.inkWorn, marginTop: 4, lineHeight: 1.3 }}>{label}</div>}
-    </div>
-  );
-}
-
-// ── Section header ────────────────────────────────────────────────────────────
-export function SectionTitle({ children, sub }: { children: ReactNode; sub?: string }) {
-  return (
-    <div style={{ marginBottom: 14 }}>
-      <div style={{ fontSize: 16, fontWeight: 600, color: C.ink }}>{children}</div>
-      {sub && <div style={{ fontSize: 14, lineHeight: "20px", color: C.inkDust, marginTop: 2, maxWidth: "46ch" }}>{sub}</div>}
-    </div>
-  );
-}
-
 /** Small sentence-case line above a title (no tracked uppercase eyebrows). */
 export function Kicker({ children }: { children: ReactNode }) {
   return <div style={{ fontSize: 15, color: C.inkDust }}>{children}</div>;
-}
-
-// ── Screen title — the date/context line over a 28px title that heads each tab
-//    screen (Today, Plan, Body, Coach). `aside` sits at the right of the top line. ─
-export function ScreenTitle({ kicker, aside, children }: { kicker: ReactNode; aside?: ReactNode; children: ReactNode }) {
-  return (
-    <>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 20 }}>
-        <Kicker>{kicker}</Kicker>
-        {aside}
-      </div>
-      <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 600, letterSpacing: "-0.01em", color: C.ink, margin: "6px 0 0" }}>{children}</h1>
-    </>
-  );
-}
-
-// ── Section header — the repeated Kicker + 8px spacer + SectionTitle(sub) triple
-//    the screens inline (Body/Improve). When `kicker` is omitted this is just a
-//    SectionTitle, so standalone titles can share the same component. Renders the
-//    exact markup the screens used, so it's a pixel-for-pixel replacement. ───────
-export function SectionHeader({ kicker, title, sub }: { kicker?: string; title: string; sub?: string }) {
-  return (
-    <>
-      {kicker != null && (
-        <>
-          <Kicker>{kicker}</Kicker>
-          <div style={{ height: 8 }} />
-        </>
-      )}
-      <SectionTitle sub={sub}>{title}</SectionTitle>
-    </>
-  );
-}
-
-// ── Round 38×38 icon button — the back / overflow circle in full-page detail headers.
-export function CircleButton({ children, onClick, ariaLabel }: { children: ReactNode; onClick: () => void; ariaLabel: string }) {
-  return (
-    <button
-      onClick={onClick}
-      aria-label={ariaLabel}
-      className="pk-press"
-      style={{ width: 36, height: 36, borderRadius: radius.md, border: "none", background: C.fill, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
-    >
-      {children}
-    </button>
-  );
 }
 
 // ── Streak badge (typographic, no emoji, no flame) ──
@@ -194,28 +54,7 @@ export function StreakBadge({ streak }: { streak: number }) {
   );
 }
 
-// Load-type flags share one neutral label style (no category colour, no caps).
 const badgeStyle: CSSProperties = { fontSize: 13, fontWeight: 500, color: C.inkDust, background: C.fill, padding: "1px 6px", borderRadius: radius.sm, whiteSpace: "nowrap" };
-
-// ── "Per arm" badge — flags a per-implement (dumbbell/kettlebell) lift. Canonical
-//    style; the half-dozen call sites used to spell this inline with drifted px. ─
-export function PerArmBadge() {
-  return (
-    <span style={badgeStyle}>
-      Per arm
-    </span>
-  );
-}
-
-// ── "Bodyweight" badge — flags a calisthenics lift (load is the body itself, weight
-//    cell is optional added plates). Mirrors PerArmBadge's style in the mint accent. ─
-export function BodyweightBadge() {
-  return (
-    <span style={badgeStyle}>
-      Bodyweight
-    </span>
-  );
-}
 
 // ── Buttons / inputs ────────────────────────────────────────────────────────
 // Primary: coral, one per screen. Full width by default; `inline` is the small form
@@ -308,12 +147,10 @@ export const cellInput: CSSProperties = {
   ...inputStyle,
   padding: "8px 6px",
   textAlign: "center",
-  borderRadius: radius.sm,
   fontSize: 16,
 };
 
-/** The uppercase mono-tracked label style above form inputs. Shared so feature
- *  files don't re-spell it inline (Field consumes it; SessionEditor etc. reuse). */
+/** The label above a form input. */
 export const fieldLabelStyle: CSSProperties = {
   fontSize: 14,
   color: C.inkWorn,
@@ -459,7 +296,7 @@ export function UnitToggle({ kind, style }: { kind: keyof typeof UNIT_PAIR; styl
                 background: "none",
                 border: "none",
                 cursor: "pointer",
-                padding: "2px 3px",
+                padding: "14px 10px", margin: "-12px -7px", // more to press than it shows
                 fontSize: 13,
                 fontWeight: on ? 600 : 500,
                 color: on ? C.ink : C.inkWorn,
@@ -548,6 +385,20 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
+/** What a number means and where it comes from, one tap away instead of on the page. */
+export function Info({ title, children }: { title: string; children: ReactNode }) {
+  const [screen, setScreen] = useState<Element | null>(null);
+  return (
+    <>
+      <IconButton name="info" size={20} label={`About ${title.toLowerCase()}`} onClick={(e) => { e.stopPropagation(); setScreen(e.currentTarget.closest(".screen")); }} style={{ color: C.inkWorn }} />
+      {screen && createPortal(
+        <div onClick={(e) => e.stopPropagation()} style={{ position: "absolute", inset: 0, zIndex: Z_INDEX.picker }}><Sheet title={title} onClose={() => setScreen(null)}>{children}</Sheet></div>,
+        screen,
+      )}
+    </>
+  );
+}
+
 // ── Provenance label (§5.6 methodology transparency) ──────────────────────────
 export function SourceTag({ provenance }: { provenance: CurveProvenance }) {
   const label: Record<CurveProvenance, string> = {
@@ -585,27 +436,16 @@ export function Dot({ color, size = 6 }: { color: string; size?: number }) {
   return <span style={{ width: size, height: size, borderRadius: size / 2, background: color, display: "inline-block", flexShrink: 0 }} />;
 }
 
-/** A group: 15px title with an optional right-aligned aside, set apart by space, not a card. */
+/** A group: its name, and beside it one short fact or one icon to press. Set apart by space, not a card. */
 export function Section({ name, aside, top = 40, children }: { name: ReactNode; aside?: ReactNode; top?: number; children: ReactNode }) {
   return (
     <section style={{ marginTop: top }}>
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 14 }}>
-        <span style={{ fontSize: 16, fontWeight: 600, color: C.ink }}>{name}</span>
-        {aside != null && <span style={{ ...nums, fontSize: 14, color: C.inkWorn }}>{aside}</span>}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 14 }}>
+        <h2 style={{ margin: 0, fontSize: 16, lineHeight: "24px", fontWeight: 600, color: C.ink }}>{name}</h2>
+        {aside != null && <span style={{ ...nums, display: "flex", alignItems: "center", gap: 18, fontSize: 14, color: C.inkWorn }}>{aside}</span>}
       </div>
       {children}
     </section>
-  );
-}
-
-/** Status row: label, value, then a dot and one word on the right. */
-export function StatusRow({ label, value, tone, word }: { label: ReactNode; value: ReactNode; tone: string; word: string }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", height: 40, fontSize: 15 }}>
-      <span style={{ width: 84, flexShrink: 0, color: C.inkDust }}>{label}</span>
-      <span style={{ ...nums, flex: 1, minWidth: 0, color: C.ink }}>{value}</span>
-      <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: C.inkDust }}><Dot color={tone} />{word}</span>
-    </div>
   );
 }
 

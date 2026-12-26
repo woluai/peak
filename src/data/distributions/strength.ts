@@ -152,10 +152,10 @@ export const evidenceFor = ({ by = [], pooled = [0, 0, 0] }: Standard): { studie
 
 /** Why an exercise gets no rank: a lift needs two studies or twenty people, and the studies have to agree. */
 export function whyNoStandard(ex: ExerciseDef): string {
-  if (ex.custom) return "No rank: there's nothing to compare an exercise of your own with.";
-  if (ex.id.includes("leg-press")) return "No rank: across 17 studies the typical leg press ranges sevenfold, so the weight says more about the machine than about you.";
-  if (ex.equipment === "machine" || ex.equipment === "cable") return "No rank: this weight changes from one gym's machine to the next, so there is no fair number to compare it with.";
-  return "No rank: there isn't enough research on this one to trust a number yet.";
+  if (ex.custom) return "No rank for your own exercises.";
+  if (ex.id.includes("leg-press")) return "No rank: leg presses differ too much.";
+  if (ex.equipment === "machine" || ex.equipment === "cable") return "No rank: machines differ from gym to gym.";
+  return "No rank: not enough research yet.";
 }
 
 // ── What someone should lift ─────────────────────────────────────────────────

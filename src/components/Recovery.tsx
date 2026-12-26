@@ -1,253 +1,68 @@
-// Peak — full-page MUSCLE RECOVERY / readiness view. Opened from the Body screen.
-// Shows, top to bottom: an overall readiness hero, a fatigue body map (front/back,
-// tappable), the selected muscle's recovery detail, and a recovery clock ranking
-// every group by how much fatigue it's still clearing. All of it is derived from the
-// sets you've logged (engine/recovery.ts) — a muscle reads fresh because it is.
+// Peak — muscle recovery: how recovered you are, the body tinted by how tired each muscle is,
+// then only the muscles still recovering. Derived from logged sets (engine/recovery.ts).
+// Tapping a muscle shows its own number and what last trained it.
 
 import { useMemo, useState } from "react";
 import { usePeak } from "../store";
-import { C, mono, radius, hexA } from "../theme";
-import { FullScreenOverlay, CircleButton } from "./ui";
-import { BodyMap, type BodyMuscle } from "../viz/BodyMap";
-import { ProgressRing } from "../viz/ProgressRing";
-import { computeRecovery, recoveryColor, type MuscleRecovery } from "../engine";
-import { ALL_MUSCLES } from "../data/capabilityTree";
+import { C, FATIGUE_RAMP } from "../theme";
+import { Dot, Info, heroNum, nums, panelStyle, proseStyle, unitStyle } from "./ui";
+import { Page } from "./Page";
+import { computeRecovery, RECOVERY, type MuscleRecovery } from "../engine";
+import { BodyMap } from "../viz/BodyMap";
 import { MUSCLE_TO_SVG } from "../data/muscleMap";
-import { count } from "./feed/format";
-import { kgToDisplay, weightUnit } from "../units";
 import { nowISO } from "../utils/date";
 import { Z_INDEX } from "../constants/ui";
-import type { MuscleGroup } from "../types";
 
-// Groups that draw onto a given SVG region (only "delts" is shared: front + side).
-function groupsForSvgKey(key: string): MuscleGroup[] {
-  return (ALL_MUSCLES as MuscleGroup[]).filter((g) => MUSCLE_TO_SVG[g].svgKeys.includes(key));
-}
-
-function noteFor(fatigue: number): string {
-  if (fatigue >= 70) return "Heavily fatigued — train through light mobility only and give it another day before loading it again.";
-  if (fatigue >= 46) return "Still recovering. Light technique work is fine; save your heavy sets for when it reads green.";
-  if (fatigue >= 28) return "Nearly fresh — good to train at moderate load today.";
-  return "Fully recovered and ready for a hard session.";
-}
+/** The work-done ramp over 0–100 fatigue; its first step is the body itself, so a fresh muscle doesn't tint. */
+const tint = (fatigue: number) => FATIGUE_RAMP[Math.round((fatigue / 100) * (FATIGUE_RAMP.length - 1))];
 
 export function Recovery() {
   const s = usePeak();
-  const sys = s.data.unitSystem;
+  return s.recoveryOpen ? <RecoveryPage /> : null;
+}
+
+function RecoveryPage() {
+  const s = usePeak();
   const snap = useMemo(() => computeRecovery(s.data, nowISO()), [s.data]);
-
-  // Open on the most-fatigued group (and the side it's drawn on) so the page leads
-  // with something live and that muscle is highlighted on the map right away.
-  const [view, setView] = useState<"front" | "back">(() => snap.muscles[0]?.view ?? "front");
-  const [sel, setSel] = useState<MuscleGroup>(() => snap.muscles[0]?.group ?? "chest");
-
-  // ── body-map fill: each SVG region takes the max fatigue of the groups on it ──
-  const bodyMuscles: BodyMuscle[] = useMemo(() => {
-    const bySvg: Record<string, number> = {};
-    for (const g of ALL_MUSCLES as MuscleGroup[]) {
-      const f = snap.byGroup[g]?.fatigue ?? 0;
-      for (const key of MUSCLE_TO_SVG[g].svgKeys) bySvg[key] = Math.max(bySvg[key] ?? 0, f);
-    }
-    return Object.entries(bySvg).map(([id, fatigue]) => ({ id, score: fatigue, untested: false }));
-  }, [snap]);
-
-  if (!s.recoveryOpen) return null;
-  const close = () => s.set({ recoveryOpen: false });
-
-  const selData: MuscleRecovery = snap.byGroup[sel] ?? snap.muscles[0];
-  const selSvgKey = MUSCLE_TO_SVG[sel].svgKeys[0];
-
-  // Tapping a region selects the most-fatigued group drawn on it.
-  const onMapSelect = (key: string) => {
-    const cands = groupsForSvgKey(key);
-    const best = cands.sort((a, b) => (snap.byGroup[b]?.fatigue ?? 0) - (snap.byGroup[a]?.fatigue ?? 0))[0];
-    if (best) setSel(best);
-  };
-  // Selecting from the clock jumps to that muscle and flips to the side it's drawn on.
-  const onQueueSelect = (m: MuscleRecovery) => { setSel(m.group); setView(m.view); };
-
-  const overall = snap.overall;
-  const oColor = recoveryColor(100 - overall);
-  const status = !snap.anyRecentTraining ? "Recovered" : overall >= 75 ? "Primed" : overall >= 55 ? "Train light" : "Recover";
-  const heroSub = !snap.anyRecentTraining
-    ? "No recent training logged — nothing to recover from yet. Log a session and Peak will track each muscle's recovery here."
-    : overall >= 75
-      ? "Most systems are recharged. Only your most-worked muscles are still on the clock — everything else is a green light."
-      : overall >= 55
-        ? "You can train, but keep it moderate — several muscle groups are still clearing fatigue from your last sessions."
-        : "Fatigue is stacked across most groups. A rest or active-recovery day will pay off more than another hard session.";
+  const [picked, setPicked] = useState<string | null>(null); // an SVG region
+  // A region shows its most tired group (front and side delts share one); muscles come most tired first.
+  const byKey: Record<string, MuscleRecovery> = {};
+  for (const m of snap.muscles) for (const k of MUSCLE_TO_SVG[m.group].svgKeys) byKey[k] ??= m;
+  const sel = picked ? byKey[picked] : undefined;
+  const tired = snap.muscles.filter((m) => !m.ready);
 
   return (
-    <FullScreenOverlay z={Z_INDEX.recovery}>
-      {/* ── header ── */}
-      <div style={{ flexShrink: 0, padding: "50px 18px 12px", background: C.ground }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <CircleButton onClick={close} ariaLabel="Back">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M10 4L6 8l4 4" stroke={C.ink3} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </CircleButton>
-          <div style={{ textAlign: "center", flex: 1, minWidth: 0, padding: "0 4px" }}>
-            <div style={{ fontSize: 16, fontWeight: 600, color: C.ink, letterSpacing: "-0.3px" }}>Recovery</div>
-            <div style={{ fontFamily: mono, fontSize: 13, color: C.muted, marginTop: 1 }}>Readiness by muscle</div>
-          </div>
-          <span style={{ width: 38, height: 38, flexShrink: 0 }} />
-        </div>
-      </div>
-
-      {/* ── body ── */}
-      <div style={{ flex: 1, overflowY: "auto", padding: "6px 16px 34px" }}>
-
-        {/* READINESS HERO */}
-        <div style={{ background: C.panel, border: `1px solid ${hexA(oColor, 0.24)}`, borderRadius: 22, padding: 18 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
-            <div style={{ position: "relative", width: 118, height: 118, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <ProgressRing pct={overall} color={oColor} size={118} strokeWidth={9} />
-              <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-                <div style={{ fontFamily: mono, fontSize: 34, fontWeight: 600, color: oColor, letterSpacing: "-1px", lineHeight: 1 }}>{overall}%</div>
-                <div style={{ fontFamily: mono, fontSize: 13, color: C.muted, marginTop: 2 }}>recovered</div>
-              </div>
-            </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: hexA(oColor, 0.13), borderRadius: 20, padding: "4px 10px" }}>
-                <span style={{ width: 7, height: 7, borderRadius: "50%", background: oColor }} />
-                <span style={{ fontFamily: mono, fontSize: 13, fontWeight: 600, color: oColor }}>{status}</span>
-              </div>
-              <div style={{ fontSize: 15, color: C.ink3, marginTop: 9, lineHeight: 1.5 }}>{heroSub}</div>
-              <div style={{ display: "flex", gap: 7, marginTop: 12 }}>
-                <HeroStat value={snap.freshCount} label="fresh" color={C.mint} />
-                <HeroStat value={snap.recoveringCount} label="recovering" color={C.orange} />
-                <HeroStat value={snap.nextReady ? snap.nextReady.readyIn.replace("in ", "") : "—"} label="next ready" color={C.ink} />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* MUSCLE FATIGUE — body map */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "24px 2px 10px" }}>
-          <div>
-            <span style={{ fontSize: 16, fontWeight: 600, color: C.ink, letterSpacing: "-0.3px" }}>Muscle fatigue</span>
-            <div style={{ fontSize: 14, color: C.sub, marginTop: 2 }}>Tap a muscle for its recovery clock</div>
-          </div>
-          <div style={{ display: "flex", background: C.card, border: `1px solid ${C.line2}`, borderRadius: radius.pill, padding: 4 }}>
-            <ViewBtn label="Front" active={view === "front"} onClick={() => setView("front")} />
-            <ViewBtn label="Back" active={view === "back"} onClick={() => setView("back")} />
-          </div>
-        </div>
-        <div style={{ background: C.inner, border: `1px solid ${C.line3}`, borderRadius: 18, padding: "16px 12px 13px" }}>
-          <BodyMap
-            muscles={bodyMuscles}
-            selected={selData?.view === view ? selSvgKey : null}
-            onSelect={onMapSelect}
-            view={view}
-            colorFor={(m) => recoveryColor(m.score)}
-          />
-          {/* legend */}
-          <div style={{ display: "flex", alignItems: "center", gap: 9, justifyContent: "center", marginTop: 10, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 13, color: C.muted, fontFamily: mono }}>Fresh</span>
-            <div style={{ display: "flex", borderRadius: 6, overflow: "hidden" }}>
-              {[C.positive, C.positive, C.caution, C.caution, C.error].map((c, i) => (
-                <div key={i} style={{ width: 22, height: 8, background: c }} />
-              ))}
-            </div>
-            <span style={{ fontSize: 13, color: C.muted, fontFamily: mono }}>Fatigued</span>
-          </div>
-        </div>
-
-        {/* SELECTED MUSCLE DETAIL */}
-        {selData && (
-          <div style={{ marginTop: 11, background: C.card, border: `1px solid ${hexA(selData.color, 0.22)}`, borderRadius: 18, padding: 16 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              <div style={{ position: "relative", width: 66, height: 66, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <ProgressRing pct={selData.recovered} color={selData.color} size={66} strokeWidth={6} />
-                <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <span style={{ fontFamily: mono, fontSize: 17, fontWeight: 600, color: selData.color, letterSpacing: "-0.5px" }}>{selData.recovered}%</span>
-                </div>
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                  <span style={{ fontSize: 17, fontWeight: 600, color: C.ink, letterSpacing: "-0.3px" }}>{selData.label}</span>
-                  <span style={{ fontFamily: mono, fontSize: 13, fontWeight: 600, color: selData.soreColor, background: hexA(selData.soreColor, 0.14), padding: "4px 8px", borderRadius: 7 }}>{selData.soreness}</span>
-                </div>
-                <div style={{ fontSize: 14, color: C.sub, marginTop: 3 }}>
-                  {selData.ready ? "Recovered · ready now" : `Recovering · ready ${selData.readyIn}`}
-                </div>
-                <div style={{ height: 7, borderRadius: 4, background: C.inner, overflow: "hidden", marginTop: 9 }}>
-                  <div style={{ width: `${selData.recovered}%`, height: "100%", background: selData.color, borderRadius: 4, transition: "width .3s ease" }} />
-                </div>
-              </div>
-            </div>
-            <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-              <DetailTile label="Last trained" value={selData.last ? selData.last.dayLabel : "—"} sub={selData.last ? selData.last.title : "Not trained yet"} />
-              <DetailTile
-                label="Session load"
-                value={selData.last ? count(Math.round(selData.last.sets), "set") : "—"}
-                sub={selData.last && selData.last.volumeKg > 0 ? `${kgToDisplay(selData.last.volumeKg, sys, 0).toLocaleString()} ${weightUnit(sys)}` : "—"}
-              />
-            </div>
-            <div style={{ display: "flex", alignItems: "flex-start", gap: 9, marginTop: 11, background: hexA(selData.color, 0.07), border: `1px solid ${hexA(selData.color, 0.22)}`, borderRadius: 13, padding: "11px 12px" }}>
-              <svg width="15" height="15" viewBox="0 0 18 18" fill="none" style={{ flexShrink: 0, marginTop: 1 }}><path d="M9 2.2l1.9 4 4.4.6-3.2 3 .8 4.3L9 12.1 5.1 14.1l.8-4.3-3.2-3 4.4-.6L9 2.2z" stroke={selData.color} strokeWidth="1.4" strokeLinejoin="round" /></svg>
-              <span style={{ fontSize: 14, color: C.ink3, lineHeight: 1.5 }}>{noteFor(selData.fatigue)}</span>
-            </div>
-          </div>
-        )}
-
-        {/* RECOVERY CLOCK */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "24px 2px 11px" }}>
-          <span style={{ fontSize: 16, fontWeight: 600, color: C.ink, letterSpacing: "-0.3px" }}>Recovery clock</span>
-          <span style={{ fontFamily: mono, fontSize: 13, color: C.muted }}>by muscle</span>
-        </div>
-        <div style={{ background: C.card, border: `1px solid ${C.line3}`, borderRadius: 18, padding: "6px 14px" }}>
-          {snap.muscles.map((m, i) => {
-            const readyColor = m.ready ? C.mint : m.fatigue >= 60 ? C.orange : C.ink3;
-            return (
-              <div
-                key={m.group}
-                onClick={() => onQueueSelect(m)}
-                style={{ display: "flex", alignItems: "center", gap: 11, padding: "11px 2px", borderBottom: i === snap.muscles.length - 1 ? "1px solid transparent" : `1px solid ${C.line3}`, cursor: "pointer", background: m.group === sel ? hexA(C.ink, 0.03) : "transparent", borderRadius: m.group === sel ? 8 : 0 }}
-              >
-                <span style={{ width: 9, height: 9, borderRadius: 3, background: m.color, flexShrink: 0 }} />
-                <span style={{ width: 88, flexShrink: 0, fontSize: 15, fontWeight: 600, color: C.ink, letterSpacing: "-0.2px" }}>{m.label}</span>
-                <div style={{ flex: 1, height: 7, borderRadius: 4, background: C.inner, overflow: "hidden" }}>
-                  <div style={{ width: `${m.recovered}%`, height: "100%", background: m.color, borderRadius: 4 }} />
-                </div>
-                <span style={{ width: 54, flexShrink: 0, textAlign: "right", fontFamily: mono, fontSize: 13, fontWeight: 600, color: readyColor }}>{m.readyIn}</span>
-              </div>
-            );
-          })}
-        </div>
-
-        <div style={{ height: 6 }} />
-      </div>
-    </FullScreenOverlay>
-  );
-}
-
-// ── small pieces ───────────────────────────────────────────────────────────────
-function HeroStat({ value, label, color }: { value: number | string; label: string; color: string }) {
-  return (
-    <div style={{ flex: 1, background: hexA(C.ink, 0.04), borderRadius: 11, padding: "8px 9px", textAlign: "center" }}>
-      <div style={{ fontFamily: mono, fontSize: 16, fontWeight: 600, color, lineHeight: 1 }}>{value}</div>
-      <div style={{ fontSize: 13, color: C.muted, marginTop: 3 }}>{label}</div>
-    </div>
-  );
-}
-
-function DetailTile({ label, value, sub }: { label: string; value: string; sub: string }) {
-  return (
-    <div style={{ flex: 1, background: C.inner, border: `1px solid ${C.line3}`, borderRadius: 12, padding: "10px 11px", minWidth: 0 }}>
-      <div style={{ fontSize: 13, color: C.muted }}>{label}</div>
-      <div style={{ fontSize: 15, fontWeight: 600, color: C.ink, marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{value}</div>
-      <div style={{ fontFamily: mono, fontSize: 13, color: C.sub, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sub}</div>
-    </div>
-  );
-}
-
-function ViewBtn({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      style={{ fontFamily: "inherit", fontSize: 14, fontWeight: 600, padding: "6px 14px", borderRadius: 24, border: "none", cursor: "pointer", background: active ? C.accent : "transparent", color: active ? C.onAction : C.sub }}
+    <Page
+      z={Z_INDEX.recovery}
+      title="Recovery"
+      onBack={() => s.set({ recoveryOpen: false })}
+      aside={
+        <Info title="Recovery">
+          <p style={{ ...proseStyle, margin: 0 }}>
+            Each logged set tires the muscles it works, and about two thirds of that fades every {RECOVERY.tauHours} hours. A muscle is ready again at {100 - RECOVERY.readyThreshold}%. The big number is the average of them all. Sleep, food and soreness aren't measured.
+          </p>
+        </Info>
+      }
     >
-      {label}
-    </button>
+      <div aria-live="polite">
+        <div style={heroNum(64)} aria-label={`${sel?.recovered ?? snap.overall}% recovered`}>{sel?.recovered ?? snap.overall}<span style={unitStyle}>%</span></div>
+        <div style={{ ...nums, minHeight: 22, fontSize: 14, lineHeight: "22px", color: C.inkDust }}>
+          {sel && `${sel.label} · ${sel.last ? `${sel.last.title}, ${sel.last.dayLabel.toLowerCase()}` : "not trained"}`}
+        </div>
+      </div>
+      <div style={{ ...panelStyle, marginTop: 12, padding: 24 }}>
+        <BodyMap fill={(area) => tint(byKey[area]?.fatigue ?? 0)} said={(area) => byKey[area] && `${byKey[area].label}, ${byKey[area].recovered}% recovered`} picked={picked} onPick={setPicked} />
+      </div>
+      <div style={{ marginTop: 16 }}>
+        {!tired.length && <p style={{ margin: 0, fontSize: 16, lineHeight: "24px", color: C.ink }}>All fresh</p>}
+        {tired.map((m) => (
+          <div key={m.group} style={{ ...nums, display: "flex", alignItems: "center", gap: 12, minHeight: 44, fontSize: 16, color: C.ink }}>
+            <Dot color={tint(m.fatigue)} size={10} />
+            <span style={{ flex: 1 }}>{m.label}</span>
+            <span style={{ color: C.inkDust }}>{m.readyIn.replace("in ", "")}</span>
+          </div>
+        ))}
+      </div>
+    </Page>
   );
 }

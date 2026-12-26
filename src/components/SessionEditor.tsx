@@ -86,12 +86,12 @@ function Form({ session, kept }: { session?: Session; kept: MutableRefObject<Dra
   };
 
   return (
-    <Page z={Z_INDEX.sessionEditor} back="Cancel" onBack={close} foot={<PrimaryButton onClick={save} disabled={!entries.length && !runs.length}>Save workout</PrimaryButton>}>
+    <Page z={Z_INDEX.sessionEditor} cancel onBack={close} foot={<PrimaryButton onClick={save} disabled={!entries.length && !runs.length}>Save workout</PrimaryButton>}>
       <TitleInput value={title} onChange={(x) => edit({ title: x })} placeholder={usual} label="Workout title" />
-      <div aria-live="polite" style={{ ...nums, minHeight: 22, marginTop: 4, fontSize: 15, lineHeight: "22px", color: C.inkDust }}>{total || (cardio ? "Add how far and how long" : "Add the exercises you did")}</div>
+      <div aria-live="polite" style={{ ...nums, minHeight: 22, marginTop: 4, fontSize: 15, lineHeight: "22px", color: C.inkDust }}>{total}</div>
 
       {!session && (
-        <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
+        <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
           {ENABLED_WORKOUT_TYPES.map((t) => <Chip key={t} active={t === type} onClick={() => edit({ type: t })}>{t}</Chip>)}
         </div>
       )}
@@ -107,7 +107,7 @@ function Form({ session, kept }: { session?: Session; kept: MutableRefObject<Dra
       )}
       {lifts && <ExerciseList mode="past" list={list} edit={(fn) => setDraft((d) => ({ ...d, list: fn(d.list) }))} />}
 
-      <TextBox value={notes} onChange={(x) => edit({ notes: x })} placeholder="Notes" aria-label="Notes" style={{ marginTop: 32, minHeight: 66 }} />
+      <TextBox value={notes} onChange={(x) => edit({ notes: x })} placeholder="Note" aria-label="Notes" style={{ marginTop: 32, minHeight: 66 }} />
     </Page>
   );
 }
@@ -123,7 +123,7 @@ function Efforts({ list, sys, onChange }: { list: Effort[]; sys: UnitSystem; onC
   );
   return (
     <div style={{ marginTop: 16 }}>
-      <div style={{ ...grid, ...labelStyle, textAlign: "center" }}>{many && <span />}<span>{distanceUnit(sys)}</span><span>Time</span><span>bpm</span></div>
+      <div style={{ ...grid, ...labelStyle, textAlign: "center" }}>{many && <span />}<span>{distanceUnit(sys)}</span><span>Duration</span><span>bpm</span></div>
       {list.map((x, i) => (
         <div key={x.id} style={{ ...grid, minHeight: 48 }}>
           {many && <Menu label={`Part ${i + 1}, options`} align="left" width={180} trigger={i + 1} style={{ ...nums, justifyContent: "flex-start", width: 32, height: 40, marginLeft: -4, paddingLeft: 4, fontSize: 15, color: C.ink }}>
@@ -134,7 +134,7 @@ function Efforts({ list, sys, onChange }: { list: Effort[]; sys: UnitSystem; onC
           {cell(`Average heart rate, part ${i + 1}`, x.hr, "–", (v) => put(x.id, (y) => ({ ...y, hr: v.replace(/\D/g, "").slice(0, 3) })), "numeric")}
         </div>
       ))}
-      <GhostButton onClick={() => onChange([...list, effort()])} style={{ marginTop: 8 }}>Add another part</GhostButton>
+      <GhostButton onClick={() => onChange([...list, effort()])} style={{ marginTop: 8 }}>Add part</GhostButton>
     </div>
   );
 }

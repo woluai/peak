@@ -1,58 +1,50 @@
-// Peak — Onboarding (§4.5): the two-part baseline + first significant score.
-// A multi-step flow — welcome → connect health → immutable build → composition
-// → modular untimed benchmark — building an OnboardInput and routing to Score.
+// Peak — the first run: a welcome, your build, your weight and a few first tests. Only the build is needed.
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { usePeak, type OnboardInput } from "../store";
-import { SCREEN_STYLE, contentPad } from "./layoutPresets";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { usePeak } from "../store";
 import { BENCHMARKS, eventNeedsHours } from "../data/benchmarks";
 import { variantsForLeaf } from "../data/benchmarkVariants";
-import { LEAF_BY_ID, DIM_META, isDimensionEnabled } from "../data/capabilityTree";
-import type { BenchmarkProtocol, LeafId, RawMeasurement, Sex } from "../types";
+import { LEAF_BY_ID, isDimensionEnabled } from "../data/capabilityTree";
+import type { BenchmarkProtocol, LeafId, Sex, UnitSystem } from "../types";
 import { buildRaw, valueField, type BenchEntry } from "../engine/benchmarkInput";
-import { C, mono, sans, radius } from "../theme";
+import { C } from "../theme";
 import {
-  Card,
   Chip,
   DurationInput,
-  Field,
   GhostButton,
-  Kicker,
+  Info,
   PrimaryButton,
+  Sheet,
   UnitToggle,
+  fieldLabelStyle,
+  h2Style,
+  heroNum,
   inputStyle,
+  nums,
   proseStyle,
 } from "../components/ui";
+import { Icon, IconButton } from "../components/Icon";
+import { plain } from "../components/list";
+import { LiftPanel, canShowLift } from "../viz/LiftPanel";
+import { ANIMATIONS } from "../constants/ui";
 import { readBackup } from "../data/migration";
 import { pickText } from "../utils/file";
-import {
-  cmToFtIn,
-  ftInToCm,
-  kgToLb,
-  lbToKg,
-  weightUnit,
-} from "../units";
-
-// ── Step model ────────────────────────────────────────────────────────────────
-const STEPS = ["Welcome", "Health", "Build", "Composition", "Baseline"] as const;
-type StepName = (typeof STEPS)[number];
+import { cmToFtIn, fmtClock, ftInToCm, kgToLb, lbToKg, lengthUnit, weightUnit } from "../units";
 
 const STARTERS: BenchmarkProtocol[] = BENCHMARKS.filter(
   (b) => b.starter && isDimensionEnabled(b.dimension),
 );
+const STEPS = 3; // after the welcome: build, weight, first tests
 
-// Onboarding has a shorter bottom safe-area than the tabbed screens (no bottom
-// nav), so it overrides SCREEN_STYLE's bottom padding; the gutter is 22, not 18.
-const pageWrap: CSSProperties = { ...SCREEN_STYLE, padding: "58px 0 28px" };
-const content: CSSProperties = contentPad(22);
+const screen: CSSProperties = { position: "absolute", inset: 0, display: "flex", flexDirection: "column", animation: `scrIn ${ANIMATIONS.screenIn}` };
+const foot: CSSProperties = { flexShrink: 0, padding: "12px 24px max(30px, env(safe-area-inset-bottom))" };
+const tall: CSSProperties = { height: 52 };
 
 export function Onboarding() {
   const s = usePeak();
   const sys = s.data.unitSystem;
   const [step, setStep] = useState(0);
 
-  // Form state
-  const [healthConnected, setHealthConnected] = useState<boolean | null>(null);
   const [sex, setSex] = useState<Sex | null>(null);
   const [heightCm, setHeightCm] = useState("");
   const [birthDate, setBirthDate] = useState("");
@@ -60,7 +52,58 @@ export function Onboarding() {
   const [bodyFatPct, setBodyFatPct] = useState("");
   const [bench, setBench] = useState<Record<LeafId, BenchEntry>>({});
 
-  const stepName: StepName = STEPS[step];
+  if (step === 0) return <Welcome onStart={() => setStep(1)} />;
+
+  const benchmarks = STARTERS.flatMap((p) => {
+    const raw = buildRaw(p, bench[p.leafId] ?? {}, sys);
+    return raw ? [{ leafId: p.leafId, raw }] : [];
+  });
+  const finish = () => s.completeOnboarding({
+    sex: sex ?? "unspecified",
+    heightCm: Number(heightCm),
+    birthDate,
+    bodyweightKg: bodyweightKg !== "" ? Number(bodyweightKg) : null,
+    bodyFatPct: bodyFatPct !== "" ? Number(bodyFatPct) : null,
+    compMethod: bodyFatPct !== "" ? "bia" : "none",
+    benchmarks,
+  });
+
+  return (
+    <div style={screen}>
+      <header style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 14, height: 100, padding: "52px 24px 4px" }}>
+        <span style={{ width: 24 }}><IconButton name="back" label="Back" size={24} onClick={() => setStep(step - 1)} style={{ marginLeft: -18, color: C.ink }} /></span>
+        <div role="progressbar" aria-label="Setting up" aria-valuemin={1} aria-valuemax={STEPS} aria-valuenow={step} style={{ flex: 1, display: "flex", gap: 6, padding: "0 16px" }}>
+          {Array.from({ length: STEPS }, (_, i) => <span key={i} style={{ flex: 1, height: 4, borderRadius: 2, background: i < step ? C.accent : C.line2 }} />)}
+        </div>
+        <span style={{ width: 24, display: "flex", justifyContent: "flex-end" }}>
+          {step === 2 && <Info title="Weight"><p style={{ ...proseStyle, margin: 0 }}>Weight and body fat are for goals. Only pull-up ranks use your weight, because it's what you lift. With body fat too, Peak can show what's healthy for you to weigh.</p></Info>}
+        </span>
+      </header>
+
+      <div key={step} style={{ flex: 1, overflowY: "auto", padding: "8px 24px 24px" }}>
+        {step === 1 && <Build sex={sex} setSex={setSex} heightCm={heightCm} setHeightCm={setHeightCm} birthDate={birthDate} setBirthDate={setBirthDate} />}
+        {step === 2 && <Weight bodyweightKg={bodyweightKg} setBodyweightKg={setBodyweightKg} bodyFatPct={bodyFatPct} setBodyFatPct={setBodyFatPct} />}
+        {step === 3 && <FirstTests bench={bench} setBench={setBench} />}
+      </div>
+
+      <div style={foot}>
+        {step === 1 && <PrimaryButton onClick={() => setStep(2)} disabled={!(sex && Number(heightCm) > 50 && birthDate)}>Continue</PrimaryButton>}
+        {step === 2 && (
+          <div style={{ display: "flex", gap: 8 }}>
+            <GhostButton style={{ ...tall, width: 112 }} onClick={() => { setBodyweightKg(""); setBodyFatPct(""); setStep(3); }}>Skip</GhostButton>
+            <PrimaryButton style={{ flex: 1 }} onClick={() => setStep(3)} disabled={!bodyweightKg && !bodyFatPct}>Continue</PrimaryButton>
+          </div>
+        )}
+        {step === 3 && (benchmarks.length
+          ? <PrimaryButton onClick={finish}>See my ranks</PrimaryButton>
+          : <GhostButton style={{ ...tall, width: "100%" }} onClick={finish}>Skip</GhostButton>)}
+      </div>
+    </div>
+  );
+}
+
+function Welcome({ onStart }: { onStart: () => void }) {
+  const s = usePeak();
   const [notBackup, setNotBackup] = useState(false);
   const restore = async () => {
     const text = await pickText(".json,application/json");
@@ -68,619 +111,202 @@ export function Onboarding() {
     setNotBackup(text != null && !backup);
     if (backup) s.replaceData(backup, "Backup restored");
   };
-
-  const buildValid = !!sex && Number(heightCm) > 50 && !!birthDate;
-
-  const enteredBenchmarks = useMemo(() => {
-    const out: { leafId: LeafId; raw: RawMeasurement }[] = [];
-    for (const p of STARTERS) {
-      const raw = buildRaw(p, bench[p.leafId] ?? {}, sys);
-      if (raw) out.push({ leafId: p.leafId, raw });
-    }
-    return out;
-  }, [bench, sys]);
-
-  function finish() {
-    const input: OnboardInput = {
-      sex: sex ?? "unspecified",
-      heightCm: Number(heightCm),
-      birthDate,
-      bodyweightKg: bodyweightKg !== "" ? Number(bodyweightKg) : null,
-      bodyFatPct: bodyFatPct !== "" ? Number(bodyFatPct) : null,
-      compMethod: bodyFatPct !== "" ? "bia" : "none",
-      healthConnected: !!healthConnected,
-      benchmarks: enteredBenchmarks,
-    };
-    s.completeOnboarding(input);
-  }
-
-  function next() {
-    if (step < STEPS.length - 1) setStep((n) => n + 1);
-    else finish();
-  }
-  function back() {
-    if (step > 0) setStep((n) => n - 1);
-  }
-
-  // Per-step continue gating.
-  const canContinue =
-    stepName === "Welcome"
-      ? true
-      : stepName === "Health"
-        ? healthConnected !== null
-        : stepName === "Build"
-          ? buildValid
-          : true; // Composition + Baseline are skippable
-
   return (
-    <div style={pageWrap}>
-      {/* Progress */}
-      <div style={{ ...content, marginBottom: 22 }}>
-        <div style={{ display: "flex", gap: 6 }}>
-          {STEPS.map((_, i) => (
-            <div
-              key={i}
-              style={{
-                flex: 1,
-                height: 4,
-                borderRadius: 2,
-                background: i <= step ? C.accent : C.line2,
-                transition: "background .25s",
-              }}
-            />
-          ))}
-        </div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 10 }}>
-          <div style={{ fontFamily: mono, fontSize: 13, color: C.muted }}>
-            Step {step + 1} / {STEPS.length}
+    <div style={screen}>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", display: "flex", flexDirection: "column", paddingTop: 52 }}>
+        <div style={{ margin: "auto 0" }}>
+          {/* Wider than the phone: the lift is framed for a wide box, and this fills the screen with it. */}
+          {/* 14.3% is the part of the box past each edge: it brings Pause back onto the screen. */}
+          <style>{".pk-lead button{right:calc(14.3% + 12px)!important}"}</style>
+          {canShowLift("barbell-bench-press") ? <div className="pk-lead" style={{ width: "140%", marginLeft: "-20%" }}><LiftPanel exerciseId="barbell-bench-press" height={420} background="none" /></div> : <CoralPeak />}
+          <div style={{ padding: "20px 24px 0" }}>
+            <h1 style={{ ...heroNum(64), margin: 0 }}>Peak</h1>
+            <p style={{ ...proseStyle, fontSize: 17, lineHeight: "24px" }}>Lifts and runs, ranked</p>
           </div>
-          {step > 0 && (
-            <button
-              onClick={back}
-              style={{ background: "none", border: "none", color: C.sub, fontSize: 15, fontWeight: 600, cursor: "pointer", padding: "4px 0" }}
-            >
-              ← Back
-            </button>
-          )}
         </div>
       </div>
-
-      <div style={content}>
-        {stepName === "Welcome" && <WelcomeStep />}
-        {stepName === "Health" && (
-          <HealthStep
-            connected={healthConnected}
-            onConnect={() => setHealthConnected(true)}
-            onManual={() => setHealthConnected(false)}
-          />
-        )}
-        {stepName === "Build" && (
-          <BuildStep
-            sex={sex}
-            setSex={setSex}
-            heightCm={heightCm}
-            setHeightCm={setHeightCm}
-            birthDate={birthDate}
-            setBirthDate={setBirthDate}
-          />
-        )}
-        {stepName === "Composition" && (
-          <CompositionStep
-            bodyweightKg={bodyweightKg}
-            setBodyweightKg={setBodyweightKg}
-            bodyFatPct={bodyFatPct}
-            setBodyFatPct={setBodyFatPct}
-          />
-        )}
-        {stepName === "Baseline" && (
-          <BaselineStep bench={bench} setBench={setBench} enteredCount={enteredBenchmarks.length} />
-        )}
-      </div>
-
-      {/* Footer CTA */}
-      <div style={{ ...content, marginTop: 26 }}>
-        <PrimaryButton onClick={next} disabled={!canContinue}>
-          {stepName === "Welcome"
-            ? "Begin"
-            : stepName === "Baseline"
-              ? enteredBenchmarks.length > 0
-                ? `See my ranks · ${enteredBenchmarks.length} logged`
-                : "Skip for now"
-              : "Continue"}
-        </PrimaryButton>
-        {stepName === "Welcome" && (
-          <div style={{ marginTop: 14, textAlign: "center" }}>
-            <GhostButton onClick={() => void restore()}>Restore a backup</GhostButton>
-            {notBackup && <p role="alert" style={{ ...proseStyle, maxWidth: "none", color: C.error }}>That file isn't a backup from Peak.</p>}
-          </div>
-        )}
-        {stepName === "Baseline" && (
-          <div style={{ textAlign: "center", fontSize: 13, color: C.muted, marginTop: 12, lineHeight: 1.5 }}>
-            Coverage is shown as opportunity, never a penalty. Your picture sharpens over time.
-          </div>
-        )}
+      <div style={foot}>
+        <PrimaryButton onClick={onStart}>Start</PrimaryButton>
+        <button type="button" className="pk-press" onClick={() => void restore()} style={{ ...plain, display: "block", width: "100%", minHeight: 44, marginTop: 6, textAlign: "center", fontSize: 15, fontWeight: 600, color: C.inkDust }}>Restore a backup</button>
+        {notBackup && <p role="alert" style={{ ...proseStyle, maxWidth: "none", margin: 0, textAlign: "center", color: C.error }}>Not a backup from Peak</p>}
       </div>
     </div>
   );
 }
 
-// ── Step 1: Welcome ─────────────────────────────────────────────────────────
-function WelcomeStep() {
-  const diff = [
-    { t: "People like you", d: "Every rank compares you with people of your sex, age and height. For lifts, they're people who train." },
-    { t: "Real numbers", d: "The strength ranks rest on nearly 350,000 powerlifters and dozens of lab studies, and every lift links to its sources." },
-    { t: "Honest gaps", d: "Untested is shown as opportunity, never scored as zero." },
-  ];
+/** Home's peak, big, for a phone that can't draw the lift. */
+const CoralPeak = () => (
+  <svg viewBox="1.5 0 53 43" width="240" aria-hidden style={{ display: "block", margin: "0 auto" }}>
+    <path d="M4 40L27 6L37 22.5L41 17L52 40Z" fill={C.action} stroke={C.action} strokeWidth={5} strokeLinejoin="round" />
+  </svg>
+);
+
+/** A field's name, with its unit switch across from it. */
+const Labelled = ({ label, unit, children }: { label: string; unit?: ReactNode; children: ReactNode }) => (
+  <div style={{ marginTop: 24, minWidth: 0 }}>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 22, marginBottom: 6 }}>
+      <span style={{ ...fieldLabelStyle, margin: 0 }}>{label}</span>
+      {unit}
+    </div>
+    {children}
+  </div>
+);
+
+/** A number with its unit inside the box. */
+function NumberBox({ value, onChange, unit, label, placeholder, decimal }: { value: string; onChange: (v: string) => void; unit: string; label: string; placeholder?: string; decimal?: boolean }) {
   return (
-    <div>
-      <div style={{ marginBottom: 8 }}>
-        <Kicker>Capability meter</Kicker>
-      </div>
-      <div
-        style={{
-          fontFamily: sans,
-          fontSize: 56,
-          fontWeight: 600,
-          letterSpacing: "-2.5px",
-          lineHeight: 0.95,
-          color: C.ink,
-          marginBottom: 14,
-        }}
-      >
-        PEAK
-      </div>
-      <div style={{ fontSize: 19, lineHeight: 1.4, color: C.ink2, fontWeight: 500, marginBottom: 26 }}>
-        Measure how close you are to your full physical potential — and how to close the gap.
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        {diff.map((x) => (
-          <Card key={x.t} style={{ padding: 14, display: "flex", gap: 12, alignItems: "flex-start" }}>
-            <div style={{ width: 8, height: 8, borderRadius: 4, background: C.accent, marginTop: 5, flexShrink: 0 }} />
-            <div>
-              <div style={{ fontSize: 15, fontWeight: 600, color: C.ink }}>{x.t}</div>
-              <div style={{ fontSize: 14, color: C.sub, marginTop: 2, lineHeight: 1.45 }}>{x.d}</div>
-            </div>
-          </Card>
-        ))}
-      </div>
+    <div style={{ flex: 1, minWidth: 0, position: "relative" }}>
+      <input className="pk-cell" style={{ ...inputStyle, ...nums, paddingRight: 36 }} type="number" inputMode={decimal ? "decimal" : "numeric"} aria-label={label} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+      <span aria-hidden style={{ position: "absolute", right: 14, top: "50%", transform: "translateY(-50%)", fontSize: 15, color: C.inkWorn, pointerEvents: "none" }}>{unit}</span>
     </div>
   );
 }
 
-// ── Step 2: Connect health ────────────────────────────────────────────────────
-function HealthStep({ connected, onConnect, onManual }: { connected: boolean | null; onConnect: () => void; onManual: () => void }) {
-  return (
-    <div>
-      <StepHead title="Connect your health data" sub="Peak reads height, bodyweight & composition passively. You never log bodyweight by hand." />
-      <div style={{ height: 12 }} />
-      <button
-        onClick={onConnect}
-        style={{
-          width: "100%",
-          padding: 16,
-          borderRadius: radius.xl,
-          border: connected === true ? `1.5px solid ${C.accent}` : `1px solid ${C.line2}`,
-          background: connected === true ? `${C.accent}1a` : C.card,
-          color: C.ink,
-          fontSize: 16,
-          fontWeight: 600,
-          cursor: "pointer",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 10,
-          marginBottom: 12,
-        }}
-      >
-        <span style={{ color: connected === true ? C.accent : C.ink }}>{connected === true ? "✓ Apple Health connected" : "Connect Apple Health"}</span>
-      </button>
-      <button
-        onClick={onManual}
-        style={{
-          width: "100%",
-          padding: 14,
-          borderRadius: 14,
-          border: connected === false ? `1.5px solid ${C.blue}` : `1px solid ${C.line2}`,
-          background: connected === false ? `${C.blue}14` : "transparent",
-          color: connected === false ? C.blue : C.sub,
-          fontSize: 15,
-          fontWeight: 600,
-          cursor: "pointer",
-        }}
-      >
-        {connected === false ? "✓ Entering manually" : "Enter manually instead"}
-      </button>
-      <div style={{ fontSize: 13, color: C.muted, marginTop: 18, lineHeight: 1.5, textAlign: "center" }}>
-        Auto-ingestion is what lets your score recalibrate as your build changes. You can connect later to upgrade accuracy.
-      </div>
-    </div>
-  );
-}
+const SEXES: [Sex, string][] = [["male", "Male"], ["female", "Female"], ["unspecified", "Rather not say"]];
 
-// Round a converted weight to one decimal (lbs/kg display convenience).
-const w1 = (n: number): number => Math.round(n * 10) / 10;
-
-// Unit suffix shown inside an input (the absolute-positioned label).
-const unitSuffix: CSSProperties = {
-  position: "absolute",
-  right: 14,
-  top: 13,
-  fontSize: 15,
-  color: C.muted,
-  fontFamily: mono,
-  pointerEvents: "none",
-};
-
-// ── Step 3: Build ───────────────────────────────────────────────────────────
-function BuildStep({
-  sex,
-  setSex,
-  heightCm,
-  setHeightCm,
-  birthDate,
-  setBirthDate,
-}: {
-  sex: Sex | null;
-  setSex: (s: Sex) => void;
-  heightCm: string;
-  setHeightCm: (s: string) => void;
-  birthDate: string;
-  setBirthDate: (s: string) => void;
+function Build({ sex, setSex, heightCm, setHeightCm, birthDate, setBirthDate }: {
+  sex: Sex | null; setSex: (s: Sex) => void;
+  heightCm: string; setHeightCm: (s: string) => void;
+  birthDate: string; setBirthDate: (s: string) => void;
 }) {
-  // Canonical state is always heightCm; the global unitSystem only changes how
-  // it's entered.
-  const sys = usePeak().data.unitSystem;
-  const isImp = sys === "imperial";
-  const cmNum = Number(heightCm);
-  const hasHeight = cmNum > 50;
-
-  // ft/in have their own local strings so typing "5" then "10" doesn't jitter
-  // through a lossy cm round-trip on every keystroke.
-  const [feet, setFeet] = useState(() => (hasHeight ? String(cmToFtIn(cmNum).ft) : ""));
-  const [inches, setInches] = useState(() => (hasHeight ? String(cmToFtIn(cmNum).inch) : ""));
-
-  // When the user flips to imperial, seed ft/in from the canonical cm so the
-  // fields aren't blank. Flipping back to cm needs no seeding (cm is the truth).
-  useEffect(() => {
-    if (isImp && cmNum > 50) {
-      const { ft, inch } = cmToFtIn(cmNum);
-      setFeet(String(ft));
-      setInches(String(inch));
-    }
-    // Only re-seed on a unit flip, not on every cm keystroke.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isImp]);
-
-  function updateFtIn(f: string, i: string) {
+  // Height is always kept in cm; the unit system only changes how it's typed.
+  const imp = usePeak().data.unitSystem === "imperial";
+  // ft and in keep their own text, so typing doesn't jitter through a lossy cm round trip.
+  const from = Number(heightCm) > 50 ? cmToFtIn(Number(heightCm)) : null;
+  const [feet, setFeet] = useState(from ? String(from.ft) : "");
+  const [inches, setInches] = useState(from ? String(from.inch) : "");
+  const [was, setWas] = useState(imp);
+  if (was !== imp) {
+    setWas(imp);
+    if (imp && from) { setFeet(String(from.ft)); setInches(String(from.inch)); }
+  }
+  const ftIn = (f: string, i: string) => {
     setFeet(f);
     setInches(i);
-    if (f === "" && i === "") {
-      setHeightCm("");
-      return;
-    }
-    const cm = ftInToCm(Number(f) || 0, Number(i) || 0);
+    const cm = f === "" && i === "" ? 0 : ftInToCm(Number(f) || 0, Number(i) || 0);
     setHeightCm(cm > 0 ? String(cm) : "");
-  }
-
-  const hint = !hasHeight
-    ? undefined
-    : isImp
-      ? `≈ ${cmNum} cm`
-      : (() => {
-          const { ft, inch } = cmToFtIn(cmNum);
-          return `≈ ${ft}′${inch}″`;
-        })();
-
-  return (
-    <div>
-      <StepHead title="Your build" sub="The immutable frame you're measured against." />
-      <Field label="Sex">
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <Chip active={sex === "male"} onClick={() => setSex("male")}>Male</Chip>
-          <Chip active={sex === "female"} onClick={() => setSex("female")}>Female</Chip>
-          <Chip active={sex === "unspecified"} onClick={() => setSex("unspecified")}>Prefer not to say</Chip>
-        </div>
-      </Field>
-
-      <Field label="Height" hint={hint}>
-        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
-          <UnitToggle kind="height" />
-        </div>
-        {!isImp ? (
-          <div style={{ position: "relative" }}>
-            <input
-              style={inputStyle}
-              type="number"
-              inputMode="numeric"
-              placeholder="178"
-              value={heightCm}
-              onChange={(e) => setHeightCm(e.target.value)}
-            />
-            <span style={unitSuffix}>cm</span>
-          </div>
-        ) : (
-          <div style={{ display: "flex", gap: 8 }}>
-            <div style={{ flex: 1, position: "relative" }}>
-              <input
-                style={inputStyle}
-                type="number"
-                inputMode="numeric"
-                placeholder="5"
-                value={feet}
-                onChange={(e) => updateFtIn(e.target.value, inches)}
-              />
-              <span style={unitSuffix}>ft</span>
-            </div>
-            <div style={{ flex: 1, position: "relative" }}>
-              <input
-                style={inputStyle}
-                type="number"
-                inputMode="numeric"
-                placeholder="10"
-                value={inches}
-                onChange={(e) => updateFtIn(feet, e.target.value)}
-              />
-              <span style={unitSuffix}>in</span>
-            </div>
-          </div>
-        )}
-      </Field>
-
-      <Field label="Birth date">
-        <input
-          style={{ ...inputStyle, colorScheme: "dark" } as CSSProperties}
-          type="date"
-          max="2012-12-31"
-          value={birthDate}
-          onChange={(e) => setBirthDate(e.target.value)}
-        />
-      </Field>
-
-      <div style={{ fontSize: 13, color: C.muted, marginTop: 4, lineHeight: 1.55, background: C.inner, border: `1px solid ${C.line2}`, borderRadius: radius.lg, padding: "12px 14px" }}>
-        These set who you're compared with, because you can't change them.
-      </div>
-    </div>
-  );
-}
-
-// ── Step 4: Composition (optional) ──────────────────────────────────────────
-function CompositionStep({
-  bodyweightKg,
-  setBodyweightKg,
-  bodyFatPct,
-  setBodyFatPct,
-}: {
-  bodyweightKg: string;
-  setBodyweightKg: (s: string) => void;
-  bodyFatPct: string;
-  setBodyFatPct: (s: string) => void;
-}) {
-  // Canonical state is always kg; the global unitSystem only changes how it's entered.
-  const sys = usePeak().data.unitSystem;
-  const isImp = sys === "imperial";
-  const kgNum = Number(bodyweightKg);
-  const hasWeight = bodyweightKg !== "" && kgNum > 0;
-
-  // lbs keeps its own local string so typing doesn't jitter through a lossy
-  // kg round-trip on every keystroke.
-  const [lbsStr, setLbsStr] = useState(() => (hasWeight ? String(w1(kgToLb(kgNum))) : ""));
-
-  // Re-seed lbs from canonical kg when the user flips to imperial.
-  useEffect(() => {
-    if (isImp && kgNum > 0) setLbsStr(String(w1(kgToLb(kgNum))));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isImp]);
-
-  function updateLbs(v: string) {
-    setLbsStr(v);
-    const lbs = Number(v);
-    if (v === "" || !isFinite(lbs) || lbs <= 0) {
-      setBodyweightKg("");
-      return;
-    }
-    setBodyweightKg(String(w1(lbToKg(lbs))));
-  }
-
-  const weightHint = !hasWeight
-    ? undefined
-    : isImp
-      ? `≈ ${kgNum} kg`
-      : `≈ ${w1(kgToLb(kgNum))} lb`;
-
-  return (
-    <div>
-      <StepHead title="Your weight" sub="Optional. It's here for goals, and it doesn't change your ranks." />
-      <Field label="Bodyweight" hint={weightHint}>
-        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
-          <UnitToggle kind="weight" />
-        </div>
-        <div style={{ position: "relative" }}>
-          {!isImp ? (
-            <input
-              style={inputStyle}
-              type="number"
-              inputMode="decimal"
-              placeholder="—"
-              value={bodyweightKg}
-              onChange={(e) => setBodyweightKg(e.target.value)}
-            />
-          ) : (
-            <input
-              style={inputStyle}
-              type="number"
-              inputMode="decimal"
-              placeholder="—"
-              value={lbsStr}
-              onChange={(e) => updateLbs(e.target.value)}
-            />
-          )}
-          <span style={unitSuffix}>{weightUnit(sys)}</span>
-        </div>
-      </Field>
-      <Field label="Body fat">
-        <div style={{ position: "relative" }}>
-          <input
-            style={inputStyle}
-            type="number"
-            inputMode="decimal"
-            placeholder="—"
-            value={bodyFatPct}
-            onChange={(e) => setBodyFatPct(e.target.value)}
-          />
-          <span style={unitSuffix}>%</span>
-        </div>
-      </Field>
-      <div style={{ fontSize: 13, color: C.muted, marginTop: 4, lineHeight: 1.55, background: C.inner, border: `1px solid ${C.line2}`, borderRadius: radius.lg, padding: "12px 14px" }}>
-        Only pull-ups use your weight, because it's what you lift. With your body fat too, Peak can show what's healthy for you to weigh.
-      </div>
-    </div>
-  );
-}
-
-// ── Step 5: Baseline benchmark ──────────────────────────────────────────────
-function BaselineStep({
-  bench,
-  setBench,
-  enteredCount,
-}: {
-  bench: Record<LeafId, BenchEntry>;
-  setBench: (b: Record<LeafId, BenchEntry>) => void;
-  enteredCount: number;
-}) {
-  const setEntry = (leafId: LeafId, patch: Partial<BenchEntry>) =>
-    setBench({ ...bench, [leafId]: { ...bench[leafId], ...patch } });
-
-  // Group starters by dimension for a scannable layout.
-  const byDim = useMemo(() => {
-    const groups: Record<string, BenchmarkProtocol[]> = {};
-    for (const p of STARTERS) (groups[p.dimension] ??= []).push(p);
-    return groups;
-  }, []);
-
-  return (
-    <div>
-      <StepHead
-        title="Set your baseline"
-        sub="Do as many or as few as you like — there's no time limit."
-      />
-      <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-        {Object.entries(byDim).map(([dim, protos]) => {
-          const meta = DIM_META[dim as keyof typeof DIM_META];
-          return (
-            <div key={dim}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-                <span style={{ width: 8, height: 8, borderRadius: 4, background: meta?.color ?? C.accent }} />
-                <span style={{ fontSize: 14, fontWeight: 600, color: C.sub }}>
-                  {meta?.label ?? dim}
-                </span>
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                {protos.map((p) => (
-                  <BenchCard key={p.leafId} p={p} entry={bench[p.leafId] ?? {}} onChange={(patch) => setEntry(p.leafId, patch)} />
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      {enteredCount >= 3 && (
-        <div style={{ marginTop: 16, padding: "12px 14px", borderRadius: radius.lg, background: `${C.accent}12`, border: `1px solid ${C.accent}33`, fontSize: 14, color: C.ink2, fontWeight: 600 }}>
-          {enteredCount} tested, enough for an overall rank.
-        </div>
-      )}
-    </div>
-  );
-}
-
-function BenchCard({ p, entry, onChange }: { p: BenchmarkProtocol; entry: BenchEntry; onChange: (patch: Partial<BenchEntry>) => void }) {
-  const sys = usePeak().data.unitSystem;
-  const meta = DIM_META[p.dimension];
-  const filled = buildRaw(p, entry, sys) != null;
-  const small: CSSProperties = {
-    ...inputStyle,
-    fontSize: 16,
-    padding: "9px 10px",
-    textAlign: "center",
   };
-  const clear = () => onChange({ a: "", b: "", durSec: null });
-
-  const isLift = p.measure === "max_load";
-  const isClock =
-    p.measure === "hold_duration" ||
-    p.measure === "balance_hold" ||
-    p.measure === "time_for_distance" ||
-    p.measure === "sprint_time";
-
-  const variants = isLift ? variantsForLeaf(p.leafId) : [];
-  const activeVariant = variants.find((v) => v.id === entry.variantId) ?? variants[0];
-  const perHand = activeVariant?.entry === "perHand";
-  const vf = valueField(p, sys);
 
   return (
-    <Card style={{ padding: 13 }} glow={filled ? meta?.color : undefined}>
-      <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 15, fontWeight: 600, color: C.ink }}>{LEAF_BY_ID[p.leafId]?.label ?? p.leafId}</div>
-          <div style={{ fontSize: 13, color: C.muted, marginTop: 1 }}>{p.category}</div>
+    <>
+      <h1 style={h2Style}>Your build</h1>
+      <p style={{ ...proseStyle, marginTop: 4 }}>Sets who you're compared with</p>
+      <Labelled label="Sex">
+        <div role="group" aria-label="Sex" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {SEXES.map(([id, name]) => <Chip key={id} active={sex === id} onClick={() => setSex(id)}>{name}</Chip>)}
         </div>
-        {filled && (
-          <button onClick={clear} style={{ background: "none", border: "none", color: C.muted, fontSize: 14, cursor: "pointer", fontWeight: 600 }}>
-            Skip
-          </button>
-        )}
-      </div>
+      </Labelled>
+      <Labelled label="Height" unit={<UnitToggle kind="height" />}>
+        <div style={{ display: "flex", gap: 8 }}>
+          {imp ? (
+            <>
+              <NumberBox label="Height, feet" unit="ft" placeholder="5" value={feet} onChange={(v) => ftIn(v, inches)} />
+              <NumberBox label="Height, inches" unit="in" placeholder="10" value={inches} onChange={(v) => ftIn(feet, v)} />
+            </>
+          ) : <NumberBox label="Height, cm" unit="cm" placeholder="178" value={heightCm} onChange={setHeightCm} />}
+        </div>
+      </Labelled>
+      <Labelled label="Birth date">
+        <input className="pk-cell" style={{ ...inputStyle, colorScheme: "dark" }} type="date" max="2012-12-31" aria-label="Birth date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
+      </Labelled>
+    </>
+  );
+}
 
-      {/* variant chips for the benchmark lifts */}
-      {isLift && variants.length > 1 && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 11 }}>
-          {variants.map((v) => (
-            <Chip key={v.id} active={activeVariant?.id === v.id} onClick={() => onChange({ variantId: v.id })}>{v.label}</Chip>
-          ))}
+const w1 = (n: number): number => Math.round(n * 10) / 10;
+const asLb = (kg: string) => (Number(kg) > 0 ? String(w1(kgToLb(Number(kg)))) : "");
+
+function Weight({ bodyweightKg, setBodyweightKg, bodyFatPct, setBodyFatPct }: {
+  bodyweightKg: string; setBodyweightKg: (s: string) => void;
+  bodyFatPct: string; setBodyFatPct: (s: string) => void;
+}) {
+  // Weight is always kept in kg; lb keeps its own text while you type.
+  const sys = usePeak().data.unitSystem;
+  const imp = sys === "imperial";
+  const [lb, setLb] = useState(() => asLb(bodyweightKg));
+  const [was, setWas] = useState(imp);
+  if (was !== imp) {
+    setWas(imp);
+    if (imp) setLb(asLb(bodyweightKg));
+  }
+  const typeLb = (v: string) => {
+    setLb(v);
+    setBodyweightKg(Number(v) > 0 && isFinite(Number(v)) ? String(w1(lbToKg(Number(v)))) : "");
+  };
+
+  return (
+    <>
+      <h1 style={h2Style}>Your body</h1>
+      <Labelled label="Weight" unit={<UnitToggle kind="weight" />}>
+        <NumberBox decimal label={`Weight, ${weightUnit(sys)}`} unit={weightUnit(sys)} value={imp ? lb : bodyweightKg} onChange={imp ? typeLb : setBodyweightKg} />
+      </Labelled>
+      <Labelled label="Body fat">
+        <NumberBox decimal label="Body fat, percent" unit="%" value={bodyFatPct} onChange={setBodyFatPct} />
+      </Labelled>
+    </>
+  );
+}
+
+const isClock = (p: BenchmarkProtocol) => ["hold_duration", "balance_hold", "time_for_distance", "sprint_time"].includes(p.measure);
+
+/** What's been typed for a test, in one line. */
+function entered(p: BenchmarkProtocol, e: BenchEntry, sys: UnitSystem): string | null {
+  if (!buildRaw(p, e, sys)) return null;
+  if (p.measure === "max_load") return `${e.a} ${weightUnit(sys)} × ${Number(e.b) >= 1 ? Math.round(Number(e.b)) : 1}`;
+  if (isClock(p)) return fmtClock(e.durSec!);
+  if (p.measure === "jump_height") return `${e.a} ${lengthUnit(sys)}`;
+  return p.measure === "rep_max" ? `${e.a} reps` : `${e.a}`;
+}
+
+function FirstTests({ bench, setBench }: { bench: Record<LeafId, BenchEntry>; setBench: (b: Record<LeafId, BenchEntry>) => void }) {
+  const sys = usePeak().data.unitSystem;
+  const [open, setOpen] = useState<BenchmarkProtocol | null>(null);
+  return (
+    <>
+      <h1 style={{ ...h2Style, marginBottom: 12 }}>First tests</h1>
+      {STARTERS.map((p) => {
+        const value = entered(p, bench[p.leafId] ?? {}, sys);
+        return (
+          <button key={p.leafId} type="button" className="pk-press" onClick={() => setOpen(p)} style={{ ...plain, ...nums, display: "flex", alignItems: "center", gap: 12, width: "100%", minHeight: 52, fontSize: 16 }}>
+            <span style={{ flex: 1, minWidth: 0, fontWeight: 560 }}>{LEAF_BY_ID[p.leafId]?.label ?? p.leafId}</span>
+            {value ? <span style={{ fontWeight: 600, color: C.accent }}>{value}</span> : <span style={{ color: C.inkWorn }}><Icon name="plus" size={20} /></span>}
+          </button>
+        );
+      })}
+      {open && <TestSheet p={open} entry={bench[open.leafId] ?? {}} onChange={(patch) => setBench({ ...bench, [open.leafId]: { ...bench[open.leafId], ...patch } })} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+function TestSheet({ p, entry, onChange, onClose }: { p: BenchmarkProtocol; entry: BenchEntry; onChange: (patch: Partial<BenchEntry>) => void; onClose: () => void }) {
+  const sys = usePeak().data.unitSystem;
+  const variants = p.measure === "max_load" ? variantsForLeaf(p.leafId) : [];
+  const variant = variants.find((v) => v.id === entry.variantId) ?? variants[0];
+  const field = valueField(p, sys);
+  const box = (key: "a" | "b", label: string, placeholder: string, unit = "", decimal = true) => (
+    <NumberBox decimal={decimal} label={unit ? `${label}, ${unit}` : label} unit={unit} placeholder={placeholder} value={entry[key] ?? ""} onChange={(v) => onChange({ [key]: v })} />
+  );
+  const load = variant?.entry === "perHand" ? "Each hand" : "Load";
+
+  return (
+    <Sheet title={LEAF_BY_ID[p.leafId]?.label ?? p.leafId} onClose={onClose}>
+      {variants.length > 1 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {variants.map((v) => <Chip key={v.id} active={variant?.id === v.id} onClick={() => onChange({ variantId: v.id })}>{v.label}</Chip>)}
         </div>
       )}
-
-      {isClock ? (
-        <div style={{ marginTop: 11 }}>
-          <DurationInput
-            valueSec={entry.durSec ?? null}
-            onChange={(sec) => onChange({ durSec: sec })}
-            showHours={p.measure === "time_for_distance" && eventNeedsHours(p.leafId)}
-          />
-        </div>
-      ) : isLift ? (
-        <div style={{ display: "flex", gap: 8, marginTop: 11, alignItems: "flex-end" }}>
-          <div style={{ flex: 1.4 }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-              <span style={{ fontSize: 13, color: C.muted }}>{perHand ? "Per DB" : "Load"} ({weightUnit(sys)})</span>
-              <UnitToggle kind="weight" />
-            </div>
-            <input style={small} type="number" inputMode="decimal" placeholder={perHand ? "20" : "100"} value={entry.a ?? ""} onChange={(e) => onChange({ a: e.target.value })} />
-          </div>
-          <div style={{ paddingBottom: 9, color: C.muted, fontSize: 16, fontFamily: mono }}>×</div>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 13, color: C.muted, marginBottom: 4 }}>Reps</div>
-            <input style={small} type="number" inputMode="numeric" placeholder="1" value={entry.b ?? ""} onChange={(e) => onChange({ b: e.target.value })} />
-          </div>
+      {isClock(p) ? (
+        <DurationInput valueSec={entry.durSec ?? null} onChange={(durSec) => onChange({ durSec })} showHours={p.measure === "time_for_distance" && eventNeedsHours(p.leafId)} />
+      ) : p.measure === "max_load" ? (
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <Labelled label={load}>{box("a", load, variant?.entry === "perHand" ? "20" : "100", weightUnit(sys))}</Labelled>
+          <Labelled label="Reps">{box("b", "Reps", "1", "", false)}</Labelled>
         </div>
       ) : (
-        <div style={{ marginTop: 11 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-            <span style={{ fontSize: 13, color: C.muted }}>{vf.label}</span>
-            {vf.unitKind && <UnitToggle kind={vf.unitKind} />}
-          </div>
-          <input style={small} type="number" inputMode="decimal" placeholder={vf.ph} value={entry.a ?? ""} onChange={(e) => onChange({ a: e.target.value })} />
-        </div>
+        <Labelled label={field.label}>{box("a", field.label, field.ph)}</Labelled>
       )}
-    </Card>
-  );
-}
-
-// ── Shared step header ──────────────────────────────────────────────────────
-function StepHead({ title, sub }: { title: string; sub: string }) {
-  return (
-    <div style={{ marginBottom: 18 }}>
-      <div style={{ fontSize: 26, fontWeight: 600, color: C.ink, letterSpacing: "-0.8px", lineHeight: 1.1 }}>{title}</div>
-      <div style={{ fontSize: 15, color: C.sub, marginTop: 7, lineHeight: 1.45 }}>{sub}</div>
-    </div>
+      <PrimaryButton style={{ marginTop: 24 }} onClick={onClose}>Done</PrimaryButton>
+      {entered(p, entry, sys) && <GhostButton style={{ width: "100%", height: 48, marginTop: 8, background: "none", color: C.inkDust }} onClick={() => { onChange({ a: "", b: "", durSec: null }); onClose(); }}>Clear</GhostButton>}
+    </Sheet>
   );
 }

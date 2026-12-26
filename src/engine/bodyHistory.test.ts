@@ -2,7 +2,7 @@
 // Runs under bun: `bun test`. Excluded from the production tsc build (tsconfig.json).
 
 import { test, expect } from "bun:test";
-import { liftCurves, mostImproved, muscleSnapshots, strongestWeakest } from "./bodyHistory";
+import { muscleSnapshots, strongestWeakest } from "./bodyHistory";
 import type { BuildSnapshot, ExerciseEntry, PeakData, Session } from "../types";
 
 const build: BuildSnapshot = {
@@ -25,39 +25,22 @@ const session = (days: number, ...entries: ExerciseEntry[]): Session => ({
 const dataWith = (...sessions: Session[]) =>
   ({ sessions, benchmarkResults: [], leafScores: {}, muscleEstimates: {}, biometric: { build, latestComposition: null }, unitSystem: "metric" }) as unknown as PeakData;
 
-test("nothing logged → no snapshots, no curves", () => {
+test("nothing logged → no snapshots", () => {
   expect(muscleSnapshots(dataWith(), NOW)).toEqual([]);
-  expect(liftCurves(dataWith(), NOW)).toEqual([]);
 });
 
 test("snapshots see only what was logged by their date; untested stays untested", () => {
   const data = dataWith(session(60, entry("barbell-bench-press", 60, 5)), session(1, entry("barbell-bench-press", 100, 5), entry("barbell-back-squat", 100, 5)));
   const snaps = muscleSnapshots(data, NOW);
   expect(snaps.map((s) => s.label)).toEqual(["8 wk ago", "Now"]); // 5 and 3 wk repeat 8 wk
-  const { rows, newlyTested } = mostImproved(snaps[0].estimates, snaps[1].estimates);
-  expect(rows.map((r) => r.muscleGroup)).toContain("chest");
-  expect(rows[0].delta).toBeGreaterThan(0);
-  expect(rows[0].delta).toBe(rows[0].to - rows[0].from);
-  expect(newlyTested).toContain("quads");
-  expect(rows.map((r) => r.muscleGroup)).not.toContain("quads");
+  const [then, now] = snaps.map((s) => s.estimates);
+  expect(now.chest!.peakScore!).toBeGreaterThan(then.chest!.peakScore!);
+  expect(then.quads?.percentileRaw ?? null).toBeNull();
+  expect(now.quads!.percentileRaw).not.toBeNull();
 });
 
 test("leading empty dates are dropped and an unchanged stretch leaves only Now", () => {
   expect(muscleSnapshots(dataWith(session(28, entry("barbell-bench-press", 80, 5))), NOW).map((s) => s.label)).toEqual(["Now"]);
-});
-
-test("curves: one point per session, loaded in est. 1RM, bodyweight in reps, two sessions minimum", () => {
-  const data = dataWith(
-    session(200, entry("barbell-bench-press", 140, 1)), // outside the window
-    session(21, entry("barbell-bench-press", 80, 5), entry("pullup", null, 6)),
-    session(14, entry("barbell-bench-press", 85, 5), entry("pullup", null, 7)),
-    session(7, entry("barbell-bench-press", 90, 5), entry("barbell-back-squat", 100, 5)),
-  );
-  const curves = liftCurves(data, NOW);
-  expect(curves.map((c) => c.exerciseId)).toEqual(["barbell-bench-press", "pullup"]);
-  expect(curves[0].loaded).toBe(true);
-  expect(curves[0].points.map((p) => Math.round(p.value))).toEqual([93, 99, 105]);
-  expect(curves[1]).toMatchObject({ loaded: false, points: [{ value: 6 }, { value: 7 }] });
 });
 
 test("strongest and weakest: weakest first, never the same muscle on both sides", () => {

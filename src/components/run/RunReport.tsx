@@ -3,8 +3,9 @@
 import { useMemo, useState } from "react";
 import { usePeak } from "../../store";
 import { C } from "../../theme";
-import { Chip, Section, heroNum, labelStyle, nums, unitStyle } from "../ui";
-import { Star } from "../feed/visuals";
+import { Chip, Section, nums } from "../ui";
+import { plain } from "../list";
+import { BestMark } from "../feed/visuals";
 import { climbToDisplay, distanceName, figClimb, figFar, figPace, joinFig, type Figure } from "../feed/format";
 import { Grid, W, axisText, chart, gutter, reader, ticksFor } from "../../viz/Trend";
 import { heights, paceAround, splitsOf, valueAt, type TrackPoint } from "../../engine/run";
@@ -56,14 +57,11 @@ function Profile({ points, sys, onAt }: { points: TrackPoint[]; sys: UnitSystem;
     setAt(i);
     onAt(i == null ? null : { lat: valueAt(points, "d", along.at[i], "lat"), lon: valueAt(points, "d", along.at[i], "lon") });
   };
-  const whole = v.clock ? figPace((points[points.length - 1].s / total) * 1000, sys) : v.fig(max);
-  const fig = at == null ? whole : v.fig(values[at]);
   return (
-    <Section name="Along the way" top={32}>
-      {along.views.length > 1 && <div style={{ display: "flex", gap: 6, marginBottom: 16 }}>{along.views.map((a, i) => <Chip key={a.name} active={a === v} onClick={() => setPicked(i)}>{a.name}</Chip>)}</div>}
-      <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-        <span style={heroNum(32)}>{fig.value}</span><span style={unitStyle}>{fig.unit}</span>
-        <span style={{ ...nums, marginLeft: 6, fontSize: 15, color: C.inkDust }}>{at == null ? (v.clock ? "on average" : "at the highest") : `at ${joinFig(figFar(along.at[at], sys))}`}</span>
+    <div style={{ marginTop: 32 }}>
+      <div style={{ ...nums, display: "flex", alignItems: "center", gap: 6, minHeight: 36 }}>
+        {along.views.length > 1 && along.views.map((a, i) => <Chip key={a.name} active={a === v} onClick={() => setPicked(i)}>{a.name}</Chip>)}
+        {at != null && <span style={{ marginLeft: "auto", fontSize: 13, color: C.inkDust, textAlign: "right" }}><b style={{ fontSize: 17, color: C.ink }}>{joinFig(v.fig(values[at]))}</b>{" "}· {joinFig(figFar(along.at[at], sys))}</span>}
       </div>
       <div style={{ marginTop: 14 }}>
         <svg viewBox={`0 0 ${W} ${h + 20}`} width="100%" aria-label={`${v.name} along the run`} {...reader(xs, at, pick, (i) => `${joinFig(v.fig(values[i]))} at ${joinFig(figFar(along.at[i], sys))}`)} style={chart(true)}>
@@ -75,7 +73,7 @@ function Profile({ points, sys, onAt }: { points: TrackPoint[]; sys: UnitSystem;
           <text x={W} y={h + 16} textAnchor="end" style={axisText}>{joinFig(figFar(total, sys))}</text>
         </svg>
       </div>
-    </Section>
+    </div>
   );
 }
 
@@ -87,19 +85,16 @@ function Splits({ points, sys }: { points: TrackPoint[]; sys: UnitSystem }) {
   const pace = splits.map((x) => (x.sec / x.m) * unit), whole = pace.filter((_, i) => splits[i].m > unit - 1);
   // Bars start short of nothing, so a few seconds' difference can be seen; the longest is the quickest.
   const best = Math.min(...pace), worst = Math.max(...pace), wide = (p: number) => 100 * (1 - 0.6 * ((p - best) / Math.max(worst - best, best * 0.15)));
-  const climbs = splits.some((x) => x.climb != null && Math.abs(x.climb) >= 1);
-  const row = { ...nums, display: "grid", gridTemplateColumns: `34px 48px 1fr${climbs ? " 48px" : ""}`, alignItems: "center", gap: 10 } as const;
+  const row = { ...nums, display: "grid", gridTemplateColumns: "28px 48px 1fr", alignItems: "center", gap: 10 } as const;
   return (
     <Section name="Splits">
-      <div style={{ ...row, ...labelStyle }}><span>{sys === "imperial" ? "mi" : "km"}</span><span>Pace</span><span />{climbs && <span style={{ textAlign: "right" }}>{figClimb(0, sys).unit}</span>}</div>
       {splits.map((x, i) => {
-        const full = x.m > unit - 1, quick = full && whole.length > 1 && pace[i] === Math.min(...whole), up = Math.round(climbToDisplay(x.climb ?? 0, sys));
+        const full = x.m > unit - 1, quick = full && whole.length > 1 && pace[i] === Math.min(...whole);
         return (
-          <div key={i} style={{ ...row, minHeight: 32, fontSize: 15 }}>
+          <div key={i} style={{ ...row, minHeight: 30, fontSize: 16 }}>
             <span style={{ color: C.inkDust }}>{full ? i + 1 : figFar(x.m, sys).value.replace(/0$/, "")}</span>
             <span style={{ fontWeight: quick ? 600 : 430 }}>{fmtClock(pace[i])}</span>
             <span aria-hidden style={{ width: `${wide(pace[i])}%`, height: 14, borderRadius: 4, background: quick ? C.accent : C.easy }} />
-            {climbs && <span style={{ textAlign: "right", color: C.inkDust }}>{up > 0 ? "+" : up < 0 ? "−" : ""}{Math.abs(up)}</span>}
           </div>
         );
       })}
@@ -114,15 +109,14 @@ function Bests({ item }: { item: SessionItem }) {
   if (!bests.length) return null;
   const record = new Set(item.records.flatMap((r) => (r.kind === "stretch" ? [r.m] : [])));
   return (
-    <Section name="Best times in it">
+    <Section name="Best times" aside={<button type="button" className="pk-press" aria-label="All your best times" onClick={() => s.set({ runsOpen: true })} style={{ ...plain, minWidth: 44, height: 44, margin: "-10px 0", textAlign: "right", fontSize: 16, fontWeight: 600 }}>All</button>}>
       {bests.map((b) => (
         <div key={b.m} style={{ ...nums, display: "flex", alignItems: "center", gap: 8, minHeight: 34, fontSize: 16 }}>
           <span style={{ flex: 1, color: C.inkDust }}>{distanceName(b.m)}</span>
-          {record.has(b.m) && <span aria-label="best so far"><Star /></span>}
+          {record.has(b.m) && <BestMark kind="stretch" label="Best so far" />}
           <span style={{ fontWeight: 600 }}>{fmtClock(b.sec)}</span>
         </div>
       ))}
-      <button type="button" className="pk-press" onClick={() => s.set({ runsOpen: true })} style={{ height: 44, padding: 0, border: "none", background: "none", color: C.ink, fontSize: 15, fontWeight: 600, cursor: "pointer" }}>All your best times</button>
     </Section>
   );
 }

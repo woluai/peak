@@ -1,52 +1,49 @@
-// Peak — training added up: week by week or month by month, and muscle by muscle. PURE.
+// Peak — training added up: week by week or month by month, and by part of the body. PURE.
 
-import { EXERCISE_BY_ID } from "../data/exercises";
-import { logKindOf, muscleLabel } from "../data/exerciseCatalog";
 import type { MuscleGroup, Session } from "../types";
 import { keyToDate, mondayKey, sessionMinutes } from "./feed";
 import { cardioOf, exerciseRow, type SessionMuscleShare } from "./sessionDetail";
 import { localDayKey } from "../utils/date";
 
-export type Period = { start: string /* its first day */; sessions: number; minutes: number; volumeKg: number; sets: number; km: number };
+export type Totals = { sessions: number; minutes: number; volumeKg: number; sets: number; km: number };
+export type Period = Totals & { start: string /* its first day */ };
 
 /** Every week or month from the first one logged to the one `now` is in, oldest first, empty ones included. */
-export function periods(sessions: Session[], by: "week" | "month", now: Date): Period[] {
+export function spans(sessions: Session[], by: "week" | "month", now: Date): { start: string; sessions: Session[] }[] {
   const startOf = (day: string) => (by === "week" ? mondayKey(day) : `${day.slice(0, 7)}-01`);
   const today = localDayKey(now);
   const first = sessions.reduce((a, s) => (s.localDay < a ? s.localDay : a), today);
-  const out = new Map<string, Period>();
+  const out = new Map<string, Session[]>();
   for (let start = startOf(first); start <= today; ) {
-    out.set(start, { start, sessions: 0, minutes: 0, volumeKg: 0, sets: 0, km: 0 });
+    out.set(start, []);
     const d = keyToDate(start);
     start = localDayKey(by === "week" ? new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7) : new Date(d.getFullYear(), d.getMonth() + 1, 1));
   }
-  for (const s of sessions) {
-    const p = out.get(startOf(s.localDay));
-    if (!p) continue; // dated ahead of now
-    p.sessions += 1;
-    p.minutes += sessionMinutes(s);
-    p.km += cardioOf(s).reduce((n, c) => n + c.km, 0);
-    for (const e of s.entries) {
-      const row = exerciseRow(e, s.build.bodyweightKg);
-      p.volumeKg += row.volumeKg;
-      p.sets += row.log === "cardio" ? 0 : row.sets.length;
-    }
-  }
-  return [...out.values()];
+  for (const s of sessions) out.get(startOf(s.localDay))?.push(s); // one dated ahead of now has no place
+  return [...out].map(([start, inIt]) => ({ start, sessions: inIt }));
 }
 
-/** The sets each muscle got since a day, most first: a whole one where it does the work, half where it helps. */
-export function muscleSets(sessions: Session[], since: string): (SessionMuscleShare & { sets: number })[] {
-  const got = new Map<MuscleGroup, number>();
+export function totalsOf(sessions: Session[]): Totals {
+  const t: Totals = { sessions: sessions.length, minutes: 0, volumeKg: 0, sets: 0, km: 0 };
   for (const s of sessions) {
-    if (s.localDay < since) continue;
+    t.minutes += sessionMinutes(s);
+    t.km += cardioOf(s).reduce((n, c) => n + c.km, 0);
     for (const e of s.entries) {
-      const def = EXERCISE_BY_ID[e.exerciseId];
-      if (!def || logKindOf(def) === "cardio") continue;
-      for (const m of def.primaryMuscles) got.set(m, (got.get(m) ?? 0) + e.sets.length);
-      for (const m of def.secondaryMuscles) got.set(m, (got.get(m) ?? 0) + e.sets.length / 2);
+      const row = exerciseRow(e, s.build.bodyweightKg);
+      t.volumeKg += row.volumeKg;
+      t.sets += row.log === "cardio" ? 0 : row.sets.length;
     }
   }
-  const all = [...got.values()].reduce((a, b) => a + b, 0);
-  return [...got].filter(([, sets]) => sets > 0).map(([group, sets]) => ({ group, label: muscleLabel(group), sets, share: sets / all })).sort((a, b) => b.sets - a.sets);
+  return t;
 }
+/** Every week or month, added up. */
+export const periods = (sessions: Session[], by: "week" | "month", now: Date): Period[] => spans(sessions, by, now).map((x) => ({ start: x.start, ...totalsOf(x.sessions) }));
+
+/** The body in nine parts, clockwise from the top the way it's drawn: the front down the right, the back up the left. */
+const PARTS: [name: string, muscles: MuscleGroup[]][] = [
+  ["Chest", ["chest"]], ["Shoulders", ["front_delt", "side_delt", "rear_delt"]], ["Arms", ["biceps", "triceps", "forearms"]], ["Core", ["abs", "obliques"]],
+  ["Quads", ["quads"]], ["Calves", ["calves", "tibialis"]], ["Hamstrings", ["hamstrings"]], ["Glutes", ["glutes"]], ["Back", ["lat", "trap", "lower_back"]],
+];
+/** Each part's share of the sets, 0 to 1. */
+export const partShares = (work: SessionMuscleShare[]): { name: string; share: number }[] =>
+  PARTS.map(([name, muscles]) => ({ name, share: work.reduce((n, m) => n + (muscles.includes(m.group) ? m.share : 0), 0) }));

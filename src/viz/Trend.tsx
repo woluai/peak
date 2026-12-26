@@ -58,12 +58,12 @@ export const Grid = ({ ticks, y, L, tick }: { ticks: number[]; y: (v: number) =>
 );
 export const gutter = (ticks: number[], tick: (v: number) => string) => 10 + 7.5 * Math.max(...ticks.map((t) => tick(t).length));
 
-/** `points` oldest first; `ahead` is where they're heading, dashed. With `onAt`, a pointer or the arrow keys pick a point. */
-export function LineChart({ points, ahead, h = 96, clock, at = null, onAt, label }: {
-  points: Point[]; ahead?: Point | null; h?: number; clock?: boolean; at?: number | null; onAt?: (i: number | null) => void; label?: string;
+/** `points` oldest first; `ahead` is where they're heading, dashed; `target` is a value drawn across. With `onAt`, a pointer or the arrow keys pick a point. */
+export function LineChart({ points, ahead, target, h = 96, clock, at = null, onAt, label }: {
+  points: Point[]; ahead?: Point | null; target?: number; h?: number; clock?: boolean; at?: number | null; onAt?: (i: number | null) => void; label?: string;
 }) {
   const all = ahead ? [...points, ahead] : points;
-  const values = all.map((p) => p.value);
+  const values = all.map((p) => p.value).concat(target ?? []);
   const ticks = ticksFor(values.reduce((a, b) => Math.min(a, b)), values.reduce((a, b) => Math.max(a, b)), clock);
   const tick = (v: number) => (clock ? fmtClock(v) : v.toLocaleString());
   const L = gutter(ticks, tick);
@@ -89,6 +89,7 @@ export function LineChart({ points, ahead, h = 96, clock, at = null, onAt, label
       <path d={path} fill="none" stroke={C.ink} strokeWidth={1.5} />
       {last < 60 && xy.map(([px, py], i) => i !== (at ?? last) && <circle key={i} cx={px} cy={py} r={2.5} fill={C.ink} />)}
       <circle cx={nowX} cy={nowY} r={4.5} fill={C.accent} stroke={C.ground} strokeWidth={1.5} />
+      {target != null && <><line x1={L} x2={W} y1={y(target)} y2={y(target)} stroke={C.inkDust} /><circle cx={W - 6} cy={y(target)} r={4.5} fill={C.ground} stroke={C.ink} strokeWidth={2} /></>}
       {last > 0 && <text x={L} y={h + 16} style={axisText}>{fmtShort(t0)}</text>}
       {(last === 0 || xy[last][0] - L > 110) && <text x={xy[last][0]} y={h + 16} textAnchor={ahead || !last ? "middle" : "end"} style={axisText}>{fmtShort(points[last].at)}</text>}
       {ahead && W - xy[last][0] > 60 && <text x={W} y={h + 16} textAnchor="end" style={axisText}>{fmtShort(ahead.at)}</text>}
@@ -130,14 +131,14 @@ export function Trend({ points, axis, ahead, label, did = "Done" }: { points: Po
 
   const by = last.value - first.value, much = joinFig(axis.fig(Math.abs(by)));
   const same = much === joinFig(axis.fig(0));
-  const moved = same ? "The same as" : axis.lower ? `${much} ${by < 0 ? "faster" : "slower"} than` : `${by > 0 ? "Up" : "Down"} ${much} since`;
-  const says = shown.length < 2 ? `${did} ${fmtDay(last.at)}` : `${moved} ${same || axis.lower ? "on " : ""}${fmtShort(first.at)}${ahead != null ? `, about ${joinFig(axis.fig(Math.round(ahead)))} in a month at this pace` : ""}`;
+  const moved = same ? "Same" : axis.lower ? `${much} ${by < 0 ? "faster" : "slower"}` : `${by > 0 ? "+" : "−"}${much}`;
+  const says = shown.length < 2 ? `${did} ${fmtDay(last.at)}` : `${moved} since ${fmtShort(first.at)}`;
 
   return (
     <div>
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-          <span style={heroNum(44)}>{fig.value}</span>{fig.unit && <span style={{ ...unitStyle, fontSize: 20 }}>{fig.unit}</span>}
+          <span style={heroNum(34)}>{fig.value}</span>{fig.unit && <span style={unitStyle}>{fig.unit}</span>}
         </div>
         {within(RANGES[0][1]).length < points.length && (
           <Menu label="How far back" width={176} style={menuButton} trigger={<>{RANGES[range][0]}<Icon name="down" size={18} /></>}>
@@ -145,7 +146,7 @@ export function Trend({ points, axis, ahead, label, did = "Done" }: { points: Po
           </Menu>
         )}
       </div>
-      <div style={{ ...nums, minHeight: 22, marginTop: 6, fontSize: 15, lineHeight: "22px", color: C.inkDust }}>{at != null ? fmtDay(p.at) : says}</div>
+      <div style={{ ...nums, minHeight: 22, marginTop: 6, fontSize: 16, lineHeight: "22px", color: C.inkDust }}>{at != null ? fmtDay(p.at) : says}</div>
       {shown.length > 1 && <div style={{ marginTop: 16 }}>
         <LineChart points={shown} ahead={ahead != null ? { at: new Date(Date.parse(last.at) + 30 * DAY).toISOString(), value: ahead } : null} h={150} clock={axis.clock} at={at} onAt={setAt} label={label} />
       </div>}

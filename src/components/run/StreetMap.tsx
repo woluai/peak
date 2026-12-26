@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { GeoJSONSource, Map as GlMap, StyleSpecification } from "maplibre-gl";
-import { C, radius } from "../../theme";
+import { C, hexA, radius } from "../../theme";
 import { PHOTOS, TILES } from "../../data/runs";
 import { Icon } from "../Icon";
 
@@ -120,7 +120,7 @@ export function StreetMap({ route, here, live, streets, color = C.accent, thin, 
   return (
     <div style={{ position: "relative", width: "100%", height: "100%", background: C.panel, overflow: "hidden" }}>
       <div ref={box} role="img" aria-label={label} style={{ position: "absolute", inset: 0, opacity: ready ? 1 : 0, transition: "opacity 200ms ease-out" }} />
-      {broken && <p style={{ margin: 0, padding: 24, fontSize: 15, color: C.inkDust }}>This device can't draw the map. The route is still kept.</p>}
+      {broken && <p style={{ margin: 0, padding: 24, fontSize: 15, color: C.inkDust }}>The map can't be drawn here.</p>}
       {(away || led) && !still && (
         <button type="button" className="pk-press" onClick={back} aria-label={live ? "Back to where you are" : "Show the whole route"}
           style={{ position: "absolute", right: 16, bottom: credit + 28, width: 44, height: 44, padding: 0, display: "grid", placeItems: "center", border: "none", borderRadius: radius.lg, background: C.ground, color: C.ink, cursor: "pointer" }}>
@@ -128,8 +128,8 @@ export function StreetMap({ route, here, live, streets, color = C.accent, thin, 
         </button>
       )}
       {streets && !broken && (
-        <div style={{ position: "absolute", right: 10, bottom: credit, fontSize: 11, lineHeight: "14px", color: photo ? C.ink : C.inkDust, textShadow: `0 0 3px ${C.ground}, 0 0 3px ${C.ground}${photo ? `, 0 0 6px ${C.ground}, 0 1px 2px ${C.ground}` : ""}` }}>
- {photo ? <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map" target="_blank" rel="noreferrer" style={{ color: "inherit", textDecoration: "none" }}>USDA, USGS The National Map</a> : <>
+        <div style={{ position: "absolute", right: 6, bottom: credit, padding: "1px 5px", borderRadius: 4, background: hexA(C.ground, 0.8), fontSize: 11, lineHeight: "14px", color: photo ? C.ink : C.inkDust }}>
+          {photo ? <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map" target="_blank" rel="noreferrer" style={{ color: "inherit", textDecoration: "none" }}>USDA, USGS The National Map</a> : <>
           <a href="https://openfreemap.org" target="_blank" rel="noreferrer" style={{ color: "inherit", textDecoration: "none" }}>OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer" style={{ color: "inherit", textDecoration: "none" }}>© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" style={{ color: "inherit", textDecoration: "none" }}>© OpenStreetMap</a></>}
         </div>
       )}

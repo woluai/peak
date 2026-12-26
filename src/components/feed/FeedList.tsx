@@ -1,24 +1,28 @@
 // Peak — a finished workout as a post: its picture on top, one lead number, and a row for
-// what it beat. You lists your own; Home shows other people's.
+// what it beat. You lists your own; Home shows other people's, and yours until you follow someone.
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { usePeak } from "../../store";
 import { C } from "../../theme";
-import { heroNum, nums, panelStyle, pct100, proseStyle, score100, unitStyle } from "../ui";
+import { heroNum, nums, panelStyle, pct100, proseStyle, unitStyle } from "../ui";
 import { R } from "../game";
 import { gradeOf } from "../../engine/game";
 import { SessionMenu } from "../SessionMenu";
-import { Icon, initials, type IconName } from "../Icon";
-import type { Best, FeedItem, Post, RecapItem, SessionItem, TestItem } from "../../engine/feed";
-import type { SessionExerciseRow, SessionSetRow } from "../../engine/sessionDetail";
+import { Icon, initials } from "../Icon";
+import { buildFeed, type Best, type Post, type RecapItem, type SessionItem, type TestItem } from "../../engine/feed";
 import type { UnitSystem } from "../../types";
 import { localDayKey } from "../../utils/date";
-import { figLoad, figMin, figStat, fmtDay, fmtShort, heroOf, joinFig, likedLine, recordOf, setLabel, testFigure } from "./format";
-import { BodyLoad, EffortBars, RouteMap, ScoreTrack, Stats } from "./visuals";
+import { figMin, figStat, fmtDay, fmtShort, heroOf, joinFig, likedLine, recordOf, testFigure } from "./format";
+import { BestMark, BodyLoad, EffortBars, RouteMap, ScoreTrack } from "./visuals";
 import { useRunMap } from "../../data/runs";
 
 const CHUNK = 12;
-export function FeedList({ items }: { items: FeedItem[] }) {
+/** Everything you've logged, the latest first. */
+export function FeedList() {
+  const { data } = usePeak();
+  const day = localDayKey();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `day` stands in for now
+  const items = useMemo(() => buildFeed(data, new Date()), [data, day]);
   const [shown, setShown] = useState(CHUNK);
   const more = shown < items.length;
   const near = useRef<HTMLSpanElement>(null);
@@ -29,7 +33,7 @@ export function FeedList({ items }: { items: FeedItem[] }) {
     io.observe(near.current!);
     return () => io.disconnect();
   }, [shown, more]);
-  if (items.length === 0) return <p style={{ ...proseStyle, marginTop: 16 }}>Workouts you do or log show up here.</p>;
+  if (items.length === 0) return <p style={{ ...proseStyle, marginTop: 16 }}>No workouts yet</p>;
   return (
     <div style={{ position: "relative", display: "flex", flexDirection: "column", gap: 16, marginTop: 12 }}>
       {items.slice(0, shown).map((it) =>
@@ -52,41 +56,21 @@ const dayWord = (at: string, now = new Date()): string => {
   return key === back(0) ? "Today" : key === back(1) ? "Yesterday" : fmtDay(at);
 };
 
-const BEST_ICON: Record<Best["kind"], IconName> = { est1rm: "up", reps: "up", hold: "timer", longest: "route", longestTime: "route", fastest: "timer", stretch: "timer" };
-/** What it beat, and by how much. */
-function Record({ best, sys }: { best: Best; sys: UnitSystem }) {
+/** What it beat, and by how much. `said` is the lift already named above it. */
+function Record({ best, sys, said }: { best: Best; sys: UnitSystem; said?: string }) {
   const { title, by } = recordOf(best, sys);
   return (
-    <div style={{ ...nums, display: "flex", alignItems: "center", gap: 12, marginTop: 16, padding: 12, borderRadius: 14, background: C.panel }}>
-      <span style={{ display: "grid", placeItems: "center", flexShrink: 0, width: 40, height: 40, borderRadius: 20, background: C.overlay, color: C.accent }}><Icon name={BEST_ICON[best.kind]} /></span>
-      <span style={{ minWidth: 0 }}>
-        <span style={{ display: "block", fontSize: 16, lineHeight: "22px", fontWeight: 600, color: C.ink }}>{title}</span>
-        {by && <span style={{ display: "block", fontSize: 15, lineHeight: "20px", color: C.accent }}>{by}</span>}
-      </span>
+    <div style={{ ...nums, display: "flex", alignItems: "center", gap: 10, marginTop: 10, padding: "8px 12px", borderRadius: 12, background: C.panel, fontSize: 15, lineHeight: "20px" }}>
+      <BestMark kind={best.kind} />
+      <span style={{ flex: 1, minWidth: 0, fontWeight: 600, color: C.ink }}>{"name" in best && best.name === said ? "New best" : title}</span>
+      {by && <span style={{ flexShrink: 0, color: C.accent }}>{by}</span>}
     </div>
   );
 }
 
-/** "3 sets of 8 at 60 kg", or the best set when they differ. */
-function liftLine(e: SessionExerciseRow, sys: UnitSystem): string {
-  const n = `${e.sets.length} ${e.sets.length === 1 ? "set" : "sets"}`;
-  const [a] = e.sets;
-  if (!a) return e.warmups.length ? "warm-up only" : n;
-  if (e.log !== "reps") {
-    const one = (x: SessionSetRow) => setLabel({ kg: x.weightKg, reps: x.reps, sec: x.sec, m: x.m }, x.bodyweight, sys, e.perArm);
-    const top = e.sets.reduce((x, y) => ((y.sec ?? 0) + (y.m ?? 0) > (x.sec ?? 0) + (x.m ?? 0) ? y : x));
-    return e.sets.length === 1 ? one(a) : `${n}, best ${one(top)}`;
-  }
-  const load = (kg: number | null) => (kg ? joinFig(figLoad(Math.abs(kg), sys)) + (kg < 0 ? " help" : "") : null);
-  const same = <K extends "reps" | "weightKg">(k: K) => e.sets.every((x) => x[k] === e.sets[0][k]);
-  if (same("reps") && same("weightKg")) return `${n} of ${a.reps}${load(a.weightKg) ? ` at ${load(a.weightKg)}` : ""}`;
-  const top = e.sets.reduce((x, y) => ((y.est1RM ?? y.reps) > (x.est1RM ?? x.reps) ? y : x));
-  return `${n}, best ${top.reps}${load(top.weightKg) ? ` at ${load(top.weightKg)}` : " reps"}`;
-}
-
 /** A post's rounded outline, on the page's own colour. Its picture runs to the edges and fades out at the bottom. */
 const cardStyle: CSSProperties = { margin: "0 -12px", padding: "0 16px 16px", border: `1px solid ${C.hair}`, borderRadius: 20, overflow: "hidden" };
-const cardPanel: CSSProperties = { margin: "0 -16px", padding: "16px 16px 44px", background: `linear-gradient(${C.panel} 45%, transparent)` };
+const cardPanel: CSSProperties = { margin: "0 -16px", padding: "16px 16px 32px", background: `linear-gradient(${C.panel} 45%, transparent)` };
 /** How far the title row climbs onto the faded part of the picture. */
 const overlap = (item: SessionItem): number => (item.map || item.run ? -48 : item.visual?.kind === "cardio" || item.summary.exercises.length ? -24 : 16);
 
@@ -101,21 +85,21 @@ export function SessionMap({ item, h, fade, dot }: { item: SessionItem; h?: numb
 export function Picture({ item, sys, card }: { item: SessionItem; sys: UnitSystem; card?: boolean }) {
   const panel = card ? cardPanel : panelStyle;
   const { exercises, muscles } = item.summary;
-  if (item.map || item.run) return <div style={{ margin: panel.margin }}><SessionMap item={item} fade={card} /></div>;
+  if (item.map || item.run) return <div style={{ margin: panel.margin }}><SessionMap item={item} h={card ? 160 : undefined} fade={card} /></div>;
   if (item.visual?.kind === "cardio") return <div style={panel}><EffortBars efforts={item.visual.efforts} sys={sys} h={84} /></div>;
   if (!exercises.length) return null;
   return (
     <div style={{ ...panel, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 18 }}>
-      <div style={{ ...nums, minWidth: 0, fontSize: 14, lineHeight: "19px", fontWeight: 560, color: C.ink }}>
-        {exercises.slice(0, SHOWN).map((e, i) => (
-          <div key={e.entryId} style={{ marginTop: i ? 5 : 0 }}>
-            {e.name}
-            <span style={{ display: "block", fontSize: 13, lineHeight: "17px", fontWeight: 430, color: C.inkDust }}>{liftLine(e, sys)}</span>
+      <div style={{ ...nums, minWidth: 0, fontSize: 14, lineHeight: "22px", whiteSpace: "nowrap", color: C.inkDust }}>
+        {exercises.slice(0, SHOWN).map((e) => (
+          <div key={e.entryId} style={{ display: "flex", gap: 6 }}>
+            <span style={{ flexShrink: 0, minWidth: 24 }}>{e.sets.length > 0 && `${e.sets.length} ×`}</span>
+            <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", fontWeight: 560, color: C.ink }}>{e.name}</span>
           </div>
         ))}
-        {exercises.length > SHOWN && <div style={{ marginTop: 5, fontSize: 13, fontWeight: 430, color: C.inkDust }}>and {exercises.length - SHOWN} more</div>}
+        {exercises.length > SHOWN && <div>+{exercises.length - SHOWN}</div>}
       </div>
-      {muscles.length > 0 && <BodyLoad muscles={muscles} w={58} />}
+      {muscles.length > 0 && <BodyLoad muscles={muscles} w={card ? 48 : 58} />}
     </div>
   );
 }
@@ -126,15 +110,24 @@ function Figures({ item, sys, caption }: { item: SessionItem; sys: UnitSystem; c
   return (
     <>
       {hero && (
-        <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 14 }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 10 }}>
           <span style={heroNum(44)}>{hero.fig.value}</span>
           {hero.fig.unit && <span style={{ ...nums, ...unitStyle, fontSize: 20 }}>{hero.fig.unit}</span>}
         </div>
       )}
-      {hero?.label && <span style={{ ...meta, marginTop: 4 }}>{hero.label}</span>}
-      {!!hero?.rest.length && <div style={{ marginTop: 10 }}><Stats size={17} items={hero.rest.map((st) => ({ label: st.label, ...figStat(st, sys) }))} /></div>}
+      {hero?.label && <span style={{ ...meta, marginTop: 2 }}>{hero.label}</span>}
+      {!!hero?.rest.length && (
+        <div style={{ ...nums, display: "flex", flexWrap: "wrap", columnGap: 20, marginTop: 6, fontSize: 17, lineHeight: "24px", fontWeight: 600, color: C.ink }}>
+          {hero.rest.map((st) => {
+            const f = figStat(st, sys);
+            // A bare count says what it counts.
+            const unit = st.unit === "count" ? st.label.toLowerCase().slice(0, st.value === 1 ? -1 : undefined) : f.unit;
+            return <span key={st.label} style={{ whiteSpace: "nowrap" }}>{f.value}{unit && <span style={{ ...unitStyle, fontSize: 14 }}>{"\u00a0"}{unit}</span>}</span>;
+          })}
+        </div>
+      )}
       {caption && <p style={{ margin: "8px 0 0", color: C.ink, overflowWrap: "anywhere" }}>{caption}</p>}
-      {item.best && <Record best={item.best} sys={sys} />}
+      {item.best && <Record best={item.best} sys={sys} said={hero?.label} />}
     </>
   );
 }
@@ -172,7 +165,8 @@ export function PostEntry({ post }: { post: Post }) {
   const { item } = post;
   const likes = post.likes + (liked ? 1 : 0);
   const faces = [...(liked ? [data.name || "You"] : []), ...post.likedBy].slice(0, 3);
-  const act = { ...nums, display: "flex", alignItems: "center", gap: 7, height: 44, fontSize: 15 } as const;
+  const likers = [...(liked ? ["You"] : []), ...post.likedBy];
+  const who = likedLine(likers, likes);
   return (
     <article style={{ ...cardStyle, paddingBottom: 4 }}>
       <Picture item={item} sys={sys} card />
@@ -180,19 +174,19 @@ export function PostEntry({ post }: { post: Post }) {
         <Face size={52} style={{ fontSize: 17 }}>{initials(post.name)}</Face>
         <div style={{ minWidth: 0 }}>
           <span style={{ display: "block", fontSize: 16, lineHeight: "20px", fontWeight: 600, color: C.ink }}>{post.name}</span>
-          <h3 style={{ ...meta, margin: 0, fontWeight: 430 }}>{item.title}, {dayWord(item.at).replace(/^(Today|Yesterday)$/, (w) => w.toLowerCase())}</h3>
+          <h2 style={{ ...meta, margin: 0, fontWeight: 430 }}>{item.title}, {dayWord(item.at).replace(/^(Today|Yesterday)$/, (w) => w.toLowerCase())}</h2>
         </div>
       </div>
       <Figures item={item} sys={sys} caption={post.caption} />
-      {likes > 0 && (
-        <div style={{ ...nums, display: "flex", alignItems: "center", gap: 10, marginTop: 16, fontSize: 15, lineHeight: "20px", color: C.inkDust }}>
-          {faces.length > 0 && <span style={{ display: "flex", isolation: "isolate" }}>{faces.map((f, i) => <Face key={f} size={26} ring={2} style={{ position: "relative", zIndex: 3 - i, marginLeft: i ? -6 : 0, fontSize: 13 }}>{f[0].toUpperCase()}</Face>)}</span>}
-          <span>{likedLine([...(liked ? ["You"] : []), ...post.likedBy], likes)}</span>
+      <div style={{ ...nums, display: "flex", alignItems: "center", gap: 16, marginTop: 8, fontSize: 15, lineHeight: "20px", color: C.inkDust }}>
+        <div role={likes ? "img" : undefined} aria-label={!likes ? undefined : likers.length ? `Liked by ${who}` : `${likes} likes`} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 10 }}>
+          {faces.length > 0 && <span style={{ display: "flex", flexShrink: 0, isolation: "isolate" }}>{faces.map((f, i) => <Face key={f} size={26} ring={2} style={{ position: "relative", zIndex: 3 - i, marginLeft: i ? -6 : 0, fontSize: 13 }}>{f[0].toUpperCase()}</Face>)}</span>}
+          {likes > 0 && <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{who}</span>}
         </div>
-      )}
-      <div style={{ display: "flex", gap: 24, marginTop: 4, color: C.inkDust }}>
-        <button aria-pressed={liked} onClick={() => setLiked(!liked)} style={{ ...act, padding: 0, border: "none", background: "none", color: C.ink, cursor: "pointer" }}><Icon name="heart" fill={liked} />Like</button>
-        {post.comments > 0 && <span style={act}><Icon name="coach" size={20} />{post.comments} {post.comments === 1 ? "comment" : "comments"}</span>}
+        <button aria-label="Like" aria-pressed={liked} onClick={() => setLiked(!liked)} style={{ display: "grid", placeItems: "center", flexShrink: 0, width: 44, height: 44, margin: "0 -11px", padding: 0, border: "none", background: "none", color: C.ink, cursor: "pointer" }}><Icon name="heart" fill={liked} /></button>
+        {post.comments > 0 && (
+          <span role="img" aria-label={`${post.comments} ${post.comments === 1 ? "comment" : "comments"}`} style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0, height: 44 }}><Icon name="coach" size={20} />{post.comments}</span>
+        )}
       </div>
     </article>
   );
@@ -200,26 +194,24 @@ export function PostEntry({ post }: { post: Post }) {
 
 function TestEntry({ item }: { item: TestItem }) {
   const sys = usePeak().data.unitSystem;
-  const stats = [
-    { label: "Result", ...testFigure(item.raw, sys) },
-    ...(item.peak != null ? [{ label: "Score", value: score100(item.peak), unit: "/ 100" }, { label: "Rank", value: <R g={gradeOf(pct100(item.peak))} /> }] : []),
-  ];
+  const fig = testFigure(item.raw, sys);
+  const [value, ...more] = fig.value.split(" "); // a max is "100 kg × 3"
+  const unit = [...more, fig.unit].join(" ").trim();
   return (
     <article style={{ ...cardStyle, paddingTop: 16 }}>
       <h3 style={title}>{item.label}</h3>
-      <span style={{ ...meta, marginBottom: 12 }}>{dayWord(item.at)}, test</span>
-      <Stats size={19} items={stats} />
+      <span style={meta}>{dayWord(item.at)}</span>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 6, margin: "14px 0 0" }}>
+        <span style={heroNum(44)}>{value}</span>
+        {unit && <span style={{ ...nums, ...unitStyle, fontSize: 20 }}>{unit}</span>}
+        {item.peak != null && <R g={gradeOf(pct100(item.peak))} style={{ marginLeft: "auto", fontSize: 32, lineHeight: 1 }} />}
+      </div>
       {item.peak != null && (
-        <div style={{ marginTop: 14 }}>
+        <div style={{ marginTop: 12 }}>
           <ScoreTrack score={pct100(item.peak)} prev={item.prev?.peak != null ? pct100(item.prev.peak) : null} />
         </div>
       )}
-      {item.prev && (
-        <div style={{ ...nums, fontSize: 14, color: C.inkDust, marginTop: 8 }}>
-          Previous, {fmtShort(item.prev.at)}: {joinFig(testFigure(item.prev.raw, sys))}
-          {item.prev.peak != null && `, ${score100(item.prev.peak)} / 100`}
-        </div>
-      )}
+      {item.prev && <div style={{ ...nums, fontSize: 14, color: C.inkDust, marginTop: 8 }}>{fmtShort(item.prev.at)}: {joinFig(testFigure(item.prev.raw, sys))}</div>}
     </article>
   );
 }
@@ -227,7 +219,7 @@ function TestEntry({ item }: { item: TestItem }) {
 /** A past week, as the heading over its workouts. */
 function WeekHeading({ item }: { item: RecapItem }) {
   const [y, m, d] = item.id.split("-").map(Number);
-  const line = [`${item.sessions} ${item.sessions === 1 ? "session" : "sessions"}`, item.minutes > 0 && joinFig(figMin(item.minutes))].filter(Boolean).join(", ");
+  const line = [`${item.sessions} ${item.sessions === 1 ? "workout" : "workouts"}`, item.minutes > 0 && joinFig(figMin(item.minutes))].filter(Boolean).join(" · ");
   return (
     <h2 style={{ ...nums, display: "flex", alignItems: "baseline", gap: 10, margin: "20px 0 -4px", fontSize: 16, lineHeight: "24px", fontWeight: 600, color: C.ink }}>
       Week of {fmtShort(new Date(y, m - 1, d))}

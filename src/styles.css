@@ -65,6 +65,10 @@ button:focus-visible,
   outline: 2px solid #DDF0F2;
   outline-offset: 2px;
 }
+/* A drawing you can tap: browsers ring its box on any focus, not just the keyboard's. */
+svg :focus:not(:focus-visible) {
+  outline: none;
+}
 ::-webkit-scrollbar {
   width: 0;
   height: 0;

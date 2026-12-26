@@ -1,5 +1,6 @@
 // The design doc: every view in the app at once, live, on sample data (views.html).
 // ?view=<id> shows one screen by itself, already open, for a screenshot; &scroll=<px> starts it further down.
+// ?view=<id>,<id> puts several side by side, and &whole draws each one to its end.
 import "./setup";
 import React, { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
@@ -15,11 +16,11 @@ const PHONE_H = 844;
 const TALLEST = 3200; // a long feed stops here
 const SMALL = 0.66;   // four phones across on a laptop
 
-/** Presses or fills one step inside a phone. Text matches the start of a button's label. */
+/** Presses or fills one step inside a phone. Text matches the start of a button's label, in the sheet on top first. */
 function perform(root: HTMLElement, step: Step) {
   if (typeof step === "string") {
     const label = (b: Element) => b.textContent!.trim().startsWith(step) || b.getAttribute("aria-label")?.startsWith(step);
-    [...root.querySelectorAll("button")].find(label)?.click();
+    [...[...root.querySelectorAll('[role="dialog"]')].reverse(), root].flatMap((el) => [...el.querySelectorAll("button")]).find(label)?.click();
     return;
   }
   const input = root.querySelector<HTMLInputElement>(step[0]);
@@ -30,6 +31,13 @@ function perform(root: HTMLElement, step: Step) {
 /** The page on top is the last scroller in the tree. */
 const topScroller = (root: HTMLElement): HTMLElement | undefined =>
   [...root.querySelectorAll<HTMLElement>("*")].filter((e) => getComputedStyle(e).overflowY === "auto" && e.clientHeight > 300).pop();
+
+/** How tall a phone has to be to show the page on top to its end. */
+const wholeHeight = (root: HTMLElement) => {
+  const top = topScroller(root);
+  if (top) top.scrollTop = 0;
+  return top ? Math.min(TALLEST, PHONE_H + top.scrollHeight - top.clientHeight) : PHONE_H;
+};
 
 const query = new URLSearchParams(location.search);
 
@@ -55,17 +63,12 @@ function Phone({ view, scale }: { view: View; scale: number }) {
     io.observe(box.current!);
     return () => io.disconnect();
   }, []);
-  const whole = () => {
-    if (height !== PHONE_H) return setHeight(PHONE_H);
-    const top = topScroller(box.current!);
-    if (top) { top.scrollTop = 0; setHeight(Math.min(TALLEST, PHONE_H + top.scrollHeight - top.clientHeight)); }
-  };
+  const whole = () => setHeight(height === PHONE_H ? wholeHeight(box.current!) : PHONE_H);
   return (
     <article id={view.id} style={{ width: 390 * scale, scrollMarginTop: 24 }}>
       <div style={{ minHeight: scale < 1 ? 148 : 100 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
           <h3 style={{ margin: 0, fontSize: 16, lineHeight: "22px", fontWeight: 600, color: C.ink }}>{view.title}</h3>
-          {view.old && <span style={{ fontSize: 15, color: C.caution }}>old look</span>}
         </div>
         <p style={{ margin: "4px 0 0", fontSize: 15, lineHeight: "20px", color: C.inkDust }}>{view.note}</p>
         {view.from && <p style={{ margin: "2px 0 0", fontSize: 15, lineHeight: "20px", color: C.inkWorn }}>From: {view.from}</p>}
@@ -104,7 +107,7 @@ function Doc() {
       <main className="vw-main" style={{ flex: 1, minWidth: 0, padding: "32px 48px 120px" }}>
         <h1 style={{ margin: 0, fontSize: 28, lineHeight: "34px", fontWeight: 600, letterSpacing: "-0.01em", color: C.ink }}>Every view in Peak</h1>
         <p style={{ margin: "8px 0 16px", fontSize: 16, lineHeight: "24px", color: C.inkDust, maxWidth: "62ch" }}>
-          {VIEWS.length} views. Each phone runs the real app on made-up data, so you can tap through it. Reset puts it back, and nothing here touches your own log. {VIEWS.filter((v) => v.old).length} screens marked “old look” haven't been restyled yet.
+          {VIEWS.length} views. Each phone runs the real app on made-up data, so you can tap through it. Reset puts it back, and nothing here touches your own log.
         </p>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <Chip active={small} onClick={() => setSmall(true)}>Overview</Chip>
@@ -125,7 +128,25 @@ function Doc() {
   );
 }
 
-const one = VIEWS.find((v) => v.id === query.get("view"));
+function Shot({ view }: { view: View }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(PHONE_H);
+  useEffect(() => {
+    if (!query.has("whole")) return;
+    const t = setTimeout(() => setHeight(wholeHeight(box.current!)), 900);
+    return () => clearTimeout(t);
+  }, []);
+  return <div ref={box} id={view.id} className="vw-shot" style={{ position: "relative", width: 390, height, flexShrink: 0 }}><Live view={view} /></div>;
+}
+
+const picked = (query.get("view") ?? "").split(",").flatMap((id) => VIEWS.find((v) => v.id === id) ?? []);
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>{one ? <div style={{ position: "relative", width: 390, height: PHONE_H }}><style>{".screen *{animation:none!important}"}</style><Live view={one} /></div> : <Doc />}</React.StrictMode>,
+  <React.StrictMode>
+    {picked.length ? (
+      <div style={{ display: "flex", alignItems: "flex-start", gap: 16, width: "max-content" }}>
+        <style>{".screen *{animation:none!important}.vw-shot .screen{width:100%;height:100%}"}</style>
+        {picked.map((v) => <Shot key={v.id} view={v} />)}
+      </div>
+    ) : <Doc />}
+  </React.StrictMode>,
 );

@@ -55,8 +55,6 @@ export { computeHeadline, rollupDimension } from "./rollup";
 export type { DimensionRollup, SubcategoryRollup, Eligibility } from "./rollup";
 export { liftRanks } from "./ranks";
 export type { LiftRank } from "./ranks";
-export { regionTrainingForGroup } from "./regions";
-export type { RegionTraining, RegionTrainingResult } from "./regions";
 export { computeRecovery, recoveryColor, soreness, RECOVERY } from "./recovery";
 export type { RecoverySnapshot, MuscleRecovery, Soreness } from "./recovery";
 export { computeConsistency } from "./consistency";

@@ -88,7 +88,7 @@ test("a lift's test shows the score its own page gives, whatever was saved with 
 
 test("a post leads with one number and says how much a record moved", () => {
   const lift = item(feed([gym("b", "2026-12-17", 90, [5, 6]), gym("a", "2026-12-15", 85, [6])]), "b");
-  expect(heroOf(lift, "metric")).toMatchObject({ fig: { value: "90", unit: "kg × 6" }, label: "Barbell Bench Press, best set" });
+  expect(heroOf(lift, "metric")).toMatchObject({ fig: { value: "90", unit: "kg × 6" }, label: "Barbell Bench Press" });
   // A later lift that set the record leads over the first and heaviest one.
   const two = (id: string, day: string, curl: number): Session => ({ ...gym(id, day, 90, [5]), entries: [...gym(id, day, 90, [5]).entries, ...gym(`${id}2`, day, curl, [8], "barbell-curl").entries] });
   expect(heroOf(item(feed([two("f", "2026-12-17", 30), two("e", "2026-12-15", 25)]), "f"), "metric")?.fig).toEqual({ value: "30", unit: "kg × 8" });
@@ -96,15 +96,15 @@ test("a post leads with one number and says how much a record moved", () => {
   const hero = heroOf(far, "metric")!;
   expect(hero.fig).toEqual({ value: "12.0", unit: "km" });
   expect(hero.rest.map((s) => s.label)).toEqual(["Time", "Pace"]);
-  expect(recordOf(far.best!, "metric")).toEqual({ title: "Longest run so far", by: "2.0\u00a0km farther" });
+  expect(recordOf(far.best!, "metric")).toEqual({ title: "Longest run", by: "+2.0\u00a0km" });
   expect(recordOf({ kind: "longest", noun: "run", km: 10.06, prevKm: 10 }, "imperial").by).toBeNull();
 });
 
 test("likes name two people, then count the rest", () => {
-  expect(likedLine(["Priya", "Theo", "Sam"], 14)).toBe("Priya, Theo and 12 others liked this");
-  expect(likedLine(["Priya", "Theo"], 2)).toBe("Priya and Theo liked this");
-  expect(likedLine(["You"], 1)).toBe("You liked this");
-  expect(likedLine([], 3)).toBe("3 likes");
+  expect(likedLine(["Priya", "Theo", "Sam"], 14)).toBe("Priya, Theo +12");
+  expect(likedLine(["Priya", "Theo"], 2)).toBe("Priya, Theo");
+  expect(likedLine(["You"], 1)).toBe("You");
+  expect(likedLine([], 3)).toBe("3");
 });
 
 test("a short dash doesn't take the pace record, and a recorded run takes the ones inside it", () => {

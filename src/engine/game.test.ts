@@ -3,7 +3,7 @@ import { emptyPeakData } from "../defaults";
 import type { BuildSnapshot, PeakData, Session, WeeklyPlan } from "../types";
 import { recomputeAll, scoreBenchmark } from "./index";
 import { loggedEvidence } from "./evidence";
-import { awardFor, canMakeUp, gradeOf, isMet, nextGrade, objectiveFor, reAward, standing, STATS, targetFor, testOpen, testOutcome, testStanding, whatMoved, withAwards } from "./game";
+import { awardFor, gradeOf, isMet, nextGrade, objectiveFor, reAward, standing, STATS, targetFor, testOpen, testOutcome, testStanding, whatMoved, withAwards } from "./game";
 import { scoreLeafRaw } from "./index";
 
 const NOW = "2026-12-19T18:00:00.000Z";
@@ -136,12 +136,4 @@ test("a test result reads as first, passed, missed or held against where you sto
   expect(of(D + 60, D + 10).kind).toBe("missed");
   expect(of(D - 5, D + 10).kind).toBe("missed");
   expect(of(S - 5, S - 9).kind).toBe("held");
-});
-
-test("a rest day after a miss can make it up, a rest day after a done day can't", () => {
-  const tue = new Date(2026, 11, 15, 12);
-  expect(canMakeUp(base({ weeklyPlan: plan }), tue)).toBe(true);
-  const done = gym("2026-12-14", [["pullup", null, 5]], { award: { planned: "day", objectives: [] } });
-  expect(canMakeUp(base({ weeklyPlan: plan, sessions: [done] }), tue)).toBe(false);
-  expect(canMakeUp(base({ weeklyPlan: plan }), new Date(2026, 11, 17, 12))).toBe(false); // Thursday has its own run
 });

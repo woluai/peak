@@ -5,13 +5,13 @@ import { usePeak } from "../store";
 import { C, radius } from "../theme";
 import { GhostButton, PrimaryButton, inputStyle, labelStyle, proseStyle, useEscape } from "./ui";
 import { Check } from "./game";
-import { Icon } from "./Icon";
+import { Icon, IconButton } from "./Icon";
 import { Menu, MenuItem, menuButton } from "./Menu";
-import { RowText, plain } from "./list";
+import { plain } from "./list";
 import { ExerciseForm } from "./ExerciseForm";
 import { LiftPanel, canShowLift } from "../viz/LiftPanel";
 import { EXERCISE_BY_ID } from "../data/exercises";
-import { MUSCLES, alternativesFor, equipmentLabel, exerciseSubtitle, library, matchesQuery, muscleLabel } from "../data/exerciseCatalog";
+import { MUSCLES, alternativesFor, equipmentLabel, library, matchesQuery, muscleLabel } from "../data/exerciseCatalog";
 import type { Equipment, ExerciseDef, MuscleGroup } from "../types";
 import { FLOATING, Z_INDEX } from "../constants/ui";
 
@@ -68,7 +68,7 @@ export function ExercisePickerModal({ mode, swapFor, title: named, only, inUse =
       }];
     }
     const first = mode === "swap" && swapFor
-      ? { title: "Works the same muscles", items: alternativesFor(swapFor).filter((e) => all.includes(e)) }
+      ? { title: "Same muscles", items: alternativesFor(swapFor).filter((e) => all.includes(e)) }
       : { title: "Recent", items: [...done.keys()].map((id) => all.find((e) => e.id === id)).filter((e): e is ExerciseDef => !!e).slice(0, RECENT) };
     return [first, { title: "All exercises", items: all }].filter((x) => x.items.length);
   }, [all, q, muscle, equipment, mode, swapFor, done]);
@@ -86,7 +86,7 @@ export function ExercisePickerModal({ mode, swapFor, title: named, only, inUse =
           <div style={{ flexShrink: 0, padding: "20px 24px 12px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <h2 style={{ flex: 1, minWidth: 0, margin: 0, fontSize: 20, lineHeight: "26px", fontWeight: 600, color: C.ink }}>{title}</h2>
-              <GhostButton onClick={() => setMaking(true)}>New exercise</GhostButton>
+              <IconButton name="plus" label="New exercise" onClick={() => setMaking(true)} style={{ color: C.ink }} />
               <button type="button" className="pk-press" onClick={onClose} aria-label="Close" style={{ ...plain, display: "grid", placeItems: "center", width: 36, height: 36, marginRight: -8, color: C.inkDust }}><Icon name="close" /></button>
             </div>
             <input className="pk-cell" value={q} placeholder="Search" aria-label="Search exercises" enterKeyHint="search" autoCorrect="off" onChange={(e) => setQ(e.target.value)} style={{ ...inputStyle, margin: "14px 0 10px" }} />
@@ -115,7 +115,7 @@ export function ExercisePickerModal({ mode, swapFor, title: named, only, inUse =
             ))}
             {sections[0]?.items.length === 0 && (
               <div style={{ paddingTop: 16 }}>
-                <p style={{ ...proseStyle, margin: 0 }}>{q.trim() ? `No exercise called “${q.trim()}”${muscle || equipment ? " with these filters" : ""}.` : "No exercise matches both."}</p>
+                <p style={{ ...proseStyle, margin: 0 }}>No matches</p>
                 {q.trim() && <GhostButton onClick={() => setMaking(true)} style={{ marginTop: 14 }}>Create “{q.trim()}”</GhostButton>}
               </div>
             )}
@@ -124,7 +124,7 @@ export function ExercisePickerModal({ mode, swapFor, title: named, only, inUse =
           {mode === "add" && (
             <div style={{ flexShrink: 0, padding: "12px 24px max(24px, env(safe-area-inset-bottom))" }}>
               <PrimaryButton disabled={!picked.length} onClick={() => { onClose(); onAdd?.(picked); }}>
-                {picked.length ? `Add ${picked.length} exercise${picked.length > 1 ? "s" : ""}` : "Choose exercises"}
+                {picked.length ? `Add ${picked.length} exercise${picked.length > 1 ? "s" : ""}` : "Add"}
               </PrimaryButton>
             </div>
           )}
@@ -146,18 +146,22 @@ function Exercise({ ex, mode, on, inUse, onClick, shown, onShow }: {
   ex: ExerciseDef; mode: "add" | "swap" | "browse"; on: boolean; inUse: boolean; onClick: () => void;
   shown: boolean; onShow?: () => void; // onShow: only for exercises with a drawing
 }) {
+  const muscle = ex.primaryMuscles[0];
   return (
     <div data-shown={shown}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <button type="button" className="pk-press" onClick={onClick} aria-pressed={mode === "add" ? on : undefined} style={{ ...plain, flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 12, minHeight: 54 }}>
-          {mode === "add" && <span aria-hidden style={{ display: "flex" }}><Check on={on} size={22} /></span>}
-          <RowText title={ex.name} sub={`${exerciseSubtitle(ex)}${ex.custom ? " · yours" : ""}${inUse ? " · already in" : ""}`} />
-        </button>
-        {onShow && (
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        {onShow ? (
           <button type="button" className="pk-press" onClick={onShow} aria-expanded={shown} aria-label={`Show how to do ${ex.name}`} style={{ ...plain, flexShrink: 0, display: "grid", placeItems: "center", width: 34, height: 34, borderRadius: 17, background: C.overlay }}>
             <Icon name={shown ? "close" : "play"} size={18} fill={!shown} />
           </button>
+        ) : (
+          <span aria-hidden style={{ flexShrink: 0, display: "grid", placeItems: "center", width: 34, color: C.ghost }}><Icon name="gym" size={20} /></span>
         )}
+        <button type="button" className="pk-press" onClick={onClick} aria-pressed={mode === "add" ? on : undefined} style={{ ...plain, flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 12, minHeight: 52, padding: "4px 0" }}>
+          <span style={{ flex: 1, minWidth: 0, fontSize: 16, lineHeight: "21px", fontWeight: 560, color: C.ink }}>{ex.name}</span>
+          <span style={{ flexShrink: 0, fontSize: 14, color: C.inkDust }}>{inUse ? "Added" : muscle ? muscleLabel(muscle) : "Cardio"}</span>
+          {mode === "add" && <span aria-hidden style={{ display: "flex" }}><Check on={on} size={22} /></span>}
+        </button>
       </div>
       {shown && <div style={{ margin: "4px -24px 8px" }}><LiftPanel exerciseId={ex.id} height={240} /></div>}
     </div>

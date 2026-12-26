@@ -1,7 +1,7 @@
 // Peak — turns the feed's canonical numbers into the words and units on screen.
 
 import type { RawMeasurement, UnitSystem } from "../../types";
-import { topOf, type Best, type FeedStat, type LadderSet, type Note, type SessionItem } from "../../engine/feed";
+import { topOf, type Best, type FeedStat, type LadderSet, type SessionItem } from "../../engine/feed";
 import { carryUnit, cmToDisplay, distanceUnit, fmtClock, kgToDisplay, KM_PER_MI, kmToDisplay, lengthUnit, loadToDisplay, metersToLengthDisplay, mToCarry, weightUnit } from "../../units";
 import { DISTANCES } from "../../engine/run";
 import type { SessionSetRow } from "../../engine/sessionDetail";
@@ -46,7 +46,7 @@ export const figPace = (secPerKm: number, sys: UnitSystem): Figure => ({ value: 
 
 export const figKg = (kg: number, sys: UnitSystem, dp = 0): Figure => ({ value: kgToDisplay(kg, sys, dp).toLocaleString(), unit: weightUnit(sys) });
 
-export const figLoad = (kg: number, sys: UnitSystem): Figure => ({ value: loadToDisplay(kg, sys).toLocaleString(), unit: weightUnit(sys) });
+const figLoad = (kg: number, sys: UnitSystem): Figure => ({ value: loadToDisplay(kg, sys).toLocaleString(), unit: weightUnit(sys) });
 
 /** A charted number in the unit on screen: where it sits on the axis, and how it's written. */
 export type Axis = { of: (v: number) => number; fig: (shown: number) => Figure; clock?: boolean; lower?: boolean /* less is better */ };
@@ -103,22 +103,7 @@ export function setsLine(sets: SessionSetRow[], sys: UnitSystem, perArm = false)
 }
 
 const kg = (v: number, sys: UnitSystem) => joinFig(figKg(v, sys, 1));
-const km = (v: number, sys: UnitSystem) => joinFig(figKm(v, sys));
-const pace = (v: number, sys: UnitSystem) => joinFig(figPace(v, sys));
-
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
-export function bestLine(b: Best, sys: UnitSystem): string {
-  switch (b.kind) {
-    case "est1rm": return `${b.name}: best est. 1RM ${kg(b.kg, sys)}, up from ${kg(b.prevKg, sys)}`;
-    case "reps": return `${b.name}: best set ${b.reps} reps, up from ${b.prevReps}`;
-    case "hold": return `${b.name}: longest hold ${fmtClock(b.sec)}, up from ${fmtClock(b.prevSec)}`;
-    case "longest": return `Longest ${b.noun} so far: ${km(b.km, sys)}, up from ${km(b.prevKm, sys)}`;
-    case "longestTime": return `Longest ${b.noun} so far: ${joinFig(figMin(b.min))}, up from ${joinFig(figMin(b.prevMin))}`;
-    case "fastest": return `Fastest ${b.noun} so far: ${pace(b.secPerKm, sys)}, was ${pace(b.prevSecPerKm, sys)}`;
-    case "stretch": return `Fastest ${lower(distanceName(b.m))} so far: ${fmtClock(b.sec)}, was ${fmtClock(b.prevSec)}`;
-  }
-}
-
 /** The one number a post leads with, and the stats left for the small row under it. */
 export function heroOf(item: SessionItem, sys: UnitSystem): { fig: Figure; label?: string; rest: FeedStat[] } | null {
   const { stats, best, summary: { exercises } } = item;
@@ -131,7 +116,7 @@ export function heroOf(item: SessionItem, sys: UnitSystem): { fig: Figure; label
     const top = topOf(sets.map((s) => ({ kg: s.weightKg, reps: s.reps })), bodyweight);
     const load = top.kg ? figLoad(Math.abs(top.kg), sys) : null;
     const fig = load ? { value: `${top.kg! < 0 ? "−" : bodyweight ? "+" : ""}${load.value}`, unit: `${load.unit} × ${top.reps}` } : { value: String(top.reps), unit: "reps" };
-    return { fig, label: `${lift.name}, best set`, rest: stats };
+    return { fig, label: lift.name, rest: stats };
   }
   const lead = stats.find((s) => s.unit === "km") ?? stats[0];
   return lead ? { fig: figStat(lead, sys), rest: stats.filter((s) => s !== lead) } : null;
@@ -140,39 +125,21 @@ export function heroOf(item: SessionItem, sys: UnitSystem): { fig: Figure; label
 /** A best as a title and how much it moved. `by` is null when the gain rounds to nothing. */
 export function recordOf(b: Best, sys: UnitSystem): { title: string; by: string | null } {
   switch (b.kind) {
-    case "est1rm": return { title: `Best ${b.name} so far`, by: `est. 1RM up ${kg(b.kg - b.prevKg, sys)}` };
-    case "reps": { const n = b.reps - b.prevReps; return { title: `Best ${b.name} set so far`, by: `${n} more ${n === 1 ? "rep" : "reps"}` }; }
-    case "hold": return { title: `Longest ${b.name} so far`, by: `${fmtClock(b.sec - b.prevSec)} longer` };
-    case "longest": { const f = figKm(b.km - b.prevKm, sys); return { title: `Longest ${b.noun} so far`, by: Number(f.value) ? `${joinFig(f)} farther` : null }; }
-    case "longestTime": return { title: `Longest ${b.noun} so far`, by: `${joinFig(figMin(b.min - b.prevMin))} longer` };
-    case "fastest": return { title: `Fastest ${b.noun} so far`, by: `${Math.round(perUnit(b.prevSecPerKm - b.secPerKm, sys))}\u00a0s/${distanceUnit(sys)} faster` };
-    case "stretch": return { title: `Fastest ${lower(distanceName(b.m))} so far`, by: `${fmtClock(b.sec)}, ${Math.round(b.prevSec - b.sec)}\u00a0s faster` };
+    case "est1rm": return { title: `Best ${b.name}`, by: `1RM +${kg(b.kg - b.prevKg, sys)}` };
+    case "reps": { const n = b.reps - b.prevReps; return { title: `Best ${b.name}`, by: `+${count(n, "rep")}` }; }
+    case "hold": return { title: `Longest ${b.name}`, by: `+${fmtClock(b.sec - b.prevSec)}` };
+    case "longest": { const f = figKm(b.km - b.prevKm, sys); return { title: `Longest ${b.noun}`, by: Number(f.value) ? `+${joinFig(f)}` : null }; }
+    case "longestTime": return { title: `Longest ${b.noun}`, by: `+${joinFig(figMin(b.min - b.prevMin))}` };
+    case "fastest": return { title: `Fastest ${b.noun}`, by: `${Math.round(perUnit(b.prevSecPerKm - b.secPerKm, sys))}\u00a0s/${distanceUnit(sys)} faster` };
+    case "stretch": return { title: `Fastest ${lower(distanceName(b.m))}`, by: `${fmtClock(b.sec)}, ${Math.round(b.prevSec - b.sec)}\u00a0s faster` };
   }
 }
 
-/** "Priya, Theo and 12 others liked this". */
+/** Who liked it: "Priya, Theo +12". */
 export function likedLine(names: string[], total: number): string {
   const shown = names.slice(0, 2);
-  const more = total - shown.length;
-  if (!shown.length) return `${total} ${total === 1 ? "like" : "likes"}`;
-  const who = more > 0 ? `${shown.join(", ")} and ${more} ${more === 1 ? "other" : "others"}` : shown.join(" and ");
-  return `${who} liked this`;
-}
-
-export function noteLine(n: Note, sys: UnitSystem): string {
-  switch (n.kind) {
-    case "allUp": return `${n.name}: every set beat last time${n.reps === 1 ? " by a rep" : n.reps ? ` by ${n.reps} reps` : ""}.`;
-    case "matched": return `${n.name}: matched last time.`;
-    case "topSet": {
-      const f = (s: LadderSet) => (n.bodyweight && !s.kg ? count(s.reps, "rep") : setLabel(s, n.bodyweight, sys));
-      return `${n.name}: top set ${f(n.set)}, up from ${f(n.prev)}.`;
-    }
-    case "pace": {
-      const d = Math.round(perUnit(n.diffSecPerKm, sys));
-      if (d === 0) return `Same pace as your last ${n.noun}.`;
-      return `${Math.abs(d)}\u00a0s/${distanceUnit(sys)} ${d < 0 ? "faster" : "slower"} than your last ${n.noun}.`;
-    }
-  }
+  if (!shown.length) return String(total);
+  return `${shown.join(", ")}${total > shown.length ? ` +${total - shown.length}` : ""}`;
 }
 
 /** A test result as it was captured. */

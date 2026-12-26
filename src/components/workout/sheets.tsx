@@ -33,26 +33,32 @@ export function platesText(weight: number, bar: number, sys: UnitSystem): string
   return `${groups.join(" + ")} each side${short}`;
 }
 
+/** One end of the bar with its plates in the order they go on. `k` shrinks it, and small it has no room for numbers. */
+export function Plates({ each, sys, k = 1 }: { each: number[]; sys: UnitSystem; k?: number }) {
+  const heaviest = sys === "imperial" ? 45 : 25;
+  return (
+    <span aria-hidden style={{ ...nums, display: "flex", alignItems: "center", gap: 3 * k }}>
+      <span style={{ width: 56 * k, height: 8 * k, marginRight: -3 * k, background: C.overlay2 }} />
+      <span style={{ width: 8 * k, height: 28 * k, borderRadius: 2 * k, background: C.ghost }} />
+      {each.map((p, i) => {
+        const size = Math.sqrt(p / heaviest);
+        return <span key={i} style={{ display: "grid", placeItems: "center", flexShrink: 0, width: (16 + 14 * size) * k, height: (34 + 92 * size) * k, borderRadius: 4 * k, background: C.ghost, color: C.ink, fontSize: 13, fontWeight: 600 }}>{k === 1 && p >= 10 ? p : ""}</span>;
+      })}
+      <span style={{ flex: 1, minWidth: 56 * k, height: 14 * k, marginLeft: -3 * k, background: C.overlay2 }} />
+    </span>
+  );
+}
+
 export function PlateSheet({ exerciseId, weight, onClose }: { exerciseId: string; weight: number; onClose: () => void }) {
   const s = usePeak();
   const sys = s.data.unitSystem, unit = weightUnit(sys);
   const bar = barFor(s.data, exerciseId);
   const { each } = platesFor(weight, bar, sys);
   const step = sys === "imperial" ? 5 : 2.5;
-  const big = sys === "imperial" ? 45 : 25;
   return (
     <Sheet title={`${weight}\u00a0${unit}`} onClose={onClose}>
       <p style={{ ...proseStyle, ...nums, margin: "-10px 0 16px" }}>{platesText(weight, bar, sys)}</p>
-      {/* One end of the bar, plates in the order they go on. */}
-      <div aria-hidden style={{ ...panelStyle, ...nums, display: "flex", alignItems: "center", gap: 3, height: 164, padding: 0, overflow: "hidden" }}>
-        <span style={{ width: 56, height: 8, marginRight: -3, background: C.overlay }} />
-        <span style={{ width: 8, height: 28, borderRadius: 2, background: C.overlay2 }} />
-        {each.map((p, i) => {
-          const size = Math.sqrt(p / big);
-          return <span key={i} style={{ display: "grid", placeItems: "center", flexShrink: 0, width: 16 + 14 * size, height: 34 + 92 * size, borderRadius: 4, background: C.overlay2, color: C.ink, fontSize: 13, fontWeight: 600 }}>{p >= 10 ? p : ""}</span>;
-        })}
-        <span style={{ flex: 1, height: 14, marginLeft: -3, background: C.overlay }} />
-      </div>
+      <div style={{ ...panelStyle, display: "grid", alignItems: "center", height: 164, padding: 0, overflow: "hidden" }}><Plates each={each} sys={sys} /></div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 48, marginTop: 14, fontSize: 16, fontWeight: 560, color: C.ink }}>
         Bar
         <Stepper label="bar weight" w={64} value={`${bar}\u00a0${unit}`} onStep={(by) => s.setBar(exerciseId, weightToKg(Math.max(0, Math.min(60, bar + by * step)), sys))} />
@@ -105,7 +111,6 @@ export function ReorderSheet({ list, onMove, onClose }: { list: LiveExercise[]; 
 export function SupersetSheet({ list, of, onPick, onClose }: { list: LiveExercise[]; of: LiveExercise; onPick: (id: string) => void; onClose: () => void }) {
   return (
     <Sheet title="Superset with" onClose={onClose}>
-      <p style={{ ...proseStyle, margin: "-10px 0 8px" }}>Done back to back with {nameOf(of)}. You rest once both are done.</p>
       {list.filter((e) => e !== of).map((e) => (
         <button key={e.id} type="button" className="pk-press" onClick={() => { onClose(); onPick(e.id); }} style={{ ...plain, display: "flex", alignItems: "center", width: "100%", minHeight: 54 }}>
           <RowText title={nameOf(e)} sub={setsOf(e)} />

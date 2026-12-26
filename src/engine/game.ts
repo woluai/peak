@@ -7,7 +7,7 @@
 // session and the objectives it met are stored on it (`award`), so editing the plan
 // later can't change what a past session was.
 
-import type { BuildSnapshot, DimensionId, ExerciseEntry, LeafId, LeafScore, Objective, PeakData, Projection, RoutineDef, Session, SessionAward, UnitSystem, WeeklyPlan, WeeklyPlanItem, WorkoutType } from "../types";
+import type { BuildSnapshot, DimensionId, ExerciseEntry, LeafId, LeafScore, Objective, PeakData, Projection, RoutineDef, Session, SessionAward, UnitSystem, WeeklyPlan, WeeklyPlanItem } from "../types";
 import { LEAF_BY_ID } from "../data/capabilityTree";
 import { lookupCohortDist } from "../data/distributions";
 import { EXERCISE_BY_ID } from "../data/exercises";
@@ -53,8 +53,6 @@ export const STATS: StatDef[] = [
 ];
 export const STAT_BY_ID = Object.fromEntries(STATS.map((s) => [s.id, s])) as Record<StatId, StatDef>;
 export const statOfLeaf = (leafId: LeafId): StatDef | null => STATS.find((s) => s.dimension === LEAF_BY_ID[leafId]?.dimension) ?? null;
-/** The stat a kind of workout trains, for the word beside an objective. */
-export const STAT_OF_TYPE: Record<WorkoutType, StatId | null> = { Gym: "strength", Cardio: "stamina", Mobility: "mobility", Sport: null };
 
 export type Standing = { overall: number | null; stats: Record<StatId, number | null> };
 const to100 = (v: number | null | undefined): number | null => (v == null ? null : Math.round(v * 100));
@@ -228,6 +226,9 @@ export function planItemText(item: WeeklyPlanItem, own: RoutineDef[]): { title: 
   return { title: r.name, detail: `${r.exercises.length} exercise${r.exercises.length === 1 ? "" : "s"}` };
 }
 
+/** "about 13 km, about 1 h 25" is shown as "13 km · 1 h 25". What's stored stays as typed. */
+export const planFacts = (detail?: string) => detail?.replace(/\babout (?=\d)/gi, "").replace(/, (?=\d)/g, " · ");
+
 // ── The plan ─────────────────────────────────────────────────────────────────
 const keyDate = (key: string) => {
   const [y, m, d] = key.split("-").map(Number);
@@ -255,10 +256,6 @@ function askedFor(day: string, prior: Session[], plan: WeeklyPlan | null): Sessi
   }
   return null;
 }
-
-/** Whether training now would make up a missed day although nothing is planned today. */
-export const canMakeUp = (data: PeakData, now: Date): boolean =>
-  !data.weeklyPlan?.days[mondayIndex(now)]?.length && askedFor(localDayKey(now), data.sessions, data.weeklyPlan) === "makeup";
 
 const entrySets = (entries: ExerciseEntry[], exerciseId: string) => setsOf({ entries } as Session, exerciseId);
 

@@ -1,8 +1,7 @@
 // Peak — what the exercise page knows beyond the log itself: the muscles an exercise works, and where
 // its numbers are heading. PURE.
 
-import type { ExerciseDef, MuscleGroup, MuscleRegion } from "../types";
-import { groupHasSubRegions, regionLabel, regionSharesForExercise } from "../data/muscleRegions";
+import type { ExerciseDef, MuscleGroup } from "../types";
 import { muscleLabel } from "../data/exerciseCatalog";
 
 /** What the page opens on: an exercise, or runs like one of yours. */
@@ -10,44 +9,10 @@ export type ExerciseDetailSpec =
   | { kind: "strength"; exerciseId: string }
   | { kind: "cardio"; sessionId: string; cardioId: string };
 
-// ── Muscles ──────────────────────────────────────────────────────────────────
-// Granular "muscles worked" breakdown — each group the exercise trains, with its share
-// of the lift and the within-group split across anatomical sub-regions (lower vs upper
-// chest, long vs lateral triceps head…). Derived from the same attribution coefficients
-// the scoring engine uses, so it never claims more work than the lift actually does.
-export type RegionShare = { id: MuscleRegion; label: string; share: number };
-export type MuscleWorked = {
-  group: MuscleGroup;
-  label: string;
-  share: number;            // group's share of the whole lift (0..1)
-  primary: boolean;         // a primary mover for this exercise
-  regions: RegionShare[];   // within-group split (sums to 1); [] for non-subdividing groups
-};
-
-/** Ordered (heaviest first) muscle-by-region breakdown for an exercise. */
-export function buildMusclesWorked(ex: ExerciseDef): MuscleWorked[] {
-  const primary = new Set(ex.primaryMuscles);
-  const groups = (Object.keys(ex.muscleWeights) as MuscleGroup[])
-    .filter((g) => (ex.muscleWeights[g] ?? 0) > 0)
-    .sort((a, b) => (ex.muscleWeights[b] ?? 0) - (ex.muscleWeights[a] ?? 0));
-  return groups.map((g) => {
-    let regions: RegionShare[] = [];
-    if (groupHasSubRegions(g)) {
-      const split = regionSharesForExercise(ex, g);
-      regions = (Object.keys(split) as MuscleRegion[])
-        .map((id) => ({ id, label: regionLabel(id), share: split[id] ?? 0 }))
-        .filter((r) => r.share > 0)
-        .sort((a, b) => b.share - a.share);
-    }
-    return {
-      group: g,
-      label: muscleLabel(g),
-      share: ex.muscleWeights[g] ?? 0,
-      primary: primary.has(g),
-      regions,
-    };
-  });
-}
+/** The muscles an exercise works and each one's share of it, the most worked first. */
+export const buildMusclesWorked = (ex: ExerciseDef) =>
+  (Object.entries(ex.muscleWeights) as [MuscleGroup, number][]).filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1])
+    .map(([group, share]) => ({ group, label: muscleLabel(group), share }));
 
 // ── Where it's heading ───────────────────────────────────────────────────────
 const DAY = 86_400_000, RECENT = 92, MOST = 0.12, LEAST = 0.5;

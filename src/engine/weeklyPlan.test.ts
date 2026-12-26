@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { BUILTIN_ROUTINES } from "../data/routines";
+import { routineMuscles } from "./sessionDetail";
 import { backToBack, matchItems, missedLately, moveItem, planGrid, weekStreak } from "./weeklyPlan";
 import { localDayKey } from "../utils/date";
 import type { Session, WeeklyPlan, WeeklyPlanItem } from "../types";
@@ -77,5 +79,11 @@ describe("backToBack", () => {
   });
   test("a day between, or different muscles, is fine", () => {
     expect(backToBack(w({ 0: [legs], 1: [push], 2: [legs] })).some(Boolean)).toBe(false);
+  });
+  test("the ready-made routines that overlap, and the ones that don't", () => {
+    const day = (id: string) => [routineMuscles(BUILTIN_ROUTINES.find((r) => r.id === `routine.${id}`)!)];
+    const next = (a: string, b: string) => backToBack([day(a), day(b), [], [], [], [], []])[0];
+    expect(["push", "pull", "fullbody"].map((x) => !!next(x, "upper"))).toEqual([true, true, true]);
+    expect([next("push", "pull"), next("pull", "legs"), next("legs", "push"), next("upper", "lower")]).toEqual([null, null, null, null]);
   });
 });

@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { EXERCISE_BY_ID } from "../../data/exercises";
-import { labelStyle } from "../../components/ui";
 import { Icon } from "../../components/Icon";
 import { C } from "../../theme";
 import { loadFit } from "./fit";
@@ -118,7 +117,6 @@ export default function LiftFigure({ exerciseId, onFail }: { exerciseId: string;
   return (
     <div style={{ position: "relative", height: "100%" }}>
       <div ref={host} role="img" aria-label={`${ex.name}, shown rep by rep`} style={{ height: "100%" }} />
-      <div style={{ ...labelStyle, position: "absolute", left: 24, bottom: 14, pointerEvents: "none" }}>Drag to turn</div>
       <button
         className="pk-press"
         onClick={() => setPlaying(!playing)}

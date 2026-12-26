@@ -3,14 +3,14 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { usePeak, usualTitle } from "../store";
 import { C } from "../theme";
-import { GhostButton, PrimaryButton, Section, Sheet, Stepper, heroNum, nums, proseStyle, unitStyle } from "./ui";
+import { GhostButton, Info, PrimaryButton, Section, Sheet, Stepper, heroNum, labelStyle, nums, proseStyle, unitStyle } from "./ui";
 import { Choice, Menu, MenuItem } from "./Menu";
 import { Page } from "./Page";
 import { Icon } from "./Icon";
 import { CheckRow, LinkRow, RowText } from "./list";
 import { ExercisePickerModal } from "./ExercisePickerModal";
 import { MEASURES } from "./Body";
-import { count, fmtDay, fmtShort } from "./feed/format";
+import { count, fmtShort } from "./feed/format";
 import { muscleLabel } from "../data/exerciseCatalog";
 import { holds, readHevy, withHevy, writeHevy, type NameMatch } from "../data/hevy";
 import { readBackup } from "../data/migration";
@@ -22,7 +22,7 @@ import { pickText, pickTexts, saveText } from "../utils/file";
 import { MAX_REST, REST_STEP, Z_INDEX } from "../constants/ui";
 import type { PeakData, UnitSystem } from "../types";
 
-const UNITS: [UnitSystem, string][] = [["metric", "Kilograms and kilometres"], ["imperial", "Pounds and miles"]];
+const UNITS: [UnitSystem, string, string][] = [["metric", "kg, km", "Kilograms and kilometers"], ["imperial", "lb, mi", "Pounds and miles"]];
 
 export function Settings() {
   const s = usePeak();
@@ -39,7 +39,7 @@ function Main() {
     const text = await pickText(".json,application/json");
     if (text == null) return;
     const next = readBackup(text);
-    setSaid(next ? null : <span style={{ color: C.error }}>That file isn't a backup from Peak.</span>);
+    setSaid(next ? null : <span style={{ color: C.error }}>Not a backup from Peak</span>);
     if (next) s.set({ restoring: next });
   };
   const backUp = async () => {
@@ -53,63 +53,68 @@ function Main() {
     const { data, added, had } = withRuns(s.data, found), bad = texts.length - found.length;
     if (added) s.replaceData(data, `${count(added, "run")} imported`);
     setSaid([
-      had && `${count(had, "run")} already here.`,
-      bad && `${count(bad, "file")} couldn't be read. A run needs to be a .gpx file with the time at each point.`,
-    ].filter(Boolean).join(" ") || null);
+      had && `${count(had, "run")} already here`,
+      bad && `${count(bad, "file")} skipped: needs GPX with times`,
+    ].filter(Boolean).join(". ") || null);
   };
   const { native } = s.recorder ?? {};
   return (
-    <Page z={Z_INDEX.page} back="You" onBack={() => s.set({ settingsOpen: false })} title="Settings">
-      <div style={{ marginTop: 12 }}>
-        <Choice label="Units" value={UNITS.find(([id]) => id === unitSystem)![1]}>
-          {UNITS.map(([id, name]) => <MenuItem key={id} checked={id === unitSystem} onClick={() => s.setUnitSystem(id)}>{name}</MenuItem>)}
-        </Choice>
-      </div>
-      <Section name="During a workout" top={32}>
+    <Page z={Z_INDEX.page} onBack={() => s.set({ settingsOpen: false })} title="Settings">
+      <Choice label="Units" value={UNITS.find(([id]) => id === unitSystem)![1]}>
+        {UNITS.map(([id, , name]) => <MenuItem key={id} checked={id === unitSystem} onClick={() => s.setUnitSystem(id)}>{name}</MenuItem>)}
+      </Choice>
+      <Section name="Workout" top={24}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 48 }}>
-          <RowText title="Rest between sets" sub="Each exercise can have its own" />
+          <RowText title="Rest timer" />
           <Stepper label="rest" value={settings.restSec ? fmtClock(settings.restSec) : "Off"} onStep={(by) => s.setSettings({ restSec: Math.max(0, Math.min(MAX_REST, settings.restSec + by * REST_STEP)) })} />
         </div>
-        <CheckRow on={settings.restSound} onClick={() => s.setSettings({ restSound: !settings.restSound })} title="Sound when rest is over" />
-        <CheckRow on={settings.keepAwake} onClick={() => s.setSettings({ keepAwake: !settings.keepAwake })} title="Keep the screen on" />
-        <CheckRow on={settings.rpe} onClick={() => s.setSettings({ rpe: !settings.rpe })} title="RPE column" sub="How hard each set felt, from 1 to 10" />
+        <CheckRow on={settings.restSound} onClick={() => s.setSettings({ restSound: !settings.restSound })} title="Rest sound" />
+        <CheckRow on={settings.keepAwake} onClick={() => s.setSettings({ keepAwake: !settings.keepAwake })} title="Keep screen on" />
+        <CheckRow on={settings.rpe} onClick={() => s.setSettings({ rpe: !settings.rpe })} title="RPE column" sub="Effort, 1 to 10" />
       </Section>
-      <Section name="Running">
-        {s.recorder && <CheckRow on={settings.autoPause} onClick={() => s.setSettings({ autoPause: !settings.autoPause })} title="Pause when I stop" />}
+      <Section name="Running" top={32}>
+        {s.recorder && <CheckRow on={settings.autoPause} onClick={() => s.setSettings({ autoPause: !settings.autoPause })} title="Auto-pause" />}
         {native && <CheckRow on={settings.runVoice} onClick={() => s.setSettings({ runVoice: !settings.runVoice })} title={`Say each ${unitSystem === "imperial" ? "mile" : "kilometer"}`} />}
-        <CheckRow on={settings.streets} onClick={() => s.setSettings({ streets: !settings.streets })} title="Streets on maps" sub="The map services see which areas you look at, replays included" />
+        <CheckRow on={settings.streets} onClick={() => s.setSettings({ streets: !settings.streets })} title="Streets on maps" sub="Map servers see the area" />
       </Section>
-      <Section name="Your data">
-        <p style={{ ...proseStyle, marginTop: -4 }}>{sessions.length ? `Your ${count(sessions.length, "workout")} ${sessions.length === 1 ? "is" : "are"} kept on this device and nowhere else. A backup is one file with everything in it.` : "What you log is kept on this device and nowhere else."}</p>
-        {s.saveFailed && <p role="alert" style={{ ...proseStyle, color: C.error }}>Storage here is full, so your latest changes aren't saved. Back up before you close Peak.</p>}
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
-          <GhostButton onClick={() => void backUp()}>Back up</GhostButton>
-          <GhostButton onClick={() => void restore()}>Restore</GhostButton>
-          <GhostButton onClick={() => void keep(`peak-workouts-${localDayKey()}.csv`, writeHevy(sessions, unitSystem), "text/csv")}>Export as CSV</GhostButton>
-        </div>
-        <p aria-live="polite" style={{ ...proseStyle, margin: said ? "10px 0 0" : 0, overflowWrap: "anywhere" }}>{said}</p>
-        <div style={{ marginTop: 10 }}><LinkRow onClick={() => s.set({ importOpen: true })}>Import from Hevy</LinkRow><LinkRow onClick={() => void addRuns()}>Import runs from GPX files</LinkRow></div>
+      <Section name="Data" top={32}>
+        <p style={{ ...proseStyle, margin: "-6px 0 6px" }}>Everything stays on this device</p>
+        {s.saveFailed && <p role="alert" style={{ ...proseStyle, margin: "0 0 6px", color: C.error }}>Storage is full. Back up before closing Peak.</p>}
+        <p aria-live="polite" style={{ ...proseStyle, margin: said ? "0 0 6px" : 0, color: C.ink, overflowWrap: "anywhere" }}>{said}</p>
+        <LinkRow onClick={() => void backUp()}>Back up</LinkRow>
+        <LinkRow onClick={() => void restore()}>Restore</LinkRow>
+        <LinkRow onClick={() => void keep(`peak-workouts-${localDayKey()}.csv`, writeHevy(sessions, unitSystem), "text/csv")}>Export CSV</LinkRow>
+        <LinkRow onClick={() => s.set({ importOpen: true })}>Import from Hevy</LinkRow>
+        <LinkRow onClick={() => void addRuns()}>Import GPX runs</LinkRow>
       </Section>
       {s.restoring && <Restore next={s.restoring} />}
     </Page>
   );
 }
 
-/** What a log holds: "26 workouts, 2 routines and 14 weigh-ins, the latest workout on Thu Dec 17". */
-function holding(d: PeakData): string {
-  const parts = [count(d.sessions.length, "workout"), d.routines.length && count(d.routines.length, "routine"), d.customExercises.length && `${count(d.customExercises.length, "exercise")} of your own`, d.measurements.length && count(d.measurements.length, "body measurement")].filter(Boolean) as string[];
-  const last = parts.pop();
-  return `${parts.length ? `${parts.join(", ")} and ${last}` : last}${d.sessions.length ? `. The latest workout is from ${fmtDay(d.sessions[0].createdAt)}` : ""}.`;
-}
+const HOLDS: [string, (d: PeakData) => number][] = [
+  ["Workouts", (d) => d.sessions.length], ["Routines", (d) => d.routines.length],
+  ["Own exercises", (d) => d.customExercises.length], ["Measurements", (d) => d.measurements.length],
+];
 
 function Restore({ next }: { next: PeakData }) {
   const s = usePeak();
   const close = () => s.set({ restoring: null });
+  const last = (d: PeakData) => (d.sessions.length ? fmtShort(d.sessions[0].createdAt) : "–");
+  const rows = HOLDS.map(([name, of]) => [name, of(s.data), of(next)] as const).filter(([, now, then]) => now || then);
   return (
-    <Sheet title="Restore this backup?" onClose={close}>
-      <p style={{ ...proseStyle, margin: 0 }}><b style={{ fontWeight: 600, color: C.ink }}>In the backup:</b> {holding(next)}</p>
-      <p style={proseStyle}><b style={{ fontWeight: 600, color: C.ink }}>Here now, to be replaced:</b> {holding(s.data)}</p>
-      <PrimaryButton style={{ marginTop: 22 }} onClick={() => { s.replaceData(next, "Backup restored"); close(); }}>Replace with the backup</PrimaryButton>
+    <Sheet title="Restore backup" onClose={close}>
+      <div role="table" aria-label="Here now and in the backup" style={{ ...nums, display: "grid", gridTemplateColumns: "1fr auto auto", columnGap: 28, rowGap: 10, fontSize: 16 }}>
+        {[["", "Here", "Backup"] as const, ...rows, ["Latest", last(s.data), last(next)] as const].map(([name, now, then], i) => (
+          <div role="row" key={i} style={{ display: "contents", ...(i ? {} : labelStyle) }}>
+            <span role="rowheader" style={{ color: C.inkDust }}>{name}</span>
+            <span role="cell" style={{ textAlign: "right", color: C.inkWorn }}>{now}</span>
+            <span role="cell" style={{ textAlign: "right", color: i ? C.ink : C.inkWorn, fontWeight: i ? 600 : 430 }}>{then}</span>
+          </div>
+        ))}
+      </div>
+      <p style={{ ...proseStyle, marginTop: 20 }}>Replaces what's here</p>
+      <PrimaryButton style={{ marginTop: 12 }} onClick={() => { s.replaceData(next, "Backup restored"); close(); }}>Restore</PrimaryButton>
     </Sheet>
   );
 }
@@ -146,35 +151,29 @@ function FromHevy() {
 
   return (
     <>
-      <Page z={Z_INDEX.page} back="Settings" onBack={close} title="Import from Hevy"
-        foot={n ? <PrimaryButton onClick={add}>Import {count(n, what)}</PrimaryButton> : <PrimaryButton onClick={() => void choose()}>{importFile == null ? "Choose file" : "Choose another file"}</PrimaryButton>}>
+      <Page z={Z_INDEX.page} onBack={close} title="Import from Hevy"
+        aside={<Info title="Hevy files"><p style={{ ...proseStyle, margin: 0 }}>Every set keeps its weight, reps, kind and RPE. Workouts keep their date, length, supersets and notes. Hevy's file has no routines or photos. Body measurements are a second file, imported the same way. Exercises Peak doesn't have are added as yours, and you can tap one to swap it.</p></Info>}
+        foot={n ? <PrimaryButton onClick={add}>Import {count(n, what)}</PrimaryButton> : <PrimaryButton onClick={() => void choose()}>{importFile == null ? "Choose file" : "Choose another"}</PrimaryButton>}>
         {importFile == null ? (
-          <>
-            <p style={proseStyle}>In Hevy, open Settings, then Export & Import Data, and export your workouts. Choose that file here.</p>
-            <p style={proseStyle}>Every set comes with its weight, reps, kind and RPE, and every workout with its date, length, supersets and notes. Hevy's file has no routines or photos in it.</p>
-            <p style={proseStyle}>Body measurements are a second file. It goes in the same way.</p>
-          </>
+          <p style={proseStyle}>In Hevy: Settings › Export & Import Data</p>
         ) : !f ? (
-          <p role="alert" style={{ ...proseStyle, color: C.error }}>That isn't a file from Hevy. It should end in .csv and hold your workouts or your measurements.</p>
+          <p role="alert" style={{ ...proseStyle, color: C.error }}>Not a file from Hevy</p>
         ) : (
           <>
-            {n ? (
-              <>
-                <div style={{ marginTop: 20 }}><span style={heroNum(40)}>{n.toLocaleString()}</span> <span style={unitStyle}>new {what}{n === 1 ? "" : "s"}</span></div>
-                <p style={{ ...proseStyle, ...nums }}>{[...new Set([fmtShort(from), fmtShort(to)])].join(" to ")}{f.kind === "body" && `: ${MEASURES.filter(([id]) => f.measurements.some((m) => m.values[id] != null)).map(([, label]) => label.toLowerCase()).join(", ")}`}.</p>
-              </>
-            ) : <p style={proseStyle}>{f.had ? `Everything in this file is already here: ${count(f.had, what)}.` : "There's nothing in this file to add."}</p>}
-            {n > 0 && f.had > 0 && <p style={proseStyle}>{count(f.had, what)} already here {f.had === 1 ? "stays" : "stay"} as {f.had === 1 ? "it is" : "they are"}.</p>}
-            {f.bad > 0 && <p style={proseStyle}>{count(f.bad, what)} can't be added, because Peak can't read the date.</p>}
+            <div style={{ ...nums, marginTop: 20 }}>
+              {n || f.had ? <><span style={heroNum(40)}>{(n || f.had).toLocaleString()}</span> <span style={unitStyle}>{n ? `new ${what}${n === 1 ? "" : "s"}` : "already here"}</span></> : <span style={unitStyle}>Nothing to add</span>}
+            </div>
+            {n > 0 && <p style={{ ...proseStyle, ...nums }}>{[...new Set([fmtShort(from), fmtShort(to)])].join(" to ")}{f.kind === "body" && <><br />{MEASURES.filter(([id]) => f.measurements.some((m) => m.values[id] != null)).map(([, label], i) => (i ? label.toLowerCase() : label)).join(", ")}</>}</p>}
+            {n > 0 && f.had > 0 && <p style={{ ...proseStyle, ...nums }}>{f.had.toLocaleString()} already here, unchanged</p>}
+            {f.bad > 0 && <p style={proseStyle}>{count(f.bad, what)} skipped: unreadable date</p>}
             {own.length > 0 && (
-              <Section name="Added as your own exercises" aside={own.length} top={32}>
-                <p style={{ ...proseStyle, marginTop: -4, marginBottom: 6 }}>Peak doesn't have these. Tap one to use an exercise it does have.</p>
+              <Section name="New exercises" aside={own.length} top={32}>
                 {own.map(row)}
               </Section>
             )}
             {matched.length > 0 && (
-              <Section name="Matched to Peak's exercises" aside={matched.length} top={32}>
-                {all ? matched.map(row) : <GhostButton onClick={() => setAll(true)}>See all {matched.length}</GhostButton>}
+              <Section name="Matched" aside={matched.length} top={32}>
+                {all ? matched.map(row) : <GhostButton onClick={() => setAll(true)}>Show all</GhostButton>}
               </Section>
             )}
           </>

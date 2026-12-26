@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
-import { muscleSets, periods } from "./history";
+import { partShares, periods } from "./history";
+import { muscleSets } from "./sessionDetail";
+import { ALL_MUSCLES } from "../data/capabilityTree";
 import type { Session } from "../types";
 
 const lift = (day: string, exerciseId: string, sets: number, min = 60): Session => ({
@@ -15,9 +17,21 @@ test("weeks and months run from the first workout to now, empty ones too", () =>
   expect(periods([], "week", new Date(2026, 11, 18))).toHaveLength(1);
 });
 
-test("a set is whole for the muscle it's for and half for one that helps", () => {
-  const got = muscleSets([lift("2026-12-16", "barbell-bench-press", 4), lift("2026-12-01", "barbell-bench-press", 9)], "2026-12-10");
-  expect(got[0]).toMatchObject({ group: "chest", sets: 4 });
-  expect(got.find((m) => m.group === "triceps")?.sets).toBe(2);
+test("a set is whole for the muscle it's for and half for one that helps, and so is the weight", () => {
+  const got = muscleSets([lift("2026-12-16", "barbell-bench-press", 4), lift("2026-12-14", "incline-bench-press", 2)]);
+  const of = (m: string) => got.find((x) => x.group === m)!;
+  expect(got[0]).toMatchObject({ group: "chest", sets: 6, volumeKg: 3000, from: [{ exerciseId: "barbell-bench-press", sets: 4 }, { exerciseId: "incline-bench-press", sets: 2 }] });
+  // Front delts help the bench press and share the work of the incline.
+  expect(of("front_delt")).toMatchObject({ sets: 4, volumeKg: 2000 });
+  expect(of("triceps")).toMatchObject({ sets: 3, volumeKg: 1500 });
   expect(got.reduce((n, m) => n + m.share, 0)).toBeCloseTo(1);
+  expect(muscleSets([])).toEqual([]);
+});
+
+test("every muscle belongs to one part of the body", () => {
+  const each = ALL_MUSCLES.map((group) => ({ group, label: "", share: 1 / ALL_MUSCLES.length }));
+  const parts = partShares(each);
+  expect(parts).toHaveLength(9);
+  expect(parts.reduce((n, p) => n + p.share, 0)).toBeCloseTo(1);
+  expect(partShares([])[0]).toEqual({ name: "Chest", share: 0 });
 });

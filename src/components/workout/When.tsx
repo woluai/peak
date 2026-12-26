@@ -24,8 +24,8 @@ export function WhenFields({ value: { start, min }, onChange, took = true }: { v
   return (
     <div>
       <Line label="Date"><input className="pk-cell" type="date" max={localDayKey()} value={day} onChange={(e) => move(e.target.value, time)} style={field} /></Line>
-      <Line label={took ? "Started at" : "Time"}><input className="pk-cell" type="time" value={time} onChange={(e) => move(day, e.target.value)} style={field} /></Line>
-      {took && <Line label="Took">
+      <Line label={took ? "Start" : "Time"}><input className="pk-cell" type="time" value={time} onChange={(e) => move(day, e.target.value)} style={field} /></Line>
+      {took && <Line label="Length">
         {min != null && min >= 60 && <span style={{ ...nums, fontSize: 15, fontWeight: 430, color: C.inkWorn }}>{joinFig(figMin(min))}</span>}
         <input className="pk-cell" inputMode="numeric" value={min ?? ""} placeholder="–" onFocus={(e) => e.currentTarget.select()} onChange={(e) => { const n = parseInt(e.target.value.replace(/\D/g, ""), 10); onChange({ start, min: n > 0 ? Math.min(n, 1440) : null }); }} style={{ ...field, width: 64, textAlign: "center" }} />
         <span style={{ fontSize: 15, fontWeight: 430, color: C.inkDust }}>min</span>

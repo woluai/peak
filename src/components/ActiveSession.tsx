@@ -11,7 +11,6 @@ import { ExerciseList } from "./workout/ExerciseList";
 import { EffortTimer, LEAD_MS } from "./workout/EffortTimer";
 import { SaveWorkout } from "./workout/SaveWorkout";
 import { readySound, useAwake, useNow, useRingAt } from "./workout/live";
-import { count, figKg, joinFig } from "./feed/format";
 import { findRoutine, isMet, objectivesFor } from "../engine/game";
 import { afterSet, doneSets, hintsFor, lastTime, markName, secOf, setMarks, tally, withHint } from "../engine/workoutDraft";
 import { EXERCISE_BY_ID } from "../data/exercises";
@@ -57,7 +56,8 @@ function Live({ a }: { a: Session }) {
   const sys = data.unitSystem;
   const [scrolled, setScrolled] = useState(false);
   const [saving, setSaving] = useState(false);
-  const { done, all, volumeKg } = tally(a.exercises, sys, data.biometric?.build.bodyweightKg ?? null, true);
+  const { done, all } = tally(a.exercises, sys, null, true);
+  const everything = done > 0 && a.exercises.every((e) => e.sets.every((st) => st.done));
   const resting = a.restEndsAt != null;
 
   const objectives = useMemo(() => {
@@ -65,7 +65,6 @@ function Live({ a }: { a: Session }) {
     return routine ? objectivesFor(routine, data.sessions, sys) : [];
   }, [a.routineId, data.routines, data.sessions, sys]);
   const goals = objectives.map((objective) => ({ objective, met: isMet(objective, doneSets(a.exercises, objective.exerciseId, sys)) }));
-  const met = goals.filter((g) => g.met).length;
 
   const rest = (sec: number) => ({ restSec: sec, restEndsAt: sec > 0 ? Date.now() + sec * 1000 : null });
   /** Ticked: rest starts, unless this set runs straight into the next one. */
@@ -92,7 +91,8 @@ function Live({ a }: { a: Session }) {
     else tick(e, { ...withHint(st, hintsFor(e, lastTime(e.exerciseId, data.sessions), sys)[at]), done: true });
   };
 
-  const finish = <PrimaryButton onClick={() => setSaving(true)} disabled={done === 0}>{done ? "Finish workout" : "Tick a set to finish"}</PrimaryButton>;
+  // Coral once everything is ticked; until then it can be pressed but stays quiet.
+  const finish = <PrimaryButton onClick={() => setSaving(true)} disabled={!done} style={done && !everything ? { background: C.fill, color: C.ink } : undefined}>Finish workout</PrimaryButton>;
   return (
     <div style={{ position: "absolute", inset: 0, zIndex: Z_INDEX.activeSession, background: C.ground, color: C.ink, display: "flex", flexDirection: "column", animation: "sheetUp .28s cubic-bezier(.2,.8,.2,1)" }}>
       <div style={{ flexShrink: 0, position: "relative", zIndex: 1, padding: "max(54px, calc(env(safe-area-inset-top) + 8px)) 24px 8px", boxShadow: scrolled ? `0 1px 0 ${C.hair}` : "none" }}>
@@ -100,31 +100,26 @@ function Live({ a }: { a: Session }) {
           <button type="button" className="pk-press" onClick={() => s.set({ activeOpen: false })} aria-label="Minimize" style={{ display: "grid", placeItems: "center", width: 32, height: 32, padding: 0, border: "none", borderRadius: radius.md, background: C.fill, color: C.inkDust, cursor: "pointer" }}>
             <Icon name="down" size={18} />
           </button>
+          <Elapsed since={a.startedAt} />
           <span style={{ marginRight: -8 }}>
             <Menu label="Workout options" width={248}>
-              <MenuItem onClick={() => { readySound(); s.editActive((x) => ({ ...x, ...rest(data.settings.restSec) })); }}>Start a rest</MenuItem>
-              <MenuItem checked={data.settings.restSound} onClick={() => { readySound(); s.setSettings({ restSound: !data.settings.restSound }); }}>Sound when rest is over</MenuItem>
-              <MenuItem checked={data.settings.keepAwake} onClick={() => s.setSettings({ keepAwake: !data.settings.keepAwake })}>Keep the screen on</MenuItem>
+              <MenuItem onClick={() => { readySound(); s.editActive((x) => ({ ...x, ...rest(data.settings.restSec) })); }}>Start rest</MenuItem>
+              <MenuItem checked={data.settings.restSound} onClick={() => { readySound(); s.setSettings({ restSound: !data.settings.restSound }); }}>Rest sound</MenuItem>
+              <MenuItem checked={data.settings.keepAwake} onClick={() => s.setSettings({ keepAwake: !data.settings.keepAwake })}>Keep screen on</MenuItem>
+              <MenuItem checked={sys === "imperial"} onClick={() => s.setUnitSystem(sys === "imperial" ? "metric" : "imperial")}>Pounds and miles</MenuItem>
               <MenuItem danger onClick={s.discardSession}>Discard workout</MenuItem>
             </Menu>
           </span>
         </div>
-        <div style={{ ...nums, display: "flex", justifyContent: "space-between", gap: 12, marginTop: 12, fontSize: 15, color: C.inkDust }}>
-          <span>{[all > 0 && `${done} of ${count(all, "set")}`, volumeKg > 0 && joinFig(figKg(volumeKg, sys))].filter(Boolean).join(" · ")}</span>
-          <Elapsed since={a.startedAt} />
+        <div style={{ marginTop: 12 }}>
+          <TitleInput value={a.title} onChange={(title) => s.editActive((x) => ({ ...x, title }))} placeholder="Workout" label="Workout title" />
+        </div>
+        <div role="progressbar" aria-label="Sets done" aria-valuemin={0} aria-valuemax={all} aria-valuenow={done} style={{ height: 4, marginTop: 10, borderRadius: 2, background: C.hair, overflow: "hidden" }}>
+          <div style={{ height: "100%", background: C.accent, transformOrigin: "left", transform: `scaleX(${all ? done / all : 0})` }} />
         </div>
       </div>
 
       <div onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)} style={{ flex: 1, overflowY: "auto", overflowX: "hidden", padding: "0 24px 32px" }}>
-        <TitleInput value={a.title} onChange={(title) => s.editActive((x) => ({ ...x, title }))} placeholder="Workout" label="Workout title" />
-        {goals.length > 0 && (
-          <>
-            <div style={{ display: "flex", gap: 6, marginTop: 12 }}>
-              {goals.map((g) => <div key={g.objective.exerciseId} style={{ flex: 1, height: 4, borderRadius: 2, background: g.met ? C.ink : C.hair }} />)}
-            </div>
-            <div style={{ ...labelStyle, ...nums, marginTop: 8 }}>{met} of {goals.length} objective{goals.length === 1 ? "" : "s"} met</div>
-          </>
-        )}
         <ExerciseList mode="live" list={a.exercises} edit={(fn) => s.editActive((x) => ({ ...x, exercises: fn(x.exercises) }))} goals={goals} onTick={tick} onTime={time} undoBottom={resting ? 118 : 104} />
         {/* While resting the pinned bar is the rest bar, so Finish sits here. */}
         {resting && <div style={{ marginTop: 32 }}>{finish}</div>}
@@ -143,7 +138,7 @@ function Live({ a }: { a: Session }) {
 // The clocks tick on their own, so a second passing doesn't redraw every set.
 function Elapsed({ since }: { since: string }) {
   const now = useNow();
-  return <span role="timer" aria-label="Elapsed time">{fmtClock(secondsSince(since, now))}</span>;
+  return <span role="timer" aria-label="Elapsed time" style={{ ...nums, fontSize: 16, fontWeight: 600 }}>{fmtClock(secondsSince(since, now))}</span>;
 }
 
 /** The bar is the timer: its fill runs out toward the left, so it reads from the floor. */

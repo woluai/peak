@@ -1,70 +1,86 @@
-// Peak — the new-goal sheet (§6.8), on the area the store's goalOpen names: something to get better at,
+// Peak — the new-goal sheet, on the area the store's goalOpen names: a test and the result you're after,
 // or the weight or body fat you want.
 import { useState } from "react";
 import { usePeak } from "../../store";
-import { Sheet, Field, Chip, Dot, PrimaryButton, inputStyle, nums, proseStyle } from "../ui";
+import { Sheet, Field, Chip, Dot, DurationInput, Info, PrimaryButton, fieldLabelStyle, nums, proseStyle } from "../ui";
 import { rangeText, testGap, testName, testValue, weeksText } from "../game";
 import { C } from "../../theme";
-import { DIMENSIONS, isDimensionEnabled, leavesForDimension } from "../../data/capabilityTree";
+import { LEAF_BY_ID, leavesForDimension } from "../../data/capabilityTree";
+import { BENCHMARK_BY_LEAF, eventNeedsHours } from "../../data/benchmarks";
+import { STATS, testStanding, type StatDef } from "../../engine/game";
 import { healthyFat, healthyKg, isAdult, leanKg, leastFat, leastKg, usualKg, weeksTo, weightAt } from "../../engine/composition";
 import type { BodyMeasure } from "../../engine/goalLadder";
-import type { BuildSnapshot, DimensionId, LeafId } from "../../types";
-import { kgToDisplay, weightToKg, weightUnit } from "../../units";
+import type { BuildSnapshot, LeafId, UnitSystem } from "../../types";
+import { kgToDisplay, lengthToMeters, weightToKg, weightUnit } from "../../units";
 import { nowISO } from "../../utils/date";
 import { uid } from "../../utils/id";
 import { NumInput, num } from "./shared";
 
-const chips = { display: "flex", flexWrap: "wrap", gap: 8 } as const;
+const chips = { display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 20 } as const;
 
 export function GoalSheet() {
   const s = usePeak();
   const area = s.goalOpen, build = s.data.biometric?.build;
   if (!area || !build) return null;
-  const areas = DIMENSIONS.filter((d) => isDimensionEnabled(d.id) && (d.performed || (d.id === "body_composition" && isAdult(build))));
+  const stat = STATS.find((x) => x.dimension === area);
+  const areas = [...STATS.map((x) => [x.dimension, x.name] as const), ...(isAdult(build) ? [["body_composition", "Body"] as const] : [])];
   return (
     <Sheet title="New goal" onClose={() => s.set({ goalOpen: null })}>
-      <Field label="Area">
-        <div style={chips}>{areas.map((d) => <Chip key={d.id} active={area === d.id} onClick={() => s.set({ goalOpen: d.id })}>{d.label}</Chip>)}</div>
-      </Field>
-      {area === "body_composition" ? <BodyGoal build={build} /> : <SkillGoal key={area} area={area} />}
+      <div role="group" aria-label="Area" style={chips}>{areas.map(([id, name]) => <Chip key={id} active={area === id} onClick={() => s.set({ goalOpen: id })}>{name}</Chip>)}</div>
+      {stat ? <SkillGoal key={area} stat={stat} /> : <BodyGoal build={build} />}
     </Sheet>
   );
 }
 
-/** One lift or test and how far to take it, or a whole area. */
-function SkillGoal({ area }: { area: DimensionId }) {
+/** A goal named from its choice: "Bench press 100 kg", "5 km in 24:00", "30 push-ups". */
+function named(id: LeafId, value: number, sys: UnitSystem): string {
+  const v = testValue(id, value, sys, "target"), name = testName(id), unit = LEAF_BY_ID[id].unit;
+  if (unit === "reps") return `${v} ${name.toLowerCase()}`;
+  if (unit === "sec") return `${name} ${id.endsWith(".plank") ? "for" : "in"} ${v}`;
+  return `${name} ${v}`;
+}
+
+/** One test and the result you're after, or the whole area. */
+function SkillGoal({ stat }: { stat: StatDef }) {
   const s = usePeak(), sys = s.data.unitSystem;
-  const [leafId, setLeafId] = useState<LeafId | null>(null);
-  const [target, setTarget] = useState("");
-  const [name, setName] = useState("");
-  const lifts = area === "strength"; // for strength it's one of the lifts, and the target a weight
-  const v = num(target);
+  const [pick, setPick] = useState<LeafId | "all" | null>(null);
+  const [more, setMore] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [sec, setSec] = useState<number | null>(null);
+  const rest = leavesForDimension(stat.dimension).filter((l) => !l.deferred && BENCHMARK_BY_LEAF[l.id] && !stat.tests.includes(l.id)).map((l) => l.id);
+  const leaf = pick && pick !== "all" ? LEAF_BY_ID[pick] : null;
+  const unit = leaf?.unit;
+  // The unit you type in, as results read: "kg" or "lb", "cm", "in" or "m".
+  const suffix = !leaf ? "" : unit === "reps" ? "reps" : unit === "degree" ? "degrees" : testValue(leaf.id, 1, sys).split("\u00a0")[1] ?? unit;
+  const v = unit === "sec" ? sec : num(typed);
+  const value = v == null || v <= 0 ? null : unit === "kg" ? weightToKg(v, sys) : unit === "m" && suffix !== "m" ? lengthToMeters(v, sys) : v;
+  const at = leaf && testStanding(leaf.id, s.data);
+
+  const choose = (id: LeafId | "all") => { setPick(id); setTyped(""); setSec(null); };
   const save = () => s.addGoal({
-    name, dimension: area,
-    target: leafId ? { nodeId: leafId, ...(v == null || v <= 0 ? {} : lifts ? { targetQuantity: { value: weightToKg(v, sys), unit: "kg" } } : { targetPercentileRaw: Math.min(0.99, v / 100) }) } : undefined,
+    name: !leaf ? stat.name : value == null ? testName(leaf.id) : named(leaf.id, value, sys),
+    dimension: stat.dimension,
+    target: leaf ? { nodeId: leaf.id, ...(value != null && { targetQuantity: { value, unit: leaf.unit } }) } : undefined,
   });
   return (
     <>
-      <Field label={lifts ? "Lift (optional)" : "Test (optional)"}>
-        <div style={chips}>
-          {leavesForDimension(area).filter((l) => !l.deferred && !!l.viaMuscles === lifts).map((l) => (
-            <Chip key={l.id} active={leafId === l.id} onClick={() => setLeafId(leafId === l.id ? null : l.id)}>{testName(l.id)}</Chip>
-          ))}
+      <div role="group" aria-label="Test" style={chips}>
+        {[...stat.tests, ...(more ? rest : [])].map((id) => <Chip key={id} active={pick === id} onClick={() => choose(id)}>{testName(id)}</Chip>)}
+        {!more && rest.length > 0 && <Chip onClick={() => setMore(true)}>More</Chip>}
+        <Chip active={pick === "all"} onClick={() => choose("all")}>All tests</Chip>
+      </div>
+      {leaf && (
+        <div style={{ marginBottom: 20 }}>
+          <div style={{ ...nums, display: "flex", justifyContent: "space-between", gap: 12 }}>
+            <span style={fieldLabelStyle}>{unit === "sec" ? "Target" : `Target, ${suffix}`}</span>
+            {at && <span style={fieldLabelStyle}>Now {testValue(leaf.id, at.value, sys)}</span>}
+          </div>
+          {unit === "sec"
+            ? <DurationInput key={leaf.id} valueSec={sec} onChange={setSec} showHours={eventNeedsHours(leaf.id)} />
+            : <NumInput label={`Target, ${suffix}`} value={typed} onChange={setTyped} placeholder={unit === "kg" ? (sys === "imperial" ? "225" : "100") : "–"} />}
         </div>
-      </Field>
-      {leafId && (lifts ? (
-        <Field label={`Target for one rep, ${weightUnit(sys)} (optional)`} hint="It counts once a set you log, or a test, comes to this for one rep.">
-          <NumInput value={target} onChange={setTarget} placeholder={sys === "imperial" ? "225" : "100"} />
-        </Field>
-      ) : (
-        <Field label="Target percentile (optional)" hint="How many people of your sex, age and height you want to beat, out of 100.">
-          <NumInput value={target} onChange={setTarget} placeholder="90" />
-        </Field>
-      ))}
-      <Field label="Name">
-        <input value={name} placeholder={lifts ? `e.g. Bench ${sys === "imperial" ? "225 lb" : "100 kg"}` : "e.g. 5 km in 24:00"} onChange={(e) => setName(e.target.value)} style={inputStyle} />
-      </Field>
-      <PrimaryButton disabled={!name.trim()} onClick={save}>Create goal</PrimaryButton>
+      )}
+      <PrimaryButton disabled={!pick} onClick={save}>Set goal</PrimaryButton>
     </>
   );
 }
@@ -97,14 +113,18 @@ function BodyGoal({ build }: { build: BuildSnapshot }) {
   const possible = (v: number) => (isWeight ? v > 20 && v < 700 : v >= 3 && v <= 70);
   const ready = !!now && !!goal && possible(now) && possible(goal) && testValue(id, now, sys) !== testValue(id, goal, sys) && !tooLow;
 
-  const people = build.sex === "male" ? "men" : build.sex === "female" ? "women" : "people";
   const range = healthy && rangeText(id, healthy, sys);
-  const says = tooLow ? `Peak won't aim under ${testValue(id, isWeight ? weightToKg(least, sys) : least, sys)}. ${isWeight ? "At your height, less than that is underweight." : `It's the least college wrestling lets ${build.sex === "male" ? "men" : "women"} compete at.`}`
-    : under ? `That's under what's healthy ${isWeight ? "for you" : "at your age"}, ${range}.`
-    : range ? `Healthy ${isWeight ? "for you" : "at your age"}: ${range}.`
-    : !isWeight ? `Healthy at your age: ${(["male", "female"] as const).map((x) => `${rangeText(id, healthyFat(x, build.ageYears)!, sys)} for ${x === "male" ? "men" : "women"}`).join(", ")}.`
-    : `Half the ${people} your height who train weigh ${rangeText("weight", usualKg(build.sex, build.heightCm), sys)}.`;
-  const takes = ready && kg && goalKg && `${isWeight ? `${testGap(id, now!, goal!, sys)} to ${down ? "lose" : "gain"}` : `About ${kgToDisplay(goalKg, sys, 0)}\u00a0${weightUnit(sys)} with the muscle you have now`}, ${weeksText(weeksTo(kg, goalKg))} at a healthy pace.`;
+  const says = tooLow ? `Too low. Under ${testValue(id, isWeight ? weightToKg(least, sys) : least, sys)} ${isWeight ? "is underweight" : "isn't safe"}.`
+    : under ? `Under healthy: ${range}`
+    : range ? `Healthy: ${range}`
+    : !isWeight ? `Healthy: ${(["male", "female"] as const).map((x) => `${rangeText(id, healthyFat(x, build.ageYears)!, sys)} ${x === "male" ? "men" : "women"}`).join(", ")}`
+    : `Usual: ${rangeText("weight", usualKg(build.sex, build.heightCm), sys)}`;
+  const takes = ready && kg && goalKg && `${isWeight ? `${testGap(id, now!, goal!, sys)} to ${down ? "lose" : "gain"}` : `About ${kgToDisplay(goalKg, sys, 0)}\u00a0${weightUnit(sys)}`}, ${weeksText(weeksTo(kg, goalKg))}`;
+  const about = [
+    isWeight && !range ? "Usual is the middle half of people your height who do strength work." : isWeight ? "Healthy is what you'd weigh at a healthy body fat with the muscle you have now." : "The healthy range is for your age.",
+    "Weeks assume a healthy pace: losing 0.5 to 1% of your weight a week, or gaining 0.25 to 0.5%.",
+    ...(isWeight ? ["Peak won't aim under a weight that's underweight for your height."] : ["The weight assumes you keep the muscle you have now.", "Home scales can be several points off, so measure the same way each time.", "Peak won't aim under 5% for men or 12% for women, the least college wrestling allows."]),
+  ];
 
   const save = () => {
     if (now !== kept) s.saveMeasurement({ id: uid("body"), at: nowISO(), values: { [id]: now! } });
@@ -112,20 +132,21 @@ function BodyGoal({ build }: { build: BuildSnapshot }) {
   };
   return (
     <>
-      <Field label="Measure">
-        <div style={chips}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 20 }}>
+        <div role="group" aria-label="Measure" style={{ display: "flex", gap: 6 }}>
           {(["weight", "fat"] as const).map((x) => <Chip key={x} active={id === x} onClick={() => { setId(x); setTyped(null); setTo(""); }}>{x === "weight" ? "Weight" : "Body fat"}</Chip>)}
         </div>
-      </Field>
+        <Info title="These ranges">{about.map((x) => <p key={x} style={{ ...proseStyle, margin: "0 0 12px" }}>{x}</p>)}</Info>
+      </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-        <Field label={`Now, ${unit}`}><NumInput label={`Now, ${unit}`} value={typed ?? (kept ? lastText : "")} onChange={setTyped} placeholder={lastText || "–"} step="0.1" /></Field>
-        <Field label={`Goal, ${unit}`}><NumInput label={`Goal, ${unit}`} value={to} onChange={setTo} placeholder="–" step="0.1" /></Field>
+        <Field label="Now"><NumInput label={`Now, ${unit}`} value={typed ?? (kept ? lastText : "")} onChange={setTyped} placeholder={lastText || "–"} step="0.1" /></Field>
+        <Field label="Goal"><NumInput label={`Goal, ${unit}`} value={to} onChange={setTo} placeholder="–" step="0.1" /></Field>
       </div>
-      <div aria-live="polite" style={{ ...proseStyle, ...nums, minHeight: 66, maxWidth: "none", margin: "0 0 14px" }}>
+      <div aria-live="polite" style={{ ...proseStyle, ...nums, minHeight: 44, maxWidth: "none", margin: "0 0 14px" }}>
         <div>{(tooLow || under) && <span style={{ display: "inline-block", marginRight: 8, verticalAlign: 2 }}><Dot color={C.caution} /></span>}{says}</div>
-        <div>{takes || (!isWeight && "Home scales can be several points off, so measure the same way each time.")}</div>
+        <div>{takes}</div>
       </div>
-      <PrimaryButton disabled={!ready} onClick={save}>Create goal</PrimaryButton>
+      <PrimaryButton disabled={!ready} onClick={save}>Set goal</PrimaryButton>
     </>
   );
 }

@@ -141,7 +141,9 @@ const pushToday = (lifts: Lift[], o: Partial<Session> = {}) => session(now, { ti
 const HARD: Lift[] = [["barbell-bench-press", 77.5, [8, 7, 7, 6]], ["incline-dumbbell-press", 24, [11, 10, 8]], ["dumbbell-shoulder-press", 18, [10, 9, 9]], ["triceps-pushdown", 25, [12, 12, 12]]];
 const LIGHT: Lift[] = [["barbell-bench-press", 60, [8, 8, 8]], ["incline-dumbbell-press", 20, [10, 9, 8]], ["dumbbell-shoulder-press", 18, [9, 9, 8]]];
 export const WENT_UP = finished(SAMPLE, pushToday(HARD));
-export const LIFT_LETTER = finished(SAMPLE, pushToday([["barbell-bench-press", 82.5, [7, 6, 6, 5]], ...HARD.slice(1)]));
+/** Strength was over its line last night already, so today only a lift's own letter moves. */
+const OVER_THE_LINE = finished(SAMPLE, session(new Date(now.getTime() - 20 * 3_600_000), { title: "Bench", durationMin: 20 }, [["barbell-bench-press", 85, [7, 6, 5]]]));
+export const LIFT_LETTER = finished(OVER_THE_LINE, pushToday([["barbell-bench-press", 80, [7, 6, 6, 5]], ["incline-dumbbell-press", 30, [10, 9, 8]], ...HARD.slice(2)]));
 export const NOTHING_MOVED = finished(SAMPLE, pushToday(LIGHT, { durationMin: 34 }));
 export const NEW_LETTER = finished(todayIs(SAMPLE, EASY_RUN), run(now, "Easy run", 5, 25.4, 158));
 export const UNPLANNED = finished(todayIs(SAMPLE, []), pushToday(LIGHT, { title: "Quick push", programId: undefined, durationMin: 25 }));

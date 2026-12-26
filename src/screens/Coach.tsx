@@ -6,11 +6,12 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { usePeak } from "../store";
 import { C, heat, radius } from "../theme";
 import {
-  Row, Dot, GhostButton, PrimaryButton, SourceTag, FullScreenOverlay,
+  Row, GhostButton, PrimaryButton, SourceTag, FullScreenOverlay,
   nums, heroNum, panelStyle, unitStyle, labelStyle,
 } from "../components/ui";
-import { R, toNext } from "../components/game";
+import { R, toNext, weeksText } from "../components/game";
 import { Icon, WORKOUT_ICON } from "../components/Icon";
+import { NavBar } from "../components/Page";
 import { Z_INDEX } from "../constants/ui";
 import { LEAF_BY_ID, DIM_META, isLeafEnabled } from "../data/capabilityTree";
 import { BENCHMARK_BY_LEAF } from "../data/benchmarks";
@@ -21,12 +22,11 @@ import { findLimiter, testedLeaves, type Limiter, type PlanDay, type ScoreDot } 
 import { localDayKey } from "../utils/date";
 import type { LeafScore, Projection, MethodologyNote, WeeklyPlanItem } from "../types";
 
-/** "9 points to B, about 4–9 weeks at this pace." */
+/** "9 points to B, 4 to 9 weeks". */
 function whenNext(score: number, p: Projection): string {
-  if (!nextGrade(score)) return "At the top rank.";
-  if (p.state !== "ok") return `${toNext(score)}. ${p.state === "no_trend" ? "No trend yet, keep logging." : "A date needs more results."}`;
+  if (!nextGrade(score) || p.state !== "ok") return toNext(score);
   const [low, high] = [Math.max(1, Math.round(p.etaWeeks.low)), Math.max(1, Math.round(p.etaWeeks.high))];
-  return `${toNext(score)}, ${low > 104 ? "more than two years" : `about ${low === high ? low : `${low}–${high}`} week${high === 1 ? "" : "s"}`} at this pace.`;
+  return `${toNext(score)}, ${low > 104 ? "over two years" : weeksText([low, high])}`;
 }
 
 // The seed data cites spec sections ("§5.4"); drop those from anything shown.
@@ -76,10 +76,7 @@ function Chat() {
 
   return (
     <FullScreenOverlay z={Z_INDEX.coach}>
-      <div style={{ flexShrink: 0, display: "flex", alignItems: "center", padding: "52px 24px 4px 13px" }}>
-        <button className="pk-press" onClick={() => s.set({ coachOpen: false })} aria-label="Back" style={{ width: 44, height: 44, display: "grid", placeItems: "center", padding: 0, border: "none", background: "none", color: C.ink, cursor: "pointer" }}><Icon name="back" /></button>
-        <h1 style={{ margin: 0, fontSize: 17, lineHeight: "44px", fontWeight: 600, color: C.ink }}>Coach</h1>
-      </div>
+      <NavBar title="Coach" onBack={() => s.set({ coachOpen: false })} />
       <div role="log" aria-label="Coach" tabIndex={0} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "12px 24px 28px", outlineOffset: -2 }}>
         {missed ? <Missed found={missed} now={now} /> : <LimiterAnswer limiter={limiter} opening />}
         {asked.map((t, i) => (
@@ -121,7 +118,7 @@ function Missed({ found: { row, grid }, now }: { found: { row: PlanGrid["rows"][
     <>
       <h2 style={lead}>You've missed your last two {/s$/.test(name) ? name : `${name}s`}.</h2>
       <WeekGrid grid={grid} focus={row.item.id} />
-      <p style={{ ...say, marginTop: 18 }}>Everything else in your week can still go well, but this one hasn't happened since {shortDate(localDayKey(lastDone(grid, row) ?? grid.weeks[0].start))}. Is {LONG[row.day]} the wrong day for it?</p>
+      <p style={{ ...say, marginTop: 18 }}>Not since {shortDate(localDayKey(lastDone(grid, row) ?? grid.weeks[0].start))}. Is {LONG[row.day]} the wrong day for it?</p>
       {step === "open" && (
         <div style={{ marginTop: 18 }}>
           {row.day === today && !s.activeSession && <PrimaryButton onClick={() => { s.set({ coachOpen: false }); s.startItem(row.item); }}>{row.item.type === "Gym" ? "Start it now" : "Log it now"}</PrimaryButton>}
@@ -131,7 +128,7 @@ function Missed({ found: { row, grid }, now }: { found: { row: PlanGrid["rows"][
       {step !== "open" && <Me>Try another day</Me>}
       {step === "move" && (
         <>
-          <p style={say}>These have the most room. It moves for every week from now on.</p>
+          <p style={say}>These days have the most room.</p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
             {free.map((d) => <GhostButton key={d.i} style={{ height: 44 }} onClick={() => move(d.i)}>{LONG[d.i]}{d.load ? "" : ", a rest day"}</GhostButton>)}
           </div>
@@ -139,7 +136,7 @@ function Missed({ found: { row, grid }, now }: { found: { row: PlanGrid["rows"][
       )}
       {typeof step === "object" && (
         <>
-          <p style={say}>Done. {title} is on {LONG[step.to]} from now on.</p>
+          <p style={say}>Done. {title} is on {LONG[step.to]}s now.</p>
           <GhostButton style={{ marginTop: 14 }} onClick={() => { s.saveWeeklyPlan(step.was); setStep("open"); }}>Undo</GhostButton>
         </>
       )}
@@ -195,7 +192,7 @@ function PlanAnswer({ now }: { now: Date }) {
   const done = past.filter((c) => c === "done").length;
   return (
     <>
-      <p style={{ ...say, marginBottom: 18 }}>{!past.length ? "It's too early to say. This fills in as your week goes on." : done === past.length ? `Yes. You've done all ${done} sessions so far.` : `${done / past.length >= 0.75 ? "Mostly." : "Not lately."} You've done ${done} of the last ${past.length} planned sessions.`}</p>
+      <p style={{ ...say, marginBottom: 18 }}>{!past.length ? "Too early to say." : done === past.length ? `Yes, all ${done} sessions.` : `${done / past.length >= 0.75 ? "Mostly." : "Not lately."} ${done} of the last ${past.length} sessions.`}</p>
       <WeekGrid grid={grid} />
     </>
   );
@@ -206,7 +203,7 @@ function GainAnswer() {
   const weakest = testedLeaves(s.data).slice(0, 3);
   return (
     <>
-      <p style={{ ...say, marginBottom: 20 }}>Your lowest scores have the most room, so these move your overall rank fastest.</p>
+      <p style={{ ...say, marginBottom: 20 }}>Your lowest scores have the most room.</p>
       <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
         {weakest.map((ls) => <Opportunity key={ls.leafId} ls={ls} onRetest={BENCHMARK_BY_LEAF[ls.leafId] ? () => s.openTest(ls.leafId) : undefined} />)}
       </div>
@@ -226,7 +223,7 @@ function UntestedAnswer() {
   const all = untestedLeaves(s.data);
   return (
     <>
-      <p style={{ ...say, marginBottom: 10 }}>{all.length > 5 ? `You have ${all.length} tests left to try. I'd start with these.` : "These are the ones you haven't tried."} One result is enough for a rank.</p>
+      <p style={{ ...say, marginBottom: 10 }}>One result is enough for a rank.</p>
       {all.slice(0, 5).map((id) => (
         <Row key={id} style={{ minHeight: 50 }}>
           <span style={{ flex: 1, minWidth: 0 }}>{LEAF_BY_ID[id].label}<span style={{ display: "block", fontSize: 14, lineHeight: "18px", color: C.inkDust }}>{DIM_META[LEAF_BY_ID[id].dimension].label}</span></span>
@@ -253,7 +250,7 @@ function LimiterAnswer({ limiter, opening }: { limiter: Limiter; opening?: boole
     return (
       <>
         <h2 style={lead}>I don't know you yet.</h2>
-        <p style={say}>Log a workout or take two or three tests, and I can point at your fastest way up.</p>
+        <p style={say}>Log a workout or take a test first.</p>
       </>
     );
   }
@@ -276,7 +273,7 @@ const be = (label: string) => (/[^s]s$/i.test(label) ? "are" : "is");
 function verdictOf(l: Exclude<Limiter, { kind: "none" }>): string {
   switch (l.kind) {
     case "adherence": return "Missed sessions are slowing you down";
-    case "coverage": return "Test a little more and I can say what to work on";
+    case "coverage": return "I need one or two more tests";
     case "weakest": return `${l.label} ${be(l.label)} your fastest way up`;
   }
 }
@@ -286,24 +283,18 @@ function LimiterPanel({ limiter: l, proj, testedDimensions }: {
   proj: Projection | null;
   testedDimensions: number;
 }) {
-  let tone: string, word: string, value: ReactNode, unit: ReactNode, caption: string, chart: ReactNode, todo: string;
+  let value: ReactNode, unit: ReactNode, chart: ReactNode, todo: string, when = "";
 
   if (l.kind === "adherence") {
     const full = l.weeks.length - 1;
-    [tone, word] = [C.caution, "low"];
     value = <><span style={heroNum(44)}>{Math.round(l.rate * 100)}</span><span style={unitStyle}>%</span></>;
-    unit = `of planned sessions, ${full === 1 ? "last full week" : `last ${full} full weeks`}`;
-    caption = "Last 28 days. Filled is done, outline is missed.";
+    unit = `of planned sessions, last ${full === 1 ? "week" : `${full} weeks`}`;
     chart = <DayColumns days={l.days} />;
-    todo = l.rate < 0.5
-      ? "Plan fewer days that you can keep, then train every one of them."
-      : "Train the planned days this week; that moves more than any single lift.";
+    todo = l.rate < 0.5 ? "Plan fewer days, and keep them." : "Keep every planned day this week.";
   } else if (l.kind === "coverage") {
     const left = Math.max(1, l.needed - l.tested);
-    [tone, word] = [C.inkWorn, "too few"];
     value = <><span style={heroNum(44)}>{l.tested}</span><span style={unitStyle}>&nbsp;of {l.needed}</span></>;
-    unit = "capabilities tested";
-    caption = "";
+    unit = "tests done";
     chart = (
       <div style={{ display: "flex", gap: 6 }} aria-hidden>
         {Array.from({ length: l.needed }, (_, i) => <span key={i} style={square(i < l.tested ? "done" : "missed", 32)} />)}
@@ -311,27 +302,22 @@ function LimiterPanel({ limiter: l, proj, testedDimensions }: {
     );
     // The Peak Score also needs two different areas (engine MIN_HEADLINE_DIMENSIONS).
     const area = testedDimensions === 1 ? ", in a different area" : "";
-    todo = `Test ${left === 1 ? "one more capability" : `${left} more capabilities`}${area} to see your overall rank.`;
+    todo = `${left === 1 ? "One more test" : `${left} more tests`}${area} and you get an overall rank.`;
   } else {
-    const p = proj!;
-    [tone, word] = p.state === "ok" ? [C.positive, "improving"] : [C.inkWorn, p.state === "no_trend" ? "flat" : "no trend yet"];
     value = <><span style={heroNum(44)}>{l.score}</span><span style={unitStyle}>&nbsp;/ 100</span></>;
     unit = <>rank <R g={gradeOf(l.score)} />, your lowest</>;
-    caption = p.state === "ok" ? whenNext(l.score, p) : "Each dot is a change in this score.";
+    when = whenNext(l.score, proj!);
     chart = <ScoreChart dots={l.history} />;
-    todo = `Re-test ${l.label.charAt(0).toLowerCase()}${l.label.slice(1)} after three or four weeks of training it.`;
+    todo = "Train it for three or four weeks, then test again.";
   }
 
   return (
     <>
       <div style={panelStyle}>
-        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
-          <span>{value}</span>
-          <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 15, color: C.inkDust, whiteSpace: "nowrap" }}><Dot color={tone} />{word}</span>
-        </div>
+        <div>{value}</div>
         <div style={{ fontSize: 15, color: C.inkDust, marginTop: 4 }}>{unit}</div>
         <div style={{ marginTop: 20 }}>{chart}</div>
-        {caption && <div style={{ ...labelStyle, ...nums, marginTop: 10 }}>{caption}</div>}
+        {when && <div style={{ ...labelStyle, ...nums, marginTop: 10 }}>{when}</div>}
       </div>
       <p style={{ ...say, marginTop: 18 }}>{todo}</p>
     </>

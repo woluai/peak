@@ -11,7 +11,6 @@ export type TemplateItem = { type: WorkoutType; routineId?: string; title: strin
 export type WeeklyTemplate = {
   id: string;
   name: string;
-  blurb: string;
   days: TemplateItem[][]; // length 7, index 0 = Monday … 6 = Sunday
 };
 
@@ -22,7 +21,6 @@ export const WEEKLY_TEMPLATES: WeeklyTemplate[] = [
   {
     id: "ppl",
     name: "Push / Pull / Legs",
-    blurb: "Classic 6-day split.",
     days: [
       [G("routine.push", "Push Day")],
       [G("routine.pull", "Pull Day")],
@@ -36,7 +34,6 @@ export const WEEKLY_TEMPLATES: WeeklyTemplate[] = [
   {
     id: "upper-lower",
     name: "Upper / Lower",
-    blurb: "Four balanced lifting days.",
     days: [
       [G("routine.upper", "Upper Body")],
       [G("routine.lower", "Lower Body")],
@@ -50,7 +47,6 @@ export const WEEKLY_TEMPLATES: WeeklyTemplate[] = [
   {
     id: "full-x3",
     name: "Full Body ×3",
-    blurb: "Three days, good to start with.",
     days: [
       [G("routine.fullbody", "Full Body")],
       REST,

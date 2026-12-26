@@ -3,9 +3,8 @@
 // This module holds the *data* for the granular attribution layer: the even-split fallback
 // (`DEFAULT_REGION_SPLIT`) and the per-exercise region-share overrides (`REGION_EMPHASIS`).
 // The TYPES, the `MUSCLE_REGIONS` taxonomy, the group↔region indices, and the helpers that
-// consume this data (regionWeightsForExercise, regionSharesForExercise, groupHasSubRegions,
-// regionLabel, …) live in ./muscleRegions, which re-exports these two maps so existing
-// importers of "../data/muscleRegions" keep working unchanged.
+// consume this data (regionWeightsForExercise, groupHasSubRegions) live in ./muscleRegions, which
+// re-exports these two maps so existing importers of "../data/muscleRegions" keep working unchanged.
 //
 // Many exercises share the exact same intra-group split (e.g. the flat-bench chest split, the
 // standard row biceps split). Those recurring splits are named pattern constants below and

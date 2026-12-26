@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { usePeak, type LiveExercise } from "../store";
 import { C } from "../theme";
-import { PrimaryButton, TitleInput, inputStyle, nums, proseStyle } from "./ui";
+import { Info, PrimaryButton, TitleInput, inputStyle, nums, proseStyle } from "./ui";
 import { Choice, MenuItem } from "./Menu";
 import { Page } from "./Page";
 import { ExerciseList } from "./workout/ExerciseList";
-import { figMin, joinFig } from "./feed/format";
+import { count, figMin, joinFig } from "./feed/format";
 import { cellsToTargets, fromRoutine, targetsToCells, toRoutine } from "../engine/workoutDraft";
 import { routineMuscles } from "../engine/sessionDetail";
 import { Z_INDEX } from "../constants/ui";
@@ -16,12 +16,12 @@ import type { RoutineExercise } from "../types";
 type Draft = { name: string; folder: string; list: LiveExercise[] };
 
 const SET_SEC = 40;
-/** "5 exercises, 17 sets, about 55 min". */
+/** "17 sets · 55 min". */
 function sizeOf(list: RoutineExercise[]): string {
   const sets = list.reduce((n, e) => n + e.sets, 0);
   // ponytail: 40 s a set plus its rest, whatever the exercise, and a superset's rest counted twice.
   const min = Math.max(5, Math.round(list.reduce((n, e) => n + e.sets * (SET_SEC + (e.restSec ?? 0)), 0) / 300) * 5);
-  return `${list.length} exercise${list.length === 1 ? "" : "s"}, ${sets} set${sets === 1 ? "" : "s"}, about ${joinFig(figMin(min))}`;
+  return `${count(sets, "set")} · ${joinFig(figMin(min))}`;
 }
 /** "Chest and triceps", from what it works, until you name it. */
 function nameFor(exercises: RoutineExercise[]): string {
@@ -64,14 +64,13 @@ function Form({ kept }: { kept: MutableRefObject<Draft | null> }) {
   };
 
   return (
-    <Page z={Z_INDEX.routineEditor} back="Cancel" onBack={close} foot={<PrimaryButton onClick={save} disabled={!list.length}>Save routine</PrimaryButton>}>
+    <Page z={Z_INDEX.routineEditor} cancel onBack={close} aside={list.length > 0 && <Info title="Blank numbers"><p style={{ ...proseStyle, margin: 0 }}>Leave a number blank and it uses what you did last time.</p></Info>} foot={<PrimaryButton onClick={save} disabled={!list.length}>Save routine</PrimaryButton>}>
       <TitleInput value={name} onChange={(x) => edit({ name: x })} placeholder={usual} label="Routine name" />
-      <div aria-live="polite" style={{ ...nums, marginTop: 4, fontSize: 15, lineHeight: "22px", color: C.inkDust }}>{list.length ? sizeOf(exercises) : "A routine is a workout you can start again and again."}</div>
+      <div aria-live="polite" style={{ ...nums, marginTop: 4, fontSize: 15, lineHeight: "22px", color: C.inkDust }}>{list.length > 0 && sizeOf(exercises)}</div>
 
       <ExerciseList mode="plan" list={list} edit={(fn) => setDraft((d) => ({ ...d, list: fn(d.list) }))} />
-      {list.length > 0 && <p style={{ ...proseStyle, marginTop: 24 }}>Leave a number blank and it uses what you did last time.</p>}
 
-      <div style={{ marginTop: 24 }}>
+      <div style={{ marginTop: 32 }}>
         <Choice label="Folder" value={folder || "None"}>
           <MenuItem checked={!folder} onClick={() => { setNaming(false); edit({ folder: "" }); }}>None</MenuItem>
           {folders.map((x) => <MenuItem key={x} checked={x === folder} onClick={() => { setNaming(false); edit({ folder: x }); }}>{x}</MenuItem>)}
