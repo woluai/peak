@@ -499,6 +499,7 @@ Time-based projections ("at this rate you'll hit 225 bench in 8 weeks"; gaps-as-
 - **Confidence interval:** the ETA is reported as a **range** from the slope's standard error (e.g. "6–10 weeks"), never a false-precision single date, and inherits the contributing leaf's `confidence`.
 - **Saturation:** if the goal is a percentile near the 0.95 cap, the projector reports the ETA to 0.95 and flags that further gains stop moving the headline (the cap, §2.3).
 - A goal with too few points (`< 4` ScorePoints in window) returns `state: "insufficient_data"`, never a guess.
+- **Horizon:** a date more than 52 weeks out is a guess, so the app says "Far off" instead. A goal on one test is fitted in the test's own unit (kg, seconds): percentiles flatten at the top and make far targets look close.
 
 `proj/1` is reference data; its window and CI method are surfaced in the methodology note (§5.6). The exact curve family beyond the linear default (exponential-plateau for near-ceiling leaves) is tracked as OQ-14 (§7.5).
 

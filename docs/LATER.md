@@ -13,6 +13,28 @@ decided and what brings it back. The detail stays in the linked doc.
 | **Food and sleep tracking** | In the vision, left out of the app for now: screens show logged data only | Exercise is solid |
 | **Phone app** | The iPhone app builds and records runs. It isn't on TestFlight or the App Store, and Android isn't set up | You want it on other people's phones |
 
+## Onboarding to learn from: Lyfta (noted 2026-12-26)
+
+You picked this as a good first run for an app like Peak. [The post](https://x.com/statistics1012/status/2136590812599537904)
+has a video, and [Onbo Hub](https://onbo-hub.com/apps/lyfta) lists the flow: 30 screens. The video shows the first 17. The
+other 13 are locked there, so only their kinds are known: a tour, another permission, sign-up, loading, then four paywall screens.
+
+**The 17 seen, in order:** welcome, gender, goals, "100 million lifts", what you'll do most, muscles to focus on, how you heard
+of it, why you track, training for something special, benefits, experience, ratings, days a week, reminders, how long you'll
+stick to it, a 3-month commitment, equipment.
+
+The right-hand column is a suggestion, not a decision.
+
+| What Lyfta does | For Peak |
+|---|---|
+| **Answers are pictures.** You tap a drawn body for gender, and picking Glutes or Arms lights those muscles, front and back | The best idea here. Peak already draws the body |
+| **One question a screen,** big tap targets, almost no typing | Peak's "Your build" asks three things at once, mostly typed |
+| **Goals, days a week, equipment, experience** | `VISION.md`'s intake needs the first three, and today's first run asks for none of them. First tests cover experience |
+| **"3 days a week" is marked Recommended** | Good default. The first month starts below it anyway (`VISION.md`) |
+| **Reminders are explained before the iPhone asks** | Use it when reminders exist, after the days question |
+| **A bar shows how far along you are,** with Back beside it | Already there |
+| **Ratings, "100 million lifts", benefits, how you heard of it, the commitment chart, paywalls** | Leave out: they sell and don't change the plan |
+
 ## Logging: left out of the Hevy replacement (2026-12-23)
 
 | Left out | Why, and when to add it |
@@ -44,6 +66,23 @@ decided and what brings it back. The detail stays in the linked doc.
 | **TCX and FIT files** | GPX covers the exports of Strava, Garmin and Apple's Health tools. FIT is a binary format |
 | **Android recording** | The same plugin needs a Kotlin half |
 
+## Taken off the screens to cut words (2026-12-24)
+
+What people like and can't stand in Strava, Hevy, Runna and the rest: [`the report`](<../reports/What people like in training apps.md>).
+
+| Taken off | Where it went |
+|---|---|
+| **Coaching while you lift:** notes, "Too easy", "Too hard", swapping the sets you have left | Nowhere yet. The rules wait in `engine/progressionHint.ts` for the coach |
+| **Lift curves and "Most improved"** on Strength | Each lift's own page has its curve. Every muscle shows what it gained in eight weeks |
+| **Which head of a muscle a lift works** | The figure lights it. The table is gone |
+| **"Built by":** the three exercises that work a muscle most | Nowhere yet |
+| **What to train, on Recovery** | Tap a muscle for how recovered it is |
+| **Volume and set counts mid-workout** | A bar fills as you go. The totals come when you finish |
+| **A goal's 0–100 score, its gates and its name** | A goal is named by its target and drawn in its own unit |
+| **Estimated max beside each set** | On the exercise's page |
+| **A mark on a set that's a record, mid-workout** | A goal ticks itself as you beat it. Records come when you finish |
+| **Sets a week, averaged over four weeks or three months** | Muscles worked has every week and month |
+
 ## Decisions waiting
 
 Nothing is blocked by these today.
@@ -69,7 +108,6 @@ Nothing is blocked by these today.
 
 ## Known gaps in the app
 
-- **Screens still in the old look** are tagged on `/views.html`.
 - **S isn't equally hard on every test.** Lifts are calibrated; runs, jumps, holds and mobility aren't (`VISION.md`).
 - **148 of the 184 exercises have no rank,** because there isn't enough research or the weight depends on the machine.
   [`STANDARDS.md`](STANDARDS.md) says what would bring each one back. Your calves, abs, forearms, traps and rear delts stay
@@ -78,8 +116,5 @@ Nothing is blocked by these today.
 - **The browser version holds about 640 workouts in Safari and 1,290 in Chrome,** then says its storage is full. The
   installed app has no such limit. IndexedDB in `storage.ts` would lift it.
 - **Dropped in the redesign:** longest streak, active days and "% on plan" are no longer shown.
-- **The New goal form** asks for a weight on a lift and for your weight or body fat, but for a percentile on everything else,
-  while Plan shows those goals on a 0–100 scale.
-- **"Connect Apple Health" in the first run reads nothing yet.** It says you'll never log your weight by hand; until the phone
-  app can read it, you do.
+- **Apple Health isn't connected.** The first-run step that said it was has been removed; it comes back when the phone app can read it.
 - **`SPEC.md` describes the old screens.** `DESIGN.md` is current.

@@ -15,7 +15,8 @@ retired: the current visual system is [`DESIGN.md`](DESIGN.md) (flat dark teal, 
 
 Three tabs, plus a coach you open from the top right of each:
 
-- **Home**: your streak of weeks, this week's days, and the people you follow (empty until accounts exist).
+- **Home**: your streak of weeks, this week's days, and the people you follow (your own workouts until
+  accounts exist).
 - **Train**: start a workout, log a past one, and your routines. With a goal and a weekly plan, the week by day
   and each session with its own Start; neither is needed to log.
 - **You**: your rank, six stats on a spider graph, recovery, your weight and body fat with your goals for them, everything
@@ -24,15 +25,18 @@ Three tabs, plus a coach you open from the top right of each:
 
 ### Logging
 
-- **Live workout**: sets with weight, reps, time, distance and RPE; warm-ups, drop sets and sets to failure; supersets,
-  notes, swap and reorder; last time's numbers greyed in, so one tap repeats them; a rest timer, a timer for holds and
-  cardio, the plates for each side, and records as they happen. Leave the page and it keeps going; it survives a reload.
+- **Live workout**: a card for each exercise, with the muscles it works. Sets with weight, reps, time, distance and, if you
+  turn it on, RPE; warm-ups, drop sets and sets to failure; supersets, notes, swap and reorder; last time's numbers greyed
+  in, so one tap repeats them; a rest timer, a timer for holds and cardio, and the plates for each side. Records are worked
+  out when you finish. Leave the page and it keeps going; it survives a reload.
 - **Runs and walks**: recorded with the phone's GPS, screen on or off; see [Running](#running).
 - **Exercises**: 184 built in and your own, searchable by muscle and equipment. Each has a page with charts, records
   and every past workout.
 - **Routines** in folders, started, edited, copied, or saved from a workout you've done.
-- **History**: every workout can be edited, repeated or deleted, and a past one can be logged. Weeks, a calendar and
-  sets per muscle.
+- **History**: every workout can be edited, repeated or deleted, and a past one can be logged. By week, and on a
+  calendar.
+- **Muscles worked**: the sets and weight each muscle got in a workout, a week or a month, on a body you can tap, with the
+  exercises they came from and the weeks before.
 - **Your data**: import Hevy's CSV of workouts or measurements (running it twice adds nothing twice), export to the same
   format, and back up and restore everything. Kilograms or pounds.
 
@@ -150,10 +154,10 @@ apps/peak/
 │   ├── units.ts               # kg/lb, km/mi, durations
 │   ├── theme.ts, styles.css   # colour and type tokens; frame, responsive rules, keyframes
 │   ├── screens/               # Home, Train, You, Coach, Onboarding
-│   ├── components/            # pages and sheets; workout/ is the set table shared by live, past and routine
+│   ├── components/            # pages and sheets; workout/ is the exercise card shared by live, past and routine
 │   ├── engine/                # everything worked out from the log: records, history, volume, ranks, plans
 │   ├── data/                  # exercises, muscles, benchmarks, Hevy's CSV in and out, migrations
-│   ├── viz/                   # Trend chart, BodyMap, Radar, the lift figure (fit/)
+│   ├── viz/                   # Trend chart, Radar, body map, the wheel, the lift figure (fit/)
 │   ├── views/                 # /views.html: every screen and state, with sample data
 │   └── utils/, constants/, fonts/, mocks/
 └── src-tauri/                 # Rust shell (plugins: store for the data, opener for links, run-recorder for GPS), capabilities, icons

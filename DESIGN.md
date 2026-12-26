@@ -41,6 +41,11 @@ typography:
     fontWeight: 600
     lineHeight: "32px"
     letterSpacing: "-0.018em"
+  page:
+    fontSize: "17px"
+    fontWeight: 600
+    lineHeight: "21px"
+    letterSpacing: "-0.01em"
   title:
     fontSize: "20px"
     fontWeight: 600
@@ -63,6 +68,7 @@ rounded:
   sm: "8px"
   md: "12px"
   lg: "14px"
+  card: "20px"
   sheet: "24px"
 spacing:
   xs: "4px"
@@ -91,290 +97,138 @@ components:
   panel:
     backgroundColor: "{colors.panel}"
     padding: "16px 24px"
+  exercise-card:
+    backgroundColor: "{colors.panel}"
+    rounded: "{rounded.card}"
+    padding: "14px 14px 4px"
 ---
 
 # Design System: Peak
 
-Every screen of the app, running live: `/views.html`. The approved mock is "Three tabs: Home, Train and You" in the Design app. Tokens live in `src/theme.ts`, shared pieces in `src/components/ui.tsx` and `game.tsx`. Product truth lives in `docs/VISION.md` and `docs/SPEC.md`; this file is visual only. `/mocks.html` holds older explorations and is not a reference.
-
-## Overview
-
-Flat dark teal, soft white text, and one warm coral. The app should feel like a good game for adults: colourful where it earns it (your rank, your data, what you've done), plain everywhere else. Never bland, and never cartoonish: the coach's head is the one character with something to say, and it stays flat and minimal; the figure that demonstrates lifts is a plain outline with no face.
-
-- One background colour, edge to edge. No gradients behind content (a post's picture fades out at its foot), no glow, no scenery.
-- One full-width picture per thing: the goal graph, the lifts and the muscles they work, a run. It sits on a slightly lighter panel that runs to both edges.
-- Everything else is plain type on the ground, separated by space. No cards in cards.
-- Coral means a button or your own data. Rank colours mean a rank. Nothing else is coloured.
-
-## Colors
-
-- **Ground / panel / sheet / field / disc:** five steps of one teal, dark to light. Ground is the screen, panel sits behind pictures, sheet is anything that slides up, field is an input or the selected day, disc is a round icon.
-- **Ink, ink-2, ink-3:** main text, second line, labels and idle tabs. Nothing dimmer carries text.
-- **Ghost:** rings and dashes for what hasn't happened. Never text.
-- **Action coral:** the main button, one per screen, with near-black text. Also the dot for a new coach message and the streak peak.
-- **Data coral:** your line, your bars, a done session, a met target.
-- **Easy teal:** easy effort, and earlier efforts beside the latest.
-- **Status:** green, amber and red only as a small dot beside a word. Red is for errors and removing things, never a missed day.
-
-### Rank colours
-E slate, D teal, C sea green, B green, A lime, S gold. They grow out of the ground teal and brighten with each rank, so brighter always means stronger; S breaks the run with gold. A letter always wears its own colour, and any 0–100 score is drawn in the colour of its rank. The outline of the spider graph and the ring around your initials take the overall rank's colour.
-
-### Work done
-How hard a session loaded a muscle, and how tired it is, runs from the plain body teal to full data coral. It never means strength.
-
-### Named Rules
-**The Two Jobs Rule.** Coral is a button or your data. If an element is neither, it isn't coral.
-
-**The No Category Colour Rule.** Workout types and goals get an icon and a word, never their own colour.
-
-**The No Decoration Rule.** Anything that looks like data is data.
-
-## Typography
-
-Archivo at its normal width, for everything (OFL, shipped in `src/fonts/`). Big numbers are 34–44px, 600, tight. A page's own heading is 26/32; an item inside it (a session, a post) 20/26; a section name 16/24 semibold; body 16/24; a second line 15/22 in ink-2; labels, axes and badges 13/18. Tab labels are 12px, the only text under 13.
-
-### Named Rules
-**The Tabular Rule.** Every number uses tabular lining figures. No monospace.
-
-**The Unit Rule.** Units are smaller and quieter than their value, joined by a non-breaking space: "13.2 km", "5:12 /km". Durations are written for humans: "1 h 20", never seconds. A load reads the way it was typed ("41.25 kg"); one typed in the other unit is rounded to a decimal ("132.3 lb") without changing what's stored.
-
-**The Sentence Case Rule.** No uppercase eyebrows, no letter-spaced labels.
-
-## Layout
-
-A 4px base; steps of 4, 8, 12, 16, 24, 32, 40, 48. Groups are separated by 32–48px of space and a Title, never by a card. Page padding is 24px at the sides. Inside data the rhythm tightens: table rows 40px (set logger) and 26px (dot plots and lists), pillar rows 36px.
-
-Each screen has one lead element, set large and left-aligned; supporting content follows in a single column of meaning. On desktop, detail opens in a right-hand drawer rather than a new page, and a Today control jumps back to now. Offer Comfortable (default) and Compact density; Compact tightens rows, never the space between groups. Hit areas are at least 24px.
-
-**The Felt Not Seen Rule.** If a divider or box is doing the separating, remove it and use space. Hairlines appear only where an edge must exist (an input cell, the pinned rest bar).
-
-**The Say What It Means Rule.** A lead number never stands alone. Under it goes one plain verdict, then one comparison with your own past or your plan: "62 / 100", "stronger than most of your other muscles", "4 up since November". Nothing else competes at that size. The verdict must be earned: with too little data the line says so ("two sessions so far, too early to call") instead of sounding sure. Clocks are exempt. A screen of equal tiles is what happens when nobody picks the lead number.
-
-**The Ghost Slot Rule.** Where something will be added, show a ghost of it, and let the ghost be the control. A blank session shows one ghost outline row ("Add an exercise") exactly where the first exercise will land; an unplanned week shows ghost day columns. A new item fills its ghost, so the user sees where it went.
-
-## Elevation & Depth
-
-Flat by default. Depth comes from three tonal steps (ground, raised, overlay). Shadows exist only on things that float over content.
-
-### Shadow Vocabulary
-- **Floating** (`box-shadow: 0 1px 2px rgb(0 0 0 / .24), 0 8px 24px rgb(0 0 0 / .32)`): popovers, menus, the command palette, the drawer, with a 1px hairline border.
-- **Pinned bar** (`box-shadow: 0 -1px 0 rgba(238,235,229,0.06), 0 -12px 28px rgb(0 0 0 / .32)`): the rest bar pinned to the bottom of a live session.
-
-### Named Rules
-**The No Glow Rule.** No zero-offset coloured halos, drop-shadow glows, or gradient fills, on anything. Selection is a white outline, not light.
-
-## Shapes
-
-Cells 8px, buttons and rows 12px, selected areas 14px, sheets 24px at the top. Icon discs, ticks and avatars are circles. Panels behind pictures have no corners: they run to both edges. A post in the feed is the exception: a 20px card.
-
-## Components
-
-### Motion
-
-Motion applies to all of them: transitions under 300ms with ease-out `cubic-bezier(0.23, 1, 0.32, 1)`, animate only transform and opacity (the Swap Rule's height and label blur, and the lead-in's blur, are the only exceptions), everything interruptible. Menus and popovers enter in 150–180ms from scale 0.96 at their trigger and exit in 120ms; context menus are instant; tooltips wait about 400ms the first time, then open instantly; the drawer takes 240–280ms. Logging a set, keyboard actions and shortcut navigation are never animated. Screens and tabs open complete in their first frame, with no staggered build. Spinners appear only after 200ms and stay at least 400ms. The one authored moment is the session-end and new-record reveal (600–900ms total, skippable with a tap or Esc, a cut under reduced motion). It builds in reading order: the lead number first, then its label, then the context lines.
-
-**Tokens.** Code uses these names, never raw milliseconds: `--ease-out` `cubic-bezier(0.23, 1, 0.32, 1)`; `--dur-quick` 120ms (exits, press release); `--dur-base` 180ms (menus, popovers, swaps); `--dur-move` 260ms (drawer, continuity moves, height changes); `--dur-roll` 250ms (changed numbers); `--dur-reveal` 800ms (the session-end reveal, nothing else). Under reduced motion every move becomes a crossfade of at most 150ms; nothing that carries information is dropped.
-
-**The Continuity Rule.** Things move from where they are to where they go. A muscle, session or exercise opens its page or drawer from the tapped row or region, and Back collapses it into the same spot; the reverse path is never a generic fade. An added exercise slides into its ghost slot and the rows below make room. Nothing appears from nowhere in the middle of the screen. Same 240–280ms budget as the drawer; under reduced motion it becomes a 150ms crossfade.
-
-**The Changed Number Rule.** When a figure changes because of something the user just did on the same screen (session volume after an edit, a plan's weekly minutes while a session is dragged, a Score after a retest), its digits roll to the new value in about 250ms on tabular figures, so the eye catches what moved. Digits roll up when the value rises and down when it falls. Never on first render: a number that rolls when a screen opens claims a change that did not happen. The action that caused it, such as the ✓ on a set, stays instant. During a drag that changes a value continuously, such as a slider, figures follow the finger with no roll; a roll that is always catching up reads as lag. Clocks never roll: the rest countdown and session timer change in place each second, because a ticking roll is motion that never stops.
-
-**The Swap Rule.** When a control's content changes, it changes in its own slot. The button keeps its width while its label gives way to a spinner and then a ✓, one number rolls into the next, and the segmented thumb slides to the new choice. Labels and icons may pass through a 2px blur as they cross, which makes two states read as one object; numbers and anything being read never blur. A container whose content changes size (a drawer section, a tab's list, an expanded row) animates its height over `--dur-move` while the new content fades in, so nothing below it jumps.
-
-**The In-Place Confirmation Rule.** A commit confirms where the finger already is: the button's label swaps for a ✓ for about 600ms (through a spinner first if it takes longer than 200ms), then the button returns or the screen moves on. No toast, no modal, no confetti. When the thing just made has a home (a finished session's bar in the week strip), it settles there under the Continuity Rule.
-
-### Buttons
-- **Primary:** coral with near-black text, 52px and full width, or 40px beside something. One per screen.
-- **Quiet:** a faint fill with white text, 36px, up to 48px when it stands alone.
-- **Row link:** a plain 46px row with a chevron, for the places a page leads to ("Edit your week").
-- **Press / Focus:** drops to scale 0.97 and releases over 120ms; focus is a 2px pale outline.
-
-### Inputs / Fields
-- **Style:** input cells in tables are the sheet colour, 28px high and 40–56px wide, 8px corners, hairline border; the placeholder shows last time's value, or the routine's, in ink-3.
-- **Focus:** the border turns coral. No glow, no fill change.
-
-### Menus
-- A ⋯, or a quiet button that shows its current choice and a down chevron. The panel floats over the page on the disc colour, pinned to its button, and opens upward when there's no room below. The current choice has a ✓; removing something is red and last. Never a native select.
-- Esc closes the menu or sheet on top. It never closes a page, where it could cost someone what they typed.
-
-### Segmented control
-- **Style:** a the quiet fill track with 2px inset; the selected segment is the disc colour with ink text, the others ink-3. Only when there is a real choice (Front / Back); a single value is a plain label.
-
-### Navigation
-- **Three tabs:** Home, Train, You. A 22px line icon over a 12px word; You is your initials in a circle, filled when active. Flat, no capsule. The page fades out under the bar.
-- **Coach** is a chat, not a tab: the coach's head at the top right of all three tabs that stays put while the page scrolls. Wide eyes and a coral dot mean it noticed something. It isn't shown during a workout or while editing.
-- A live workout takes the whole screen. Minimized, it is a bar above the tabs with "Resume".
-
-### Set logger (signature)
-One table writes down a live workout, a past one and a routine. Only its columns differ: a routine has a rep range and no ✓, a past workout has no "Previous".
-- **Structure:** the exercise's name, which opens its page; its objective with a ring that fills when it's met, or "Last time Dec 11"; then Set · Previous · kg · Reps · RPE · ✓. A hold has a time instead of reps, a carry a distance, a run a distance and a time. Bodyweight reads "BW" and its weight is what's added ("+ kg") or the help ("− kg").
-- **Current row:** a 2px coral bar in the left margin and input cells; the row itself is not filled. Done rows are ink-2 with an ink ✓; later rows ink-3.
-- **Logging:** one tap or Enter on ✓ logs the set with the numbers it is showing, grey ones included (typing 0 means no weight), starts rest and checks for a record in one instant, optimistic action. Tapping ✓ again takes it back; removing a set or an exercise shows the undo bar. Tapping "Previous" copies it in. A record shows a coral ★ on the row and one plain line beneath the block ("12 reps, 1 more than your best").
-- **Kinds of set:** the Set column is the number, or W, D or F for a warm-up, a drop set and one taken to failure, in the same ink. Tapping it opens the kinds. A drop set starts no rest before it, and a warm-up never counts toward records, volume or a muscle's sets.
-- **Superset:** a 2px ghost rail down the left margin of its exercises, under a small "Superset". Ticking a set moves on to the partner, and rest starts when the round is done.
-- **Plates:** for a barbell, one quiet line across from "Add set" ("25 + 2.5 each side"). It opens the end of the bar drawn with its plates and a stepper for the bar's own weight.
-- **Everything else** is in the exercise's ⋯: swap, reorder, superset, a note, warm-up sets, and its own rest on a stepper.
-- **Save page:** the name, when it was and how long, a note, and the sets nobody ticked as one sentence with "Tick them". It offers to keep the workout as a routine only when that would change something.
-- **Rest bar:** pinned to the bottom on the sheet colour: "Rest" with a 36px countdown, "Next" with the next set, then quiet "+30 s" and "Skip".
-- **Rest you can read from the floor:** the bar itself is the timer. A quiet fill (fill-strong) spans the bar when rest starts and empties toward the left edge as it runs down, behind the text and with no edge line or colour, so the time left reads at a glance from two metres. It moves once a second, in step with the digits, by `transform: scaleX`. "+30 s" refills it over `--dur-move`. Labels on the bar are ink-2 (5.9:1 over the fill). At zero the fill is gone and the label reads "Rest over"; nothing pulses or flashes.
-
-### Week editor (signature)
-- The whole week on one page, a row per day and any number of sessions in it, drawn like Train: a disc, a name, one quiet line. Rest days say "Rest". The day name with its plus adds to that day.
-- **Moving:** drag by the grip, or hold the session and drag. The list stays still while it moves: the day under the finger fills with the field colour, a coral line shows the place, and the session slides in on release. The list scrolls when held near an edge.
-- **Without dragging:** tapping a session opens the same move as seven day buttons, so nothing depends on a drag.
-- Every change shows the undo bar. Nothing is kept until Save.
-- Working the same muscles two days running is one caution line on the first of the two days. It states what repeats and never blocks.
-
-### Builders (weekly plan, session builder)
-- **Live summary:** the heading writes itself from the choices ("Push · Bench, dips, rows"), with a ghost line before anything is chosen.
-- **Consequences beside the controls:** total time ("about 55 min"), weekly minutes against the commitment, and the long run's allowance update as you change things, under the Changed Number Rule.
-- **Commit:** the button only confirms what is already on screen. Nothing new is revealed after pressing it.
-
-### Sliders and steppers
-- **Which one:** a slider is for feeling out a trade-off (minutes a session, the long run's allowance, the target date). A stepper is for a small exact count (days a week, sets, rest seconds). Never a slider for a number someone already knows, such as a weight.
-- **Slider:** a 4px ghost track, ink up to a 20px ink thumb, in a hit area at least 44px tall. It snaps to steps a person would say out loud (5 min, 15 min). What the coach suggests is a small ink-2 tick labelled in words ("suggested"), never a coral one.
-- **While dragging:** the value sits above the thumb at Title size, clear of the finger, and returns to its row on release. The consequence line stays directly under the track in everyday terms ("about 3 h 20 a week, 8–10 pull-ups by Feb 15"). Nothing else on the screen blurs, dims or moves: the reason to drag is to watch the rest of the plan answer.
-- Arrow keys move one step. Every slider has a real label and a spoken value.
-
-### Timed efforts and live runs
-Holds and cardio exercises in a workout have this timer: the lead-in, then the time as the one number, "Stop", which ticks the set, and "Cancel". It rings at the target and keeps counting. A run or a walk recorded with the phone's GPS has the whole screen (`src/components/run/`).
-- **Lead-in:** only when the clock starts itself and the user has to get into position (a hold, a time trial, a run). The real screen loads at once and sits blurred underneath, so three seconds of waiting also hide the loading. On top: what is about to start ("3 km run"), then 3, 2, 1 as the Display numeral, changed in place, with "Cancel" and "Start now". At zero the blur lifts over `--dur-move`. This is the only blurred screen in the app. Lifting sets never get a lead-in.
-- **Live screen:** one Display number, the one the session is aimed at (distance for a distance run, time for a timed one), with a thin ghost bar filling with ink toward the target. Two supporting figures at most. One line under them says what matters most right now: a lost signal, the split you just ran, what's left. Then a full-width "Pause"; paused, it's "Resume" with "Finish" under it, so a run can't end on one tap. Everything else waits for the session page.
-- **Before:** the map finds you while you choose, so the start is where you started. Activity and target are the only choices, and both already have an answer.
-- **Lock:** a quiet button beside Pause ignores touches from sweat, rain or a pocket. While locked, "Hold to unlock" takes the place of both buttons, and holding fills it from the left; screen readers and keyboards get a plain Unlock button.
-- **Route:** the planned route is a dashed ghost line and the part you have run is solid ink over it, with a coral dot for you, now. The map itself is teal, never coloured tiles (a replay's satellite view is the one exception, and only once asked for), and its buttons are the ground colour so they read over any street. No planned route, no dashed line. Peak has no planned routes yet.
-
-### Replay
-A finished run played back, on its full-screen map (`src/components/run/Replay.tsx`). "Replay" beside the distance opens it already playing; tapping the map opens it still, with the whole route in view.
-- **Camera:** flies in to a tilt behind you, then follows, turning late enough that a wobble in the GPS doesn't swing it. The line draws itself in coral up to an ink dot, buildings stand up in teal, and at the end it lifts back to the whole route. A replay takes 14 to 60 seconds, whatever the distance, and goes faster where you did. These are the only long moves in the app outside the reveal. Under reduced motion the camera stays above and only the line moves.
-- **Figures:** distance, pace over the 200 m around you, and moving time, on the map where it fades into the ground. They follow the replay with no digit roll.
-- **Ruler:** the run slides under a fixed ink needle, a tick each twentieth of a kilometre or mile, coral once it's been run. Drag it to look anywhere; a flick glides on. It pauses the replay, and so does a hand on the map. It's a slider to a keyboard or screen reader: arrows move a tenth, Page Up and Page Down a whole one.
-- **Satellite:** a button on the map, only for runs in the US, where the photos are free (USGS). Streets, names and buildings make way for it. Off each time a run is opened.
-
-### Undo bar
-- The only transient bar in the app. One at a time, floating above the tab bar (or the rest bar in a live session) on the disc colour with the Floating shadow: what happened in the past tense, then a quiet "Undo" ("Set removed · Undo").
-- A new one replaces the old one; they never stack. It stays about 6 s and holds while touched or hovered.
-
-### Ranks (signature)
-- **Letter:** E, D, C, B, A or S in its own colour. No badges or shields.
-- **Spider graph:** six stats, one ring per rank, thin lines. A single outline in the overall rank's colour, small white dots, and a faint dotted line for four weeks ago. An untested stat leaves a gap.
-- **Stat row:** letter, name, change in four weeks, "11 points to B", score. "Test for D" replaces the points when the test is in reach.
-- **Rank bar:** six segments filled to the exact score, with a thin tick for where it was.
-- **A lift's rank:** the letter at 72px, then one line in words, "Stronger than 31% of men your age and height who train", and the set it came from. Under the bar, what the next letter takes and a set that would do it ("B takes 105 kg, 12 kg more, such as 87.5 kg × 7"). Never done, it says what people like you lift. No standard, one line says why, and no letter.
-- **Ladder:** a row per letter, S first: what it takes, and who can ("1 in 5 can"). Reached rows have a ✓, and the next one is larger with a coral mark and what's left.
-- **No levels:** ranks are the only standing. Never a level, XP or a bar for work done.
-- **Results after a workout:** lead with the one thing that moved. When nothing did, say plainly that it's normal; never invent a win.
-- **New letter:** the one full-screen moment, under 800ms, a tap moves on, no confetti. One per workout: the stat's, or the best lift's when no stat changed. A first letter doesn't take the screen.
-- **New ranks:** the lifts that got a letter or a better one, as rows on the result, "C → B". Each opens its page.
-- **A miss** reads as a distance ("16 seconds short of D") and keeps the old letter. Never red.
-
-### Coach head (signature)
-- A flat peach head with two tall dark eyes and a green sweatband. No outline, hair, nose or mouth; only the eyes change. The drawing and its other expressions are "Coach head" in the Design app.
-- It is 34px in the top right button, drawn in the small cut: no stripe on the band, eyes slightly larger.
-- Its peach and green belong to the coach alone and never mean data or a rank.
-
-### Coach chat (signature)
-- Opens with the one thing it noticed, as a sentence, then the evidence as a picture, then what to do about it. Questions it can answer wait at the bottom; tapping one asks it.
-- Your side is a rounded bubble on the right. The coach's side is plain text, no bubble or avatar.
-- Every line comes from your own numbers. There is no text box until something can really answer it.
-
-### Coach line (signature)
-- One sentence in the Coach style under a small "Coach" Label: what changed, because of which signal, what it means this week. No bubble, no avatar, no side bar. The inputs behind it open from "Why" as reviewable notes.
-- **Why is tied to the words.** Each reason names its signal, value and date ("Slept 5 h 40, Tuesday"). Tapping or focusing a reason keeps the words it supports in ink while the rest of the sentence falls to ink-3; tapping again clears it. Any part of the sentence with no reason behind it gets cut, not shown. No source chips inside the sentence: it has to read as speech first.
-
-### Week
-- **Train:** seven columns, one disc per session, several a day. Coral is done, teal is planned, a dash is rest. The chosen day has a tinted column, and its sessions follow below, each with its own Start.
-- **Train without a plan:** "Start a workout" leads, full width and coral, with "Log a past workout" under it. Planning a week and picking a goal wait below as quiet buttons. Nobody has to plan to log.
-- **Home:** the same week as ticks and rings beside the streak, a coral peak with the number of weeks kept.
-
-### Status rows
-- Label on the left, value in ink, then a 6px status dot and one word on the right. Never colour alone, never a filled row.
-
-### Milestone ladder
-- One horizontal ghost track. Done milestones are ink dots, the next milestone a coral ring, later ones small ghost dots. Each shows distance and duration ("16 km, ≈ 1 h 35"); the race shows its date. Expected dates are ranges in prose beneath ("Jan 24 – Feb 7"), never a single day.
-- Later milestones are ghosts, never padlocks. Nothing is being withheld: someone who can run 10 km today may log it today, and the ladder catches up.
-
-### Body map (signature)
-- Flat, front and back side by side on a panel. Fills use the rank colours and the silhouette is the disc colour. A muscle with no score is an outline with no fill, so it can't pass for a weak one. The selected muscle gets a white outline.
-- **On the Strength page:** tapping a muscle selects it. Under the map: its letter and score "/ 100", the lift it comes from ("from your barbell row"), and a button that replays past weeks. Further down, what builds it, the rank colours as a 6px bar with each letter under its colour and a "no rank yet" swatch, then a sorted dot plot of every muscle.
-- **On You:** the same map with the three strongest and three weakest muscles listed under it. Tapping a muscle opens the Strength page at that muscle.
-
-### Lift figure
-- A line drawing of a body doing the exercise on its equipment, rep after rep, for the exercises that have one (`src/viz/fit/lifts.js`). The muscles it works are filled with coral, stronger the harder they work, from the same split the "Muscles worked" list shows. Nothing else on the body is drawn.
-- **Look:** flat, no light or shadow. A pale even outline round a slim, ordinary build: no muscle contours, face, clothes or shoes, and hands are one simple shape each. The body is see-through to the panel but hides the equipment behind it. Muscles are smooth rounded patches that run together where they meet, with no outline of their own. Equipment is flat quiet teal, always dimmer than the outline.
-- Each lift is seen from the side its main muscles face.
-- **Exercise page:** leads the page on a full-width panel. **Picker:** a play disc beside the name opens it inside the row, one at a time, without choosing the exercise.
-- It has a Pause button, starts paused under reduced motion, and stops when scrolled away. Drag turns it. An exercise without one shows nothing in its place.
-
-### Exercise page
-- One order for every exercise: how it's done, your rank with a row to its standards, a chip for each thing it's measured by (est. 1RM, heaviest, volume, reps), that number large with its change in words, the line, then records, the heaviest for each number of reps, every past workout, and the muscles it works.
-- A bodyweight exercise is charted by reps until weight is added. Runs open the same page against others of about the same distance.
-- Records and past workouts open the workout they came from.
-
-### Strength standards
-- **The list:** every lift with a standard, by body part: your letter (a ghost dash without one), the lift, and what someone like you typically lifts.
-- **A lift's page:** your rank, the ladder, then what each letter takes by height and by age. Letters head the columns in their colours. Your own row is put in its place among the round numbers, in white with the coral mark. "Men" and "Women" are chips over both tables.
-- **Where it comes from** closes every page: how many people were tested, how many were women, "take it as a rough guide" where it is one, and a link to each study.
-- Weights are rounded up, so lifting the number on screen always counts.
-
-### Weight and body fat
-- **A goal, never a rank:** no letter, score or rank colour, and no word that judges ("overweight", "ideal"). What's healthy is a range and says who it's for ("healthy for you").
-- **On You:** your weight at 40px with body fat beside it, then the track: a teal band for the range on a ghost line, you as a coral dot, and a white ring wherever a goal would put you. Under it one line about muscle, then your goals as rows.
-- **Setting one:** "Now" and "Goal" side by side. Two lines under them answer as you type: what's healthy, then how far and how many weeks. Under the healthy range the first line says so with a caution dot; a goal that's too low gives the reason and leaves the button off.
-- **A goal's page:** your number at 64px with what's left across from it, the line toward the goal, "Weigh in", then when: a range of dates once there are four measurements over two weeks, and the weeks a healthy pace takes until then.
-- **On Train** a goal that means going down is drawn going down, with its numbers at the top right where the line leaves room.
-- Nobody under 18 is shown a range or offered one of these goals.
-
-### Your training
-- Weeks as bars with your average in words, a month where a day with a workout is a coral disc that opens it, and the sets each muscle got in a week, drawn in the work-done colours.
-- **Weight and measurements:** a chip for each thing you measure, its line, and the entries below. A blank box is something you didn't measure, never a zero.
-- **Settings** are plain rows: a choice opens a menu, a switch is a round ✓, a duration a stepper.
-- **Files:** a restore or an import first says what it would add or replace, in counts and dates, on the page with the button that does it. Undo takes back the whole of it.
-
-### Post
-- **Card:** each post is a 20px rounded card with a hairline outline, 12px from the screen edges and 16px apart, on the ground colour with no fill. Its record row is the one box allowed inside a card.
-- The picture comes first, filling the top of the card and fading into it, so there is no edge between picture and words. Who and what sit on the faded part. A map fades itself; bars, lifts and body maps stay solid and only the panel behind them fades. Then one 44px number: the distance, or one lift's best set with its name under it (the lift that set the record, else the first one done). The other numbers sit small below it, then the caption.
-- **Record:** when it beat something, one panel row with a coral icon, what it was ("Longest run so far") and by how much in coral ("2.1 km farther"). One per post; no record, no row.
-- Home shows other people, with initials and never photos. Likes are named: three small circles and "Priya, Theo and 12 others liked this". Your own workouts are under You, without the circle or likes.
-- **Route map:** a run with a recorded route leads with its map instead of the past-runs bars: streets, parks and water in quiet teals, the route in coral, no start or end marker. "© OpenMapTiles © OpenStreetMap" sits in a corner in ghost ink; their licence asks for it. Tapping the map opens it full screen, to drag, pinch and play back.
-- **A recorded run's page:** the map, distance, then time, pace and climb. Under them one chart, pace or elevation, that reads out where you touch it; a bar for each kilometre or mile with the quickest in coral; and the best times inside the run.
-- Only show what was logged: no route without GPS, no heart-rate zones without heart-rate data.
-
-### Charts
-- Horizontal ghost gridlines only, three to five ticks, direct labels instead of legends, two text sizes (Label for axes, Body for annotations). Plan in ghost, your actuals in ink, coral for now or next. Race day, milestones, deloads and sick days are marked and labelled on the chart. Hover shows a 1px crosshair and updates the chart's header figure in place; arrow keys step by session or week. On touch, press and drag does what hover does, and release clears it. Values live in the header figure, not printed on the marks. Switching range (Week / Month) moves the existing marks to their new positions instead of redrawing, so the eye keeps its place. Lifts: per-session dots with a smoothed line. Weekly load: ghost planned columns behind solid done columns. Readiness: a line inside a ghost "normal for you" band.
-- **One point is no chart.** Show the number and its day, and draw the line from the second one on.
-- **How far back** is a menu across from the figure (3 months, 1 year, All time), only once there's more than three months to see.
-- **The frame is the plan.** When there is a planned end (a 40-minute run, a 12-week block), the axis runs to it from the first point, so the empty part shows what is left.
-- **Name the line.** A reference line says what it means at its own end, in words ("your usual pace"), not just its value.
-- **Explain the dip.** Where a logged fact accounts for a drop (a hill, a sick day, a deload), it is written at the point. When nothing logged explains it, say nothing; never guess a cause.
-
-## Do's and Don'ts
-
-### Do:
-- **Do** give every screen one lead element in Display or Headline and let the rest recede.
-- **Do** keep coral to buttons and your own data.
-- **Do** show every long run's duration beside its distance ("up to 13.2 km · about 1 h 20").
-- **Do** use the same computed number for a metric everywhere it appears.
-- **Do** design the empty, sparse, dense and error state of every view; skeletons match the final layout.
-- **Do** show plans as ghosts behind actuals, so the gap is visible without a red word.
-- **Do** move things from where they are to where they go, and send Back along the same path.
-- **Do** show the result while it is being configured; the commit button only confirms it.
-
-### Don't:
-- **Don't** use neon accents, glows, halos, or gradient fills, apart from the fade under the tab bar and at the foot of a post's picture.
-- **Don't** nest cards, or put a coloured bar down the side of a box.
-- **Don't** give workout types or goal categories their own colours.
-- **Don't** fill a muscle with red; it reads as an injury.
-- **Don't** use Space Grotesk, JetBrains Mono, or any monospace for numbers or labels; no tracked uppercase eyebrows.
-- **Don't** use emoji; monochrome glyphs (✓ ★ →) are fine.
-- **Don't** build equal-size stat grids, radial gauges or glowing score rings.
-- **Don't** animate a set tick, a keyboard action, or anything that stands before a Start button; no `transition: all`.
-- **Don't** add pulsing "live" dots or LIVE / SYNCED badges to static states.
-- **Don't** use streak flames, guilt copy, or hype verbs ("Crush it", "Unlock", "Supercharge").
-- **Don't** ask for confirmation on reversible actions; act and offer Undo.
-- **Don't** roll, count up or animate a number on first render; only real changes move.
-- **Don't** put read-only values in pill or button shapes; a filled shape means it can be pressed.
-- **Don't** stage entrance builds on screens people open every day, or celebrate a routine action with confetti or bursts.
-- **Don't** design a screen that needs studio photography to look right; it must hold up with the user's real numbers and no images.
-- **Don't** dress a number up as scenery (flames for calories, waves for water, dot-matrix bars, an illustrated road). The picture must carry the value, or go.
-- **Don't** put information only behind hover; every hover reveal has a tap equivalent.
+Every screen of the app, running live: `/views.html`. Tokens live in `src/theme.ts`, shared pieces in `src/components/` (`ui.tsx`, `Page.tsx`, `Icon.tsx`, `list.tsx`, `Menu.tsx`, `game.tsx`, `ExerciseCard.tsx`). What the product is lives in `docs/VISION.md` and `docs/SPEC.md`. `/mocks.html` holds old explorations and is not a reference.
+
+## Show it, don't say it
+
+A picture or a number first, a word if it needs one, a sentence almost never. The pictures carry the character; the words stay out of the way.
+
+1. **One question a screen.** The first thing you see answers it. Everything else is smaller, quieter and below.
+2. **Say it once.** No value twice on a screen, and nothing in words that a picture or a number on it already shows.
+3. **No sentences that explain, reassure, cheer or describe how Peak works.**
+4. **The why is one tap away.** What a number means, who it compares you with and where it comes from sit behind the ⓘ at the top right of the page (`Info`), never on it.
+5. **A row is one line:** a name and its number. A second line only when it changes what you'd do now, and then five words at most.
+6. **One coral button a screen.** The next choices are quiet buttons, or an icon beside the thing they act on. Rare ones wait in ⋯. Never a stack of links.
+7. **One or two words** for a section or a button. Fold a label into its number: "13 sets", "5:18 /km", "2:21 to go", "75 kg × 8".
+8. **Empty is one short line** and at most one button.
+9. **The coach speaks only in the coach's chat.** No tips, praise or generated lines on a page.
+10. **Don't bury what's needed every day.** Today's sessions, last time's numbers, the week and saved routines are on the page or one tap away. Cutting words is not hiding data.
+
+Kept whatever the budget: names for screen readers, warnings before anything is lost, what leaves the phone, map credits and other licences, and a way to every source.
+
+**Budgets**, at 390 × 844, counting every visible word:
+
+| | First screen | Sentences | Text sizes |
+|---|---|---|---|
+| A tab | 45 words | 1 | 4 |
+| A page | 35 words | 1 | 4 |
+| Mid-workout or mid-run | 15 words | 0 | 4 |
+
+Exercise names, axis labels and what you wrote yourself are data, so a list may run over. `views.html?view=home,train` draws screens side by side, and `&whole` draws each to its end. Why these rules: `reports/What people like in training apps.md`.
+
+## Look
+
+Flat dark teal, soft white text, one warm coral. A good game for adults: colourful where it earns it (your rank, your data, what you've done), plain everywhere else. Never bland, never cartoonish.
+
+- **Ground, panel, sheet, field, disc:** five steps of one teal, dark to light: the screen, behind a picture, anything that slides up, an input or the selected day, a round icon.
+- **Ink, ink-2, ink-3:** main text, second line, labels. Nothing dimmer carries text. Ghost is for what hasn't happened, never text.
+- **Coral has two jobs:** a button, or your own data. If it's neither, it isn't coral.
+- **Rank colours only mean a rank:** E slate, D teal, C sea green, B green, A lime, S gold. Brighter is stronger. Any 0–100 score is drawn in the colour of its rank.
+- **Work done** (how hard a muscle was loaded, how tired it is) runs from body teal to full coral. It never means strength.
+- **Easy teal** is easy effort, and earlier efforts beside the latest. Green, amber and red only appear as a small dot beside a word. Red is for errors and removing things, never a missed day.
+- Workout types and goals get an icon and a word, never their own colour.
+- Flat: no gradients (a post's picture fades at its foot, a replay's map fades under its figures, the page fades under the tab bar), glow, halo or scenery. A shadow only under what floats: `0 1px 2px rgb(0 0 0 / .24), 0 8px 24px rgb(0 0 0 / .32)`.
+- Corners: 8px bars, 12px buttons, cells and rows, 14px selected areas, 20px posts and exercise cards, 24px the top of a sheet. A panel behind a picture has none and runs to both edges.
+
+### Type
+Archivo for everything (OFL, in `src/fonts/`), with tabular lining figures.
+
+| | Size |
+|---|---|
+| The one lead number or letter | 34–104px, 600, tight |
+| A tab's heading | 26/32 |
+| A session or a post | 20/26 |
+| A page's name in its bar | 17/21, 600 |
+| Section, body, row | 16/24, sections 600 |
+| Second line | 14–15 |
+| Labels, axes | 13/18 |
+
+- Sentence case. No uppercase or letter-spaced labels, no small label over a heading.
+- A unit is smaller and quieter than its value: "13.2 km", "5:12 /km". Durations are for people: "1 h 20". A load reads the way it was typed.
+
+### Layout
+- 24px at the sides, a 4px base. 32–40px of space separates groups, never a card, a box or a rule. Two things are cards: a post, and an exercise in a workout. A hairline only where an edge must exist.
+- One lead element, then a single column. No grids of equal tiles.
+- Anything you press is at least 44px to the finger. An icon alone is for back, close, add, edit, info, search and ⋯; anything else has its word.
+
+## Parts
+
+- **Bar** (`NavBar`, `Page`): back chevron, or ✕ on a form that can be left without saving; the page's name in the middle; at most two icons on the right. The page starts with its picture or number, not with its name again.
+- **Section** (`Section`): a one or two word name, and beside it one short fact or one icon.
+- **Row** (`Row`, `LinkRow`, `RowText`): 44–56px.
+- **Buttons:** coral 52px and full width, or 40px beside something. Quiet: a faint fill, 36–48px, two side by side when they're equals. Both drop to 0.97 when pressed. Focus is a 2px pale outline.
+- **Menu** (`Menu`, `EllipsisMenu`, `Choice`): floats on the disc colour, pinned to its button. ✓ on the current choice, removing is red and last. Never a native select or a `title` tooltip.
+- **Sheet:** slides up for one small thing to choose, enter or read. Esc closes the menu or sheet on top, never a page where something was typed.
+- **Input:** field colour, no border; it turns coral on focus. The placeholder is last time's value.
+- **Stepper** for a small exact count. Never a slider for a number someone already knows.
+- **Chip** only for a real choice or filter. Nothing that only informs has a filled shape.
+- **Undo bar:** the only bar that comes and goes. "Set removed · Undo", 6 s, one at a time. Act and offer Undo rather than asking first.
+- **Tabs:** Home, Train, You. The coach's head sits top right on all three and stays put while the page scrolls; wide eyes and a dot mean it noticed something. A live workout or run takes the whole screen; minimized, it's a bar above the tabs.
+
+## Screens
+
+- **Home:** weeks kept in a row on a coral peak, this week as discs, then the people you follow, or your own workouts until you follow someone.
+- **Train:** the main goal as a line to its target, the week as seven columns of discs (coral done, teal planned, dash rest), then the chosen day's sessions, each a picture with its own Start. Today's first Start is on the first screen. Two quiet buttons start anything else. Then the muscles this week's sets went to, in small.
+- **You:** the spider graph and six rows, the body, what you weigh. Your workouts and exercises are the other two tabs.
+- **A stat:** letter and score, the line toward the next rank, what each rank takes.
+- **A goal:** where you are at 64px with what's left across from it, the line to the target, when. A weight or body fat goal has no letter or rank colour and no word that judges; under the healthy range or too low, it says so.
+- **Post:** a 20px card with a hairline outline and no fill, 12px from the edges. Its picture fills the top and fades into it. Then one 44px number, the rest small on one line, the caption, and at most one record row. Likes are named. Initials, never photos.
+- **Finished:** the one thing that moved, up to three numbers, new records, Done. When nothing moved it doesn't say so. A new letter is the one full-screen moment: under 800ms, a tap moves on, one per workout.
+- **Workout card:** a card for each exercise, the same in a live workout, a past one and a routine. At its head a round close-up of the muscles it works, its name, and the goal or last time. Then Set · Previous · kg · Reps · ✓: one tap on ✓ logs what the row shows and starts rest, and the row becomes one band with a coral ✓. At its foot the plates for a barbell, Add set and Note. The rest (kinds of set, swap, superset, how long you rest) is behind the set's number or the exercise's ⋯. The cards of a superset touch.
+- **While you train** there's no rest time on a set and no mark for a record: a goal ticks itself, and records wait for the end. One rest timer, pinned to the bottom: the bar itself empties as time runs out.
+- **Muscles worked:** a workout, a week or a month. The body tinted by sets, then how many, the ones before it, the share each part of the body got, and each muscle's sets and weight. Tap a muscle and the page is about that one.
+- **Live run:** one huge number, two small ones, a word on every button. Finish only shows once paused, and Lock ignores rain and pockets. A replay follows you round on a tilted map; a ruler scrubs it.
+- **Week editor:** a row per session under its day. Drag, or tap to pick a day. Nothing is kept until Save.
+- **An exercise:** how it's done, its rank, its line, then records and past sets.
+- **Standards:** your letter, the ladder, and one table by height or age with your own row in place.
+- **Settings:** plain rows. A restore or an import says what it adds or replaces, in counts, before its button.
+
+## Pictures
+
+- **Anything that looks like data is data.** Solid is what you did, ghost is planned or before, coral is yours.
+- **Charts:** three to five ghost gridlines, labels at the ends of lines instead of a legend, two text sizes. The value under your finger shows in the figure above it, never on hover alone. One point is no chart: show the number. Where a planned end exists the axis runs to it, so the gap is what's left.
+- **Rank:** the letter in its colour. A bar of six segments filled to the score, a thin tick for where it was. The ladder has a row per letter, the next one larger. No badges, shields, levels, XP, rings or gauges.
+- **Spider graph:** one thin outline in your overall rank's colour, a dotted one for four weeks ago. An untested stat leaves a gap.
+- **Body map:** front and back, flat, in rank colours for strength or the coral ramp for work. A muscle with no score is an outline with no fill, so it can't pass for a weak one. Never red. One you can tap gets a white outline when you do.
+- **Sets per muscle:** a set counts once for the muscles it's for and half for the ones that help, planned or done, on every body, bar and list. Warm-ups don't count.
+- **Muscle close-up** (`MuscleDisc`): the body cropped to what an exercise works, 44px and round, always beside its name.
+- **Wheel** (`Rose`): how a whole divides. A petal for each part, its area the share, the biggest reaching the circle.
+- **Record** (`BestMark`): a small coral arrow, timer or route beside the number. Never a star.
+- **Lift figure:** a line drawing doing the lift, its muscles filled with coral by how hard they work. No face, no contours, equipment dimmer than the body. Drag turns it, starts paused under reduced motion.
+- **Maps:** quiet teal streets, the route in coral, credits in a corner. Satellite only on a replay and only once asked for.
+- **Coach's head:** flat peach, two tall eyes, a green band. Its colours mean the coach and nothing else.
+
+## Motion
+
+Under 300ms, `cubic-bezier(0.23, 1, 0.32, 1)`, transform and opacity only, always interruptible. `--dur-quick` 120ms, `--dur-base` 180ms, `--dur-move` 260ms, `--dur-roll` 250ms, `--dur-reveal` 800ms (a new letter, nothing else).
+
+- Things move from where they are to where they go. Back takes the same path.
+- A number rolls only when something you just did changed it. Never on first render, and a clock never rolls.
+- A control changes in its own slot: its label becomes a ✓, the button keeps its width.
+- Logging a set, tabs and anything before a Start button are never animated. No entrance builds.
+- Reduced motion: a crossfade of 150ms at most, nothing lost.
+
+## Don't
+
+- Emoji (✓ → are fine), stars, streak flames, guilt, hype verbs, confetti, pulsing "live" dots.
+- Cards in cards, a coloured bar down the side of a box, a pill round something that can't be pressed.
+- A number dressed up as scenery. The picture carries the value or goes.
+- A guess at why a number moved. If nothing logged explains it, say nothing.
