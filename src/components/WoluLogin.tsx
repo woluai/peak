@@ -1,7 +1,8 @@
 // Wolu's own login screen, inside Peak: the phone app's (UnifiedApp/apps/mobile/src/pages/AuthPage.vue), same steps, words
 // and looks. Its colours and type are Wolu's, not Peak's, so they stay in wolu-login.css. Change one when the other changes.
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { encode } from "uqr";
 import { FullScreenOverlay, GhostButton, useEscape } from "./ui";
 import { Icon } from "./Icon";
 import { Z_INDEX } from "../constants/ui";
@@ -19,8 +20,24 @@ export const WoluMark = ({ size }: { size: number }) => (
 
 const EYE = "M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z";
 
+const GLOBE = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9s1.3-6.4 3.8-9z";
+const CODE = "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2h-2z";
+const Line = ({ d }: { d: string }) => (
+  <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+);
+
+/** On white whatever the theme, so a phone's camera can read it. */
+function Qr({ url }: { url: string }) {
+  const { size, d } = useMemo(() => {
+    const { size, data } = encode(url, { border: 0 });
+    return { size, d: data.flatMap((row, y) => row.flatMap((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : []))).join("") };
+  }, [url]);
+  return <svg viewBox={`0 0 ${size} ${size}`} shapeRendering="crispEdges" role="img" aria-label="Sign-in QR code"><path d={d} fill="#000" /></svg>;
+}
+
 export function WoluLogin({ wolu, onDone, onClose }: { wolu: Wolu; onDone: (who: Who) => void; onClose: () => void }) {
-  const [step, setStep] = useState<"email" | "password" | "sent">("email");
+  const [step, setStep] = useState<"email" | "password" | "sent" | "browser" | "qr">("email");
+  const [code, setCode] = useState<string | null>(); // the address to draw; null once it's scanned
   const [isNew, setNew] = useState(false);
   const [form, setForm] = useState({ first: "", last: "", email: "", password: "" });
   const [busy, setBusy] = useState(false);
@@ -29,14 +46,16 @@ export function WoluLogin({ wolu, onDone, onClose }: { wolu: Wolu; onDone: (who:
   const [shown, setShown] = useState(false);
   const email = useRef<HTMLInputElement>(null), password = useRef<HTMLInputElement>(null), first = useRef<HTMLInputElement>(null);
   const open = useRef(true);              // an answer that comes after Close still signs in, but moves nothing here
-  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
+  const waits = useRef(0);                // the browser and the code answer when the person gets to it, maybe after they've moved on
+  const leave = () => { waits.current++; void wolu.stop(); };
+  useEffect(() => { open.current = true; return () => { open.current = false; leave(); }; }, []);
   useEscape(() => {});                    // as on any page: a key doesn't throw away what's typed
 
   const field = (name: keyof typeof form) => ({
     value: form[name],
     onChange: (e: { target: { value: string } }) => { setForm({ ...form, [name]: e.target.value }); if (error?.field) setError(null); },
   });
-  const toEmail = () => { setStep("email"); setError(null); email.current?.focus(); };
+  const toEmail = () => { setStep("email"); setError(null); if (elsewhere) leave(); else email.current?.focus(); }; // the keyboard would cover the other ways in
   // The password field is already there, only hidden, so focusing it inside the tap keeps the keyboard up.
   const toPassword = (asNew = isNew) => { setStep("password"); setNew(asNew); setError(null); if (!asNew) password.current?.focus(); };
   useEffect(() => { if (step === "password" && isNew) first.current?.focus(); }, [step, isNew]);
@@ -64,10 +83,18 @@ export function WoluLogin({ wolu, onDone, onClose }: { wolu: Wolu; onDone: (who:
     else toSent();
   });
   const resend = () => run(async () => { await wolu.resend(form.email.trim()); setResent(true); });
+  const wait = (how: "browser" | "qr") => {
+    const mine = ++waits.current, here = () => open.current && mine === waits.current;
+    setStep(how); setError(null); setCode(undefined);
+    (how === "browser" ? wolu.browser() : wolu.qr((url) => { if (here()) setCode(url); })).then(
+      (who) => { if (who) onDone(who); else if (here()) toEmail(); },
+      (e: Trouble) => { if (here()) setError(said(e)); },
+    );
+  };
   const submit = (e: FormEvent) => { e.preventDefault(); if (step === "email") toPassword(); else if (step === "password") void enter(); };
 
-  const typing = step === "password", hidden = (yes: boolean) => ({ "aria-hidden": yes, tabIndex: yes ? -1 : 0 });
-  const title = step === "sent" ? "Check your inbox" : !typing ? "Welcome to Wolu" : isNew ? "Create your account" : "Enter your password";
+  const typing = step === "password", elsewhere = step === "browser" || step === "qr", hidden = (yes: boolean) => ({ "aria-hidden": yes, tabIndex: yes ? -1 : 0 });
+  const title = elsewhere && error ? "Not signed in" : step === "sent" ? "Check your inbox" : step === "browser" ? "Continue in your browser" : step === "qr" ? (code === null ? "Check the Wolu app" : "Scan this code") : !typing ? "Welcome to Wolu" : isNew ? "Create your account" : "Enter your password";
   return (
     <FullScreenOverlay z={Z_INDEX.page} background="#0d0d0d">
       <form className="wl" onSubmit={submit} aria-label="Log in with Wolu">
@@ -78,11 +105,14 @@ export function WoluLogin({ wolu, onDone, onClose }: { wolu: Wolu; onDone: (who:
 
         <h1>{title}<span>.</span></h1>
         <p className="wl-sub">
-          {step === "sent" ? <>We sent a link to {form.email}.</>
+          {elsewhere && error ? <span role="alert">{error.message}</span>
+            : step === "sent" ? <>We sent a link to {form.email}.</>
+            : step === "browser" ? "Sign in there, then come back."
+            : step === "qr" ? (code === null ? "Approve the sign-in there." : "In the Wolu app on a phone that's signed in, open Settings and tap the code at the top.")
             : typing ? <>{form.email} ·<button type="button" className="wl-link" onClick={toEmail}>Change</button></>
             : "Sign in or create an account."}
         </p>
-        {error?.field === "email" && (
+        {error?.field === "email" && !elsewhere && (
           <p className="wl-help" role="alert">{error.message}{error.action === "signin" && <button type="button" className="wl-link" onClick={() => toPassword(false)}>Sign in instead</button>}</p>
         )}
 
@@ -97,15 +127,23 @@ export function WoluLogin({ wolu, onDone, onClose }: { wolu: Wolu; onDone: (who:
         <div className={`wl-field wl-password ${typing ? "" : "wl-hidden"} ${error?.field === "password" ? "wl-bad" : ""}`} aria-hidden={!typing}>
           <input ref={password} {...field("password")} tabIndex={typing ? 0 : -1} type={shown ? "text" : "password"} name="password" required={typing} placeholder="Password" aria-label="Password" aria-invalid={error?.field === "password"} autoComplete={isNew ? "new-password" : "current-password"} autoCapitalize="none" autoCorrect="off" />
           <button type="button" className="wl-icon" tabIndex={typing ? 0 : -1} aria-label={shown ? "Hide password" : "Show password"} onClick={() => setShown(!shown)}>
-            <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={EYE} /></svg>
+            <Line d={EYE} />
           </button>
         </div>
-        {error?.field === "password" && <p className="wl-help" role="alert">{error.message}</p>}
+        {error?.field === "password" && !elsewhere && <p className="wl-help" role="alert">{error.message}</p>}
 
-        {step === "sent"
+        {step === "qr" && !error && <div className="wl-qr">{code ? <Qr url={code} /> : <span className="wl-spin" />}</div>}
+        {elsewhere
+          ? (error || step === "browser") && <button type="button" className="wl-btn wl-quiet wl-again" onClick={() => wait(step)}>{step === "qr" ? "Show a new code" : error ? "Try again" : "Open it again"}</button>
+          : step === "sent"
           ? <button type="button" className="wl-btn wl-quiet" disabled={busy || resent} onClick={() => void resend()}>{busy ? "Sending…" : resent ? "Sent" : "Resend link"}</button>
           : <button type="submit" className="wl-btn" disabled={busy} aria-label={busy ? "Signing in" : undefined}>{busy ? <span className="wl-spin" /> : !typing ? "Continue" : isNew ? "Create account" : "Sign in"}</button>}
-        {error && !error.field && (
+        {step === "email" && <>
+          <div className="wl-or">or</div>
+          <button type="button" className="wl-btn wl-quiet" onClick={() => wait("browser")}><Line d={GLOBE} />Sign in with browser</button>
+          <button type="button" className="wl-btn wl-quiet" onClick={() => wait("qr")}><Line d={CODE} />Sign in with QR code</button>
+        </>}
+        {error && !elsewhere && !error.field && (
           <p className="wl-help wl-note" role="alert">{error.message}{error.action === "retry" && <button type="button" className="wl-link" onClick={() => void (step === "sent" ? resend() : enter())}>Retry</button>}</p>
         )}
 

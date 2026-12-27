@@ -26,6 +26,12 @@ export type Wolu = {
   logIn: (email: string, password: string) => Promise<Who | null>;
   signUp: (first: string, last: string, email: string, password: string) => Promise<Who | null>;
   resend: (email: string) => Promise<void>;
+  /** Wolu's website, in the browser or a sheet over the app. Null when they gave up there; rejects with a Trouble. */
+  browser: () => Promise<Who | null>;
+  /** A code for a phone that's logged in to scan. `onStep` gets the address to draw, again when that one runs out, and null once it's scanned. Null when stopped; rejects with a Trouble. */
+  qr: (onStep: (url: string | null) => void) => Promise<Who | null>;
+  /** Gives up on either of those. */
+  stop: () => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -42,6 +48,9 @@ export const wolu: Wolu | null = isTauri() && !/Android/.test(navigator.userAgen
       logIn: (email, password) => call("log_in", { email, password }),
       signUp: (first, last, email, password) => call("sign_up", { first, last, email, password }),
       resend: (email) => call("resend", { email }),
+      browser: () => call("browser"),
+      qr: (onStep) => invoke("plugin:wolu-account|qr", { onStep: new Channel<string | null>(onStep) }),
+      stop: () => call("stop"),
       signOut: () => call("sign_out"),
     }
   : null;

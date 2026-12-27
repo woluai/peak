@@ -3447,6 +3447,8 @@ dependencies = [
  "sha2",
  "tauri",
  "tauri-plugin",
+ "tauri-plugin-opener",
+ "tokio",
 ]
 
 [[package]]

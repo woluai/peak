@@ -2,17 +2,32 @@
 //! answers with a full session. That is swapped at once for a token issued to Peak (OAuth with PKCE, uni-sdk/PROTOCOL.md) and
 //! ended, so what Peak keeps can't make keys or change the plan. The token lives in the system keychain and never reaches the
 //! page: Wolu's have no scopes, so a stolen one could do more than Peak does (docs/SOCIAL.md §2).
+//!
+//! Two more ways in need no password here: Wolu's website in the browser, and a QR code scanned by a phone that's logged in.
+//! They're uni-sdk's signInWithBrowser and signInWithQr, written again because that runs in the page.
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{
     async_runtime::Mutex,
     ipc::Channel,
     plugin::{Builder, TauriPlugin},
-    Manager, Runtime, State,
+    Manager, Runtime, State, WebviewWindow,
 };
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
+    time::{sleep, timeout},
+};
+
+#[cfg(target_os = "ios")]
+tauri::ios_plugin_binding!(init_plugin_wolu_account);
+/// The phone's sign-in sheet (ios/Sources).
+#[cfg(target_os = "ios")]
+struct Sheet<R: Runtime>(tauri::plugin::PluginHandle<R>);
 
 /// To try it against a Wolu on this computer: `npm run tauri dev -- -- --config 'env.PEAK_WOLU="http://localhost:9000"'`
 /// (for the iPhone, `npm run tauri -- ios build -- --config …`: Xcode drops variables set in the shell).
@@ -23,6 +38,9 @@ const WOLU: &str = match option_env!("PEAK_WOLU") {
 const CLIENT: &str = "peak";
 /// Registered for Peak, and part of the exchange. Nothing is ever sent there.
 const REDIRECT: &str = "com.greedyafinc.peak:/callback";
+/// Going to an address of Peak's own closes the iPhone's sign-in sheet.
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+const SCHEME: &str = "com.greedyafinc.peak";
 
 type Answer<T> = Result<T, &'static str>;
 
@@ -155,6 +173,8 @@ struct Wolu {
     http: reqwest::Client,
     /// A refresh token works once, and using it twice signs the person out, so one thing at a time.
     turn: Mutex<()>,
+    /// Counts the sign-ins that wait for the person, in the browser or on their phone. Only the newest goes on.
+    waits: AtomicU32,
 }
 
 impl Wolu {
@@ -276,13 +296,16 @@ impl Wolu {
         };
         let swapped = self.swap(&session).await;
         let _ = self.ask("logout", Some(&session), json!({})).await;
-        let tokens = swapped?;
+        self.keep(swapped?).await.map(Some)
+    }
+
+    async fn keep(&self, tokens: Tokens) -> Result<Who, Trouble> {
         // Signed in either way; a name that didn't load comes with the next check.
         let who = self.who(&tokens).await.unwrap_or_default();
         let saved = Saved { tokens, who };
         let _turn = self.turn.lock().await;
         write(&saved)?;
-        Ok(Some(saved.who))
+        Ok(saved.who)
     }
 
     /// A token of Peak's own, for a full session.
@@ -290,8 +313,123 @@ impl Wolu {
         let verifier = random()?;
         let ask = json!({ "client_id": CLIENT, "redirect_uri": REDIRECT, "code_challenge": challenge(&verifier), "code_challenge_method": "S256" });
         let answer: Value = self.ask("authorize", Some(session), ask).await?.json().await?;
-        let ask = json!({ "grant_type": "authorization_code", "code": answer["code"], "code_verifier": verifier, "client_id": CLIENT, "redirect_uri": REDIRECT });
+        self.trade(answer["code"].as_str().unwrap_or_default(), &verifier, REDIRECT).await
+    }
+
+    /// A code for a token.
+    async fn trade(&self, code: &str, verifier: &str, redirect: &str) -> Result<Tokens, Trouble> {
+        let ask = json!({ "grant_type": "authorization_code", "code": code, "code_verifier": verifier, "client_id": CLIENT, "redirect_uri": redirect });
         self.tokens(ask).await.map_err(|_| "no token".into())
+    }
+
+    fn wait(&self) -> u32 {
+        self.waits.fetch_add(1, Ordering::Relaxed) + 1
+    }
+    /// Comes back once `wait` isn't the newest any more.
+    async fn stopped(&self, wait: u32) {
+        while self.waits.load(Ordering::Relaxed) == wait {
+            sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    /// Shows codes until one is approved. No tokens when it was stopped.
+    async fn scan(&self, on_step: &Channel<Option<String>>) -> Result<Option<Tokens>, Trouble> {
+        let wait = self.wait();
+        let device = if cfg!(target_os = "ios") { "iPhone" } else if cfg!(target_os = "macos") { "Mac" } else { "Windows PC" };
+        // A code lasts two minutes.
+        for _ in 0..6 {
+            let made: Value = self.ask("qr", None, json!({ "client": "app", "client_id": CLIENT, "device_name": device })).await?.json().await?;
+            let (Some(id), Some(secret)) = (made["id"].as_str(), made["secret"].as_str()) else { return Err("no code".into()) };
+            let step = async |step: &str| self.ask(&format!("qr/{id}/{step}"), None, json!({ "secret": secret })).await;
+            let _ = on_step.send(Some(format!("{WOLU}/qr/{id}")));
+            loop {
+                tokio::select! {
+                    () = sleep(Duration::from_secs(2)) => {}
+                    () = self.stopped(wait) => {
+                        let _ = step("cancel").await; // so that a code nobody waits for can't be approved
+                        return Ok(None);
+                    }
+                }
+                let seen: Value = match step("status").await {
+                    Ok(answer) => answer.json().await.unwrap_or_default(),
+                    Err(Trouble { status: 404, .. }) => break,
+                    Err(_) => continue, // offline or busy: the code still stands
+                };
+                match seen["status"].as_str() {
+                    None | Some("pending") => {}
+                    Some("scanned") => { let _ = on_step.send(None); }
+                    Some("approved") => return Ok(Some(step("claim").await?.json().await?)),
+                    Some("denied") => return Err(Trouble { status: 403, message: "The sign-in was declined on your phone.".into() }),
+                    Some(_) => break,
+                }
+            }
+        }
+        Err(Trouble { status: 410, message: "Nobody scanned the code.".into() })
+    }
+}
+
+/// Opens Wolu's website, and comes back when there's no more to wait for.
+async fn show<R: Runtime>(_window: &WebviewWindow<R>, url: &str) -> Answer<()> {
+    #[cfg(target_os = "ios")]
+    {
+        let sheet = _window.state::<Sheet<R>>();
+        let ask = json!({ "url": url, "scheme": SCHEME });
+        sheet.0.run_mobile_plugin_async::<Value>("open", ask).await.map(|_| ()).map_err(|_| "failed")
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        tauri_plugin_opener::open_url(url, None::<&str>).map_err(|_| "failed")?;
+        sleep(Duration::from_secs(10 * 60)).await; // a closed tab says nothing
+        Ok(())
+    }
+}
+
+/// Waits for the browser to come back from Wolu. No code when they said no there.
+/// ponytail: on an iPhone that locks meanwhile, iOS may close this and the sheet ends on an error page. Coming back to REDIRECT
+/// instead would hold, once Wolu's approval page takes it (isAllowedRedirectUri in UnifiedApp).
+async fn came_back(listener: TcpListener, state: &str) -> Answer<Option<String>> {
+    loop {
+        let (mut stream, _) = listener.accept().await.map_err(|_| "failed")?;
+        // Browsers open connections they may not use, so nobody gets long.
+        let Ok(line) = timeout(Duration::from_secs(2), first_line(&mut stream)).await else { continue };
+        let found = code_in(&line, state);
+        let page = "<!doctype html><meta name=viewport content='width=device-width'><title>Peak</title><body style='margin:30vh 24px;font:20px system-ui;text-align:center;background:#0d0d0d;color:#f4efe6'>Go back to Peak.";
+        let answer = match found {
+            None => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned(),
+            Some(_) if cfg!(target_os = "ios") => format!("HTTP/1.1 302 Found\r\nLocation: {SCHEME}:/done\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"),
+            Some(_) => format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}", page.len()),
+        };
+        let _ = stream.write_all(answer.as_bytes()).await;
+        let _ = stream.shutdown().await;
+        if let Some(code) = found {
+            return Ok(code);
+        }
+    }
+}
+
+/// Of a request, all of it that matters.
+async fn first_line(stream: &mut TcpStream) -> String {
+    let (mut held, mut some) = (Vec::new(), [0u8; 1024]);
+    while !held.windows(4).any(|w| w == b"\r\n\r\n") && held.len() < 32 * 1024 {
+        match stream.read(&mut some).await {
+            Ok(n) if n > 0 => held.extend_from_slice(&some[..n]),
+            _ => break,
+        }
+    }
+    String::from_utf8_lossy(&held).lines().next().unwrap_or_default().to_owned()
+}
+
+/// The code Wolu sent back. An empty Some when they said no there; None for anything that isn't the answer to `state`.
+fn code_in(line: &str, state: &str) -> Option<Option<String>> {
+    let path = line.strip_prefix("GET ")?.split(' ').next()?;
+    let url = reqwest::Url::parse("http://127.0.0.1").ok()?.join(path).ok()?;
+    let part = |key: &str| url.query_pairs().find(|(k, _)| k == key).map(|(_, v)| v.into_owned());
+    if url.path() != "/callback" || part("state")? != state {
+        return None;
+    }
+    match part("code") {
+        Some(code) if !code.is_empty() => Some(Some(code)),
+        _ => part("error").map(|_| None),
     }
 }
 
@@ -435,6 +573,42 @@ async fn resend(wolu: State<'_, Wolu>, email: String) -> Result<(), Trouble> {
     wolu.ask("resend", None, json!({ "email": email })).await.map(|_| ())
 }
 
+/// Logs in on Wolu's website: in the browser, or on an iPhone in a sheet over the app. No one when they gave up there.
+#[tauri::command]
+async fn browser<R: Runtime>(window: WebviewWindow<R>, wolu: State<'_, Wolu>) -> Result<Option<Who>, Trouble> {
+    let wait = wolu.wait();
+    let (verifier, state) = (random()?, random()?);
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.map_err(|_| "failed")?;
+    let back = format!("http://127.0.0.1:{}/callback", listener.local_addr().map_err(|_| "failed")?.port());
+    let ask = [("client_id", CLIENT), ("redirect_uri", &back), ("response_type", "code"), ("code_challenge", &challenge(&verifier)), ("code_challenge_method", "S256"), ("state", &state)];
+    let url = reqwest::Url::parse_with_params(&format!("{WOLU}/oauth/authorize"), ask).map_err(|_| "failed")?;
+    let code = tokio::select! {
+        code = came_back(listener, &state) => code?,
+        shown = show(&window, url.as_str()) => shown.map(|()| None)?,
+        () = wolu.stopped(wait) => None,
+    };
+    let Some(code) = code else { return Ok(None) };
+    let who = wolu.keep(wolu.trade(&code, &verifier, &back).await?).await?;
+    #[cfg(desktop)]
+    let _ = window.set_focus();
+    Ok(Some(who))
+}
+
+/// Logs in with a code to scan. Each one to draw goes to `on_step`, and nothing when it's been scanned. No one when stopped.
+#[tauri::command]
+async fn qr(wolu: State<'_, Wolu>, on_step: Channel<Option<String>>) -> Result<Option<Who>, Trouble> {
+    match wolu.scan(&on_step).await? {
+        Some(tokens) => wolu.keep(tokens).await.map(Some),
+        None => Ok(None),
+    }
+}
+
+/// Gives up on the browser or the code.
+#[tauri::command]
+fn stop(wolu: State<'_, Wolu>) {
+    wolu.wait();
+}
+
 /// Off this device first, so it works without a connection. Wolu is then told to end it.
 #[tauri::command]
 async fn sign_out(wolu: State<'_, Wolu>) -> Answer<()> {
@@ -450,9 +624,11 @@ async fn sign_out(wolu: State<'_, Wolu>) -> Answer<()> {
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::<R>::new("wolu-account")
-        .invoke_handler(tauri::generate_handler![account, check, usage, models, ask, log_in, sign_up, resend, sign_out])
+        .invoke_handler(tauri::generate_handler![account, check, usage, models, ask, log_in, sign_up, resend, browser, qr, stop, sign_out])
         .setup(|app, _api| {
-            app.manage(Wolu { http: reqwest::Client::builder().timeout(Duration::from_secs(15)).build()?, turn: Mutex::new(()) });
+            app.manage(Wolu { http: reqwest::Client::builder().timeout(Duration::from_secs(15)).build()?, turn: Mutex::new(()), waits: AtomicU32::new(0) });
+            #[cfg(target_os = "ios")]
+            app.manage(Sheet(_api.register_ios_plugin(init_plugin_wolu_account)?));
             Ok(())
         })
         .build()
@@ -479,6 +655,42 @@ mod tests {
     #[test]
     fn challenge_is_the_one_in_the_standard() {
         assert_eq!(challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"); // RFC 7636, appendix B
+    }
+
+    #[test]
+    fn only_the_answer_to_this_sign_in_counts() {
+        let read = |line: &str| code_in(line, "s 1");
+        assert_eq!(read("GET /callback?code=a%2Bb&state=s%201 HTTP/1.1"), Some(Some("a+b".into())));
+        assert_eq!(read("GET /callback?error=access_denied&state=s+1 HTTP/1.1"), Some(None));
+        assert_eq!(read("GET /callback?code=a&state=other HTTP/1.1"), None);
+        assert_eq!(read("GET /callback?error=access_denied HTTP/1.1"), None);
+        assert_eq!(read("GET /callback?state=s+1 HTTP/1.1"), None);
+        assert_eq!(read("GET /favicon.ico HTTP/1.1"), None);
+        assert_eq!(read("POST /callback?code=a&state=s+1 HTTP/1.1"), None);
+        assert_eq!(read(""), None);
+    }
+
+    #[test]
+    fn the_browser_comes_back() {
+        tauri::async_runtime::block_on(async {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+            let at = listener.local_addr().unwrap();
+            let ask = async |path: &str| {
+                let mut stream = TcpStream::connect(at).await.unwrap();
+                stream.write_all(format!("GET {path} HTTP/1.1\r\nHost: x\r\n\r\n").as_bytes()).await.unwrap();
+                let mut answer = String::new();
+                stream.read_to_string(&mut answer).await.unwrap();
+                answer
+            };
+            let browser = async {
+                let _idle = TcpStream::connect(at).await.unwrap(); // opened just in case, as Chrome does
+                assert!(ask("/favicon.ico").await.starts_with("HTTP/1.1 404"));
+                assert!(ask("/callback?code=bad&state=other").await.starts_with("HTTP/1.1 404"));
+                assert!(ask("/callback?code=good&state=mine").await.contains("Go back to Peak."));
+            };
+            let (code, ()) = tokio::join!(came_back(listener, "mine"), browser);
+            assert_eq!(code, Ok(Some("good".into())));
+        });
     }
 
     #[test]

@@ -325,11 +325,11 @@ const PLATE = JSON.stringify({ foods: [
   { name: "Rice, white, cooked", g: 150, kcal: 195, protein: 4, carbs: 42, fat: 0.5, fiber: 0.6 },
   { name: "Broccoli, roasted", g: 60, kcal: 40, protein: 1.8, carbs: 4.3, fat: 2, fiber: 2 },
 ] });
-/** The Wolu account in the design doc: signing in always works, as Alex, and it has one answer for a question and one for a photo. */
+/** The Wolu account in the design doc: a password always works, as Alex, nobody comes back from the browser or scans the code, and it has one answer for a question and one for a photo. */
 const pretend = (who: Who | null, usage: Usage | null): Wolu => {
   let now = who;
   const get = async () => now, enter = async () => (now = { email: "alex@example.com", name: "Alex Rivera" });
-  return { account: get, check: get, usage: async () => usage, models: async () => (await import("./views/models")).LISTING, ask: async (_model, _fallback, messages) => typeof messages[messages.length - 1].content !== "string" ? PLATE : `Protein is what's short today. Eggs or Greek yogurt tonight would cover it.\n[food ${localDayKey()}]`, logIn: enter, signUp: enter, resend: async () => {}, signOut: async () => { now = null; } };
+  return { account: get, check: get, usage: async () => usage, models: async () => (await import("./views/models")).LISTING, ask: async (_model, _fallback, messages) => typeof messages[messages.length - 1].content !== "string" ? PLATE : `Protein is what's short today. Eggs or Greek yogurt tonight would cover it.\n[food ${localDayKey()}]`, logIn: enter, signUp: enter, resend: async () => {}, browser: () => new Promise(() => {}), qr: (onStep) => { onStep("https://wolu.ai/qr/3f0c8a52-9d1e-4b7a-8c26-5e4f7a90b1d3"); return new Promise(() => {}); }, stop: async () => {}, signOut: async () => { now = null; } };
 };
 
 /** "Morning workout": what a workout is called until you name it. */

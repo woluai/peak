@@ -72,6 +72,9 @@
 .wl h1 span {
   color: #fe8374;
 }
+.wl .wl-again {
+  margin-top: 32px;
+}
 .wl-sub {
   margin: 8px 0 0;
   font-size: 15px;
@@ -151,8 +154,10 @@ body:has(.wl),
   pointer-events: none;
 }
 .wl-btn {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   width: 100%;
   height: 52px;
   margin-top: 12px;
@@ -175,6 +180,36 @@ body:has(.wl),
   border-color: #262626;
   background: #121212;
   color: #ece7dd;
+}
+.wl-or {
+  margin-top: 20px;
+  text-align: center;
+  font-size: 14px;
+  color: #9a948a;
+}
+.wl-or + .wl-btn {
+  margin-top: 20px;
+}
+.wl-qr {
+  display: grid;
+  place-items: center;
+  width: 232px;
+  height: 232px;
+  margin: 40px auto 28px;
+}
+.wl-qr svg {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+  border-radius: 16px;
+  background: #fff;
+}
+.wl-qr .wl-spin {
+  width: 24px;
+  height: 24px;
+  border-color: rgba(236, 231, 221, 0.2);
+  border-top-color: #ece7dd;
 }
 .wl-help {
   margin: 6px 0 0;
