@@ -31,14 +31,23 @@ The password goes straight to Wolu and isn't kept. Wolu answers with a full acco
 and change the plan. So Peak swaps it at once for a token issued to Peak (OAuth with PKCE), which can't, and ends the
 full session. Other devices stay signed in.
 
-Typing a Wolu password into an app is fine here because Peak is Wolu's own. Apps by other people should open Wolu's
-approval page in the browser instead (`signInWithBrowser` in uni-sdk).
+Under it are two ways that need no password in Peak. Both give the same token issued to Peak, and never a full session:
+
+- **Sign in with browser** opens Wolu's website, which asks before it lets Peak in. On an iPhone that's a sheet over the
+  app, with Safari's saved logins.
+- **Sign in with QR code** shows a code for a phone that's signed in to Wolu. That phone names Peak and asks. On an
+  iPhone it takes a second phone.
+
+Typing a Wolu password into an app is fine here because Peak is Wolu's own. Apps by other people should offer only
+these two: `signInWithBrowser` and `signInWithQr` in uni-sdk. Peak has its own copy of both, because uni-sdk would run in
+the page, which never gets a token.
 
 What it took (built 2026-12-26, how to run it is in the README):
 
 | Where | Change |
 |---|---|
-| unified-db | `20261226210000_oauth_peak_client.sql`: one `oauth_clients` row, id `peak`. Only its first return address is used, as part of the exchange; nothing is sent there |
+| unified-db | `20261226210000_oauth_peak_client.sql`: one `oauth_clients` row, id `peak`. Its first return address is only part of the exchange, and nothing is sent there; the browser comes back to the second |
+| unified-db, unified-api | `20261227120000_qr_login_apps.sql` and `account/qrLogin`: an app may ask for a QR code, and gets a token for itself |
 | Peak | `src/components/WoluLogin.tsx`: the screen, with its own colours and font. It's a copy of `apps/mobile/src/pages/AuthPage.vue` in UnifiedApp, so change both together |
 | Peak | `src-tauri/plugins/wolu-account`: logs in, swaps the session, refreshes one call at a time (refresh tokens rotate, and reusing an old one signs the person out). Tokens stay in the system keychain and never reach the page |
 | unified-api | `modules/usage`: Peak counts as one of Wolu's own apps, so it may read the plan's whole use. Any other app sees only its own |
