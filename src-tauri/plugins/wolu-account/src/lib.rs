@@ -119,6 +119,15 @@ impl From<No> for Trouble {
     }
 }
 
+/// A model as the page picked it.
+#[derive(Deserialize)]
+struct Model {
+    id: String,
+    /// Whether it can be told to think little. Wolu turns the question down where it can't.
+    low: bool,
+    most: u32,
+}
+
 /// The answer, or why there's none.
 async fn heard(answer: reqwest::Response) -> Result<reqwest::Response, Trouble> {
     if answer.status().is_success() {
@@ -184,16 +193,31 @@ impl Wolu {
         Ok(saved.tokens.access_token)
     }
 
-    /// Qwen4 on one of the person's own computers, if one is on and shares it.
-    async fn own_model(&self, token: &str) -> Result<Option<String>, Trouble> {
+    /// The person's computers that are on, and what they share.
+    async fn hosts(&self, token: &str) -> Result<Value, Trouble> {
         let ask = self.http.get(format!("{WOLU}/api/v1/relay/hosts")).bearer_auth(token).timeout(Duration::from_secs(5));
-        Ok(qwen_in(&heard(ask.send().await?).await?.json().await?))
+        Ok(heard(ask.send().await?).await?.json().await?)
+    }
+
+    /// A token that works, and those computers. None of them when they can't be read, which is no reason to stop.
+    async fn ready(&self) -> Result<(String, Value), Trouble> {
+        let mut token = self.token(None).await?;
+        let mut hosts = self.hosts(&token).await;
+        // Ended early, or taken away. Renewing says which.
+        if matches!(hosts, Err(Trouble { status: 401, .. })) {
+            token = self.token(Some(&token)).await?;
+            hosts = self.hosts(&token).await;
+        }
+        Ok((token, hosts.unwrap_or_else(|_| json!([]))))
     }
 
     /// Puts a chat to a model. The words go to `said`, and through `on_text` as they're written.
-    async fn chat(&self, token: &str, model: &str, messages: &Value, said: &mut String, on_text: &Channel<String>) -> Result<(), Trouble> {
+    async fn chat(&self, token: &str, model: &Model, messages: &Value, said: &mut String, on_text: &Channel<String>) -> Result<(), Trouble> {
         // Thinking counts towards the most it may write, so a tight limit can leave no answer at all.
-        let body = json!({ "model": model, "messages": messages, "stream": true, "reasoning_effort": "low", "max_tokens": 8000 });
+        let mut body = json!({ "model": model.id, "messages": messages, "stream": true, "max_tokens": model.most });
+        if model.low {
+            body["reasoning_effort"] = json!("low");
+        }
         let ask = self.http.post(format!("{WOLU}/api/v1/chat/completions")).bearer_auth(token);
         // Wolu counts what it cost and keeps none of what was said.
         let mut answer = heard(ask.header("x-wolu-retain", "none").timeout(Duration::from_secs(120)).json(&body).send().await?).await?;
@@ -208,7 +232,7 @@ impl Wolu {
                         let _ = on_text.send(words);
                     }
                     Line::End => return Ok(()),
-                    Line::Failed => return Err("cut off".into()),
+                    Line::Failed(message) => return Err(Trouble { status: 500, message }),
                     Line::Nothing => {}
                 }
             }
@@ -301,7 +325,7 @@ fn session_in(headers: &reqwest::header::HeaderMap) -> Option<String> {
 enum Line {
     Words(String),
     End,
-    Failed,
+    Failed(String),
     Nothing,
 }
 
@@ -313,7 +337,7 @@ fn line_in(line: &[u8]) -> Line {
     }
     let Ok(piece) = serde_json::from_slice::<Value>(data) else { return Line::Nothing };
     if !piece["error"].is_null() {
-        return Line::Failed;
+        return Line::Failed(piece["error"]["message"].as_str().unwrap_or_default().to_owned());
     }
     match piece["choices"][0]["delta"]["content"].as_str() {
         Some(words) if !words.is_empty() => Line::Words(words.to_owned()),
@@ -368,19 +392,23 @@ async fn usage(wolu: State<'_, Wolu>) -> Answer<Option<Usage>> {
     })
 }
 
-/// Puts a chat to Wolu for whoever is signed in: to Qwen4 on their own computer when it's on, which costs nothing, else to
-/// `model` on their plan. The whole answer comes back at the end; until then it arrives in pieces.
+/// What the coach could use: Wolu's whole catalog, and the person's computers that are on.
 #[tauri::command]
-async fn ask(wolu: State<'_, Wolu>, model: String, messages: Value, on_text: Channel<String>) -> Result<String, Trouble> {
-    let mut token = wolu.token(None).await?;
-    let mut own = wolu.own_model(&token).await;
-    // Ended early, or taken away. Renewing says which.
-    if matches!(own, Err(Trouble { status: 401, .. })) {
-        token = wolu.token(Some(&token)).await?;
-        own = wolu.own_model(&token).await;
-    }
+async fn models(wolu: State<'_, Wolu>) -> Result<Value, Trouble> {
+    let catalog = async { Ok::<Value, Trouble>(heard(wolu.http.get(format!("{WOLU}/api/v1/models")).send().await?).await?.json().await?) };
+    let mut catalog = catalog.await?;
+    let (_, hosts) = wolu.ready().await?;
+    Ok(json!({ "models": catalog["data"].take(), "hosts": hosts }))
+}
+
+/// Puts a chat to `model`, for whoever is signed in. When it's only the `fallback`, Qwen4 on their own computer goes first
+/// if it's on, which costs nothing. The whole answer comes back at the end; until then it arrives in pieces.
+#[tauri::command]
+async fn ask(wolu: State<'_, Wolu>, model: Model, fallback: bool, messages: Value, on_text: Channel<String>) -> Result<String, Trouble> {
+    let (token, hosts) = wolu.ready().await?;
     let mut said = String::new();
-    if let Ok(Some(own)) = own {
+    if let Some(id) = qwen_in(&hosts).filter(|_| fallback) {
+        let own = Model { id, low: true, most: 8000 };
         let end = wolu.chat(&token, &own, &messages, &mut said, &on_text).await;
         // It may be asleep, full, or unable to read what's attached. Once it has started, its answer stands.
         if !said.trim().is_empty() {
@@ -422,7 +450,7 @@ async fn sign_out(wolu: State<'_, Wolu>) -> Answer<()> {
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::<R>::new("wolu-account")
-        .invoke_handler(tauri::generate_handler![account, check, usage, ask, log_in, sign_up, resend, sign_out])
+        .invoke_handler(tauri::generate_handler![account, check, usage, models, ask, log_in, sign_up, resend, sign_out])
         .setup(|app, _api| {
             app.manage(Wolu { http: reqwest::Client::builder().timeout(Duration::from_secs(15)).build()?, turn: Mutex::new(()) });
             Ok(())
@@ -467,13 +495,13 @@ mod tests {
         let read = |line: &str| match line_in(line.as_bytes()) {
             Line::Words(words) => words,
             Line::End => "<end>".into(),
-            Line::Failed => "<failed>".into(),
+            Line::Failed(why) => format!("<{why}>"),
             Line::Nothing => String::new(),
         };
         assert_eq!(read("data: {\"choices\":[{\"delta\":{\"content\":\"80 kg — go\"}}]}\r\n"), "80 kg — go");
         assert_eq!(read("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"hm\"}}]}\n"), "");
         assert_eq!(read("data: {\"choices\":[],\"usage\":{}}\n"), "");
-        assert_eq!(read("data: {\"error\":{\"message\":\"x\"}}\n"), "<failed>");
+        assert_eq!(read("data: {\"error\":{\"message\":\"x\"}}\n"), "<x>");
         assert_eq!(read("data: [DONE]\n"), "<end>");
         assert_eq!(read(": still here\n"), "");
         assert_eq!(read("\n"), "");
