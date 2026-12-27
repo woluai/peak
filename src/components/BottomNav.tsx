@@ -38,6 +38,7 @@ function Tabs() {
 
   return (
     <nav
+      className="pk-tabs"
       style={{
         position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 50, display: "flex", pointerEvents: "none",
         background: `linear-gradient(rgba(11,33,45,0), ${C.ground} 26px)`, // the page fades out under the tabs

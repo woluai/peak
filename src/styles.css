@@ -59,6 +59,17 @@ body {
 .pk-cell::placeholder {
   color: #86A2AB;
 }
+/* The coach's composer: the box lights up, not the text in it. */
+.pk-composer {
+  border: 1px solid rgba(221, 240, 242, 0.13);
+  transition: border-color 120ms ease;
+}
+.pk-composer:focus-within {
+  border-color: rgba(255, 156, 120, 0.45);
+}
+.pk-composer-text::placeholder {
+  color: #86A2AB;
+}
 button:focus-visible,
 [role="button"]:focus-visible,
 [tabindex]:focus-visible {
@@ -90,6 +101,19 @@ input[type="number"] {
   -moz-appearance: textfield;
   appearance: textfield;
 }
+/* iOS makes native date and time controls content-box, so width: 100% plus padding
+   overflows. Without that styling, an empty one also needs its line of height back. */
+input[type="date"],
+input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+}
+::-webkit-date-and-time-value {
+  min-height: 1.2em;
+  text-align: left;
+}
 
 @keyframes scrIn {
   from {
@@ -116,6 +140,14 @@ input[type="number"] {
   to {
     opacity: 1;
   }
+}
+
+/* The keyboard is up: the tabs step aside, and what sits over them comes down (overTabs). */
+.typing {
+  --tabs: 0;
+}
+.typing .pk-tabs {
+  display: none !important;
 }
 
 /* The page is the dark studio backdrop; the device frame floats in it on desktop. */
@@ -163,8 +195,9 @@ input[type="number"] {
        0 and the absolutely-positioned screens render blank (black). dvh tracks
        mobile browser chrome; vh is the fallback for webviews without dvh. */
     height: 100vh;
-    height: 100dvh;
+    height: calc(100dvh - var(--keyboard, 0px));
     min-height: 0;
+    transition: height 0.3s cubic-bezier(0.2, 0.9, 0.3, 1); /* in step with the iPhone's keyboard */
   }
   .device {
     width: 100%;

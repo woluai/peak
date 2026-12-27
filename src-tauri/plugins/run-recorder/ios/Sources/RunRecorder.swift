@@ -47,7 +47,27 @@ class RunRecorder: Plugin, CLLocationManagerDelegate, AVSpeechSynthesizerDelegat
 
   /// Closed in the middle of a run: carry on from the file.
   @objc public override func load(webview: WKWebView) {
+    // Not about runs, but this is Peak's only native iOS code: iOS 26+ draws a line under the status bar.
+    if #available(iOS 26.0, *) { webview.scrollView.topEdgeEffect.isHidden = true }
+    followKeyboard(webview)
     DispatchQueue.main.async { self.restore() }
+  }
+
+  /// iOS makes room for the keyboard by pushing the whole page up, title and all. Instead the page is told how
+  /// much is covered as the keyboard starts to move, and gets that much shorter (main.tsx).
+  private func followKeyboard(_ webview: WKWebView) {
+    let center = NotificationCenter.default
+    for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillHideNotification, UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification] {
+      center.removeObserver(webview, name: name, object: nil)
+    }
+    let tell = { [weak webview] (covered: CGFloat) in
+      webview?.evaluateJavaScript("window.dispatchEvent(new CustomEvent('keyboard', { detail: \(Double(covered)) }))", completionHandler: nil)
+    }
+    center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak webview] note in
+      guard let webview, let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+      tell(max(0, webview.bounds.maxY - webview.convert(end, from: nil).minY))
+    }
+    center.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { _ in tell(0) }
   }
 
   private func restore() {

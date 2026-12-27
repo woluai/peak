@@ -11,6 +11,7 @@ import { computeHeadline } from "../engine/rollup";
 import { leadOf, trainWeek } from "../engine/today";
 import { missedLately, planGrid, planIsEmpty, type PlanGrid } from "../engine/weeklyPlan";
 import { localDayKey } from "../utils/date";
+import type { Attached } from "../components/Composer";
 import type { LeafScore, PeakData, WeeklyPlanItem } from "../types";
 
 /** A component in a message, drawn by coachParts.tsx. It says which thing to show and never carries a number: those are
@@ -23,8 +24,8 @@ export type Show =
   | { show: "weeks"; item?: string };   // the plan over five weeks, or one session of it
 /** A quick reply. Without anything to `do` it is simply said. */
 export type Choice = { label: string; do?: { start: WeeklyPlanItem } | { move: string; to: number } | { sources: true } | { week: true } };
-/** What's said, in order: a string is a bubble of text. */
-export type Message = { me?: boolean; say: (string | Show)[]; choices?: Choice[] };
+/** What's said, in order: a string is a bubble of text. `files` are what you sent with it. */
+export type Message = { me?: boolean; say: (string | Show)[]; files?: Attached[]; choices?: Choice[] };
 
 const LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const MOVE = "Try another day";
@@ -122,8 +123,8 @@ const TOPICS: { ask?: string; words: RegExp; answer: Answer }[] = [
   { words: /^(hi|hey|hello)\b/, answer: () => ({ say: ["Hi. What do you want to know?"] }) },
   { words: /another day|different day|\bmove\b|resched/, answer: move },
   { ask: "What's holding me back?", words: /holding|limit|weak|stuck|plateau/, answer: limit },
-  { ask: "What's on today?", words: /\bon today|work ?out|session|\btrain(ing)?\b.*\b(today|now|next)/, answer: today },
   { ask: "How's my food today?", words: /food|\beat(en|ing)?\b|\bate\b|calor|kcal|protein|carbs?\b|macro|nutrition/, answer: food },
+  { ask: "What's on today?", words: /\bon today|work ?out|session|\btrain(ing)?\b.*\b(today|now|next)/, answer: today },
   { ask: "How are my goals going?", words: /goal/, answer: goal },
   { ask: "Am I keeping to the plan?", words: /\bplan\b|consisten|on track|missed/, answer: plan },
   { ask: "Where can I gain the most?", words: /gain|improve|lowest|raise|better|stronger|faster/, answer: gain },
@@ -158,12 +159,13 @@ export function opening(data: PeakData, now: Date): Message {
   return { say: ["What do you want to know?"], choices: more };
 }
 
-/** Its answer to what was typed or tapped. */
-export function reply(text: string, data: PeakData, now: Date, chat: Message[]): Message {
+/** Its answer to what was typed or tapped. Pictures and files it can't read, and says so first. */
+export function reply(text: string, data: PeakData, now: Date, chat: Message[], files = false): Message {
   const about = (q: string) => TOPICS.find((t) => t.ask === q) ?? TOPICS.find((t) => t.words.test(q.toLowerCase()));
-  const topic = about(text), asked = [...chat.filter((m) => m.me).map((m) => String(m.say[0])), text].map((q) => about(q)?.ask ?? "");
+  const topic = about(text), asked = [...chat.filter((m) => m.me).map((m) => String(m.say[0] ?? "")), text].map((q) => about(q)?.ask ?? "");
   const answer = topic?.answer(data, now);
-  const back = answer ?? { say: [topic ? "There's nothing in your log for that yet." : "I can't answer that yet."] };
+  const blind = files ? ["I can't read pictures or files yet."] : [];
+  const back = answer ? { ...answer, say: [...blind, ...answer.say] } : { say: files && !topic ? blind : [...blind, topic ? "There's nothing in your log for that yet." : "I can't answer that yet."] };
   return { ...back, choices: [...(back.choices ?? []), ...(topic?.answer === move && answer ? [] : offers(data, now, asked))].slice(0, 5) };
 }
 

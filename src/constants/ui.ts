@@ -48,5 +48,5 @@ export const MAX_REST = 600, REST_STEP = 15;
 /** The shadow under anything that floats: menus, sheets, a lifted row, the undo bar (DESIGN.md). */
 export const FLOATING = "0 1px 2px rgb(0 0 0 / .24), 0 8px 24px rgb(0 0 0 / .32)";
 
-/** How far up from the bottom something sits to be just over the tabs, or over the live bar when that's there too. */
-export const overTabs = (liveBar = false) => `calc(env(safe-area-inset-bottom) + ${liveBar ? 162 : 90}px)`;
+/** How far up from the bottom something sits to be just over the tabs, or over the live bar when that's there too. The tabs go while the keyboard is up. */
+export const overTabs = (liveBar = false) => `calc((env(safe-area-inset-bottom) + 90px) * var(--tabs, 1) + ${liveBar ? 72 : 0}px)`;
