@@ -20,6 +20,15 @@
         ],
         "createdAt": "2026-12-20T02:36:24.035Z",
         "reason": "assistant decided: mocks.html still renders the older mock files built on the retired lime theme, kept in the gallery for comparison until the app migrates to DESIGN.md"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "hanken grotesk",
+        "files": [
+          "src/components/wolu-login.css"
+        ],
+        "createdAt": "2026-12-27T01:35:22.287Z",
+        "reason": "Agent decision: the user asked for Wolu's own familiar login UI in Peak, and Hanken Grotesk is Wolu's font; DESIGN.md (Settings) says this screen uses Wolu's type"
       }
     ]
   }

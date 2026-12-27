@@ -32,6 +32,7 @@ const ATE_ALL = SAMPLE.foodLog[SAMPLE.foodLog.length - 7].day; // the last day b
 const NO_WEIGHT: PeakData = { ...NEW_USER, biometric: { ...NEW_USER.biometric!, build: { ...NEW_USER.biometric!.build, bodyweightKg: null } } };
 const BUILD: Step[] = ["Male", ['input[placeholder="178"]', "178"], ['input[type="date"]', "1995-06-01"], "Continue"];
 
+const LUNCH = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#2C5A68"/><circle cx="48" cy="48" r="34" fill="#F1F6F5"/><circle cx="48" cy="48" r="25" fill="#FF9C78"/><circle cx="40" cy="42" r="8" fill="#5CC79E"/></svg>');
 export const GROUPS: Group[] = [
   {
     name: "The four tabs", note: "Home is people. Today is training and food, a tile each. The coach is a chat. You is your rank and your log.",
@@ -69,6 +70,11 @@ export const GROUPS: Group[] = [
       { id: "coach-tests", title: "Several scores", note: "The three lowest.", demo: on({ tab: "coach" }), steps: [["textarea", "where can I gain the most?"], "Send"] },
       { id: "coach-new-tests", title: "Tests not taken", note: "A name and its button.", demo: on({ tab: "coach" }), steps: [["textarea", "what should I test next?"], "Send"] },
       { id: "coach-plan", title: "The plan", note: "Every session over five weeks.", demo: on({ tab: "coach" }), steps: [["textarea", "am I keeping to the plan?"], "Send"] },
+      { id: "coach-files", title: "Pictures and files", note: "What you sent sits over your words. It can't read them yet, and says so.", from: "+", demo: on({ tab: "coach", coachChat: [
+        { say: ["What do you want to know?"] },
+        { me: true, say: ["How much protein have I had?"], files: [{ name: "lunch.png", size: 1_840_000, url: LUNCH }, { name: "Blood test.pdf", size: 212_000 }] },
+        { say: ["I can't read pictures or files yet.", "30 g of protein to go today."] },
+      ] }) },
       { id: "coach-live", title: "Mid-workout", note: "The live bar sits under the box.", demo: on({ tab: "coach" }, SAMPLE, LIVE) },
     ],
   },
@@ -223,6 +229,10 @@ export const GROUPS: Group[] = [
     name: "Settings and your data", note: "Everything is kept on the device, so getting it in and out is part of the app.",
     views: [
       { id: "settings", title: "Settings", note: "Units, how a workout behaves, and your data.", from: "Settings, on You", demo: on({ tab: "you", settingsOpen: true }) },
+      { id: "login", title: "Log in with Wolu", note: "Wolu's own login screen, in Wolu's colours.", from: "Log in with Wolu, in Settings", demo: on({ tab: "you", settingsOpen: true }), steps: ["Log in with Wolu"] },
+      { id: "login-password", title: "The password", note: "Email first, then this.", from: "Continue", demo: on({ tab: "you", settingsOpen: true }), steps: ["Log in with Wolu", ["input[name=email]", "alex@example.com"], "Continue"] },
+      { id: "login-new", title: "A new account", note: "The same screen, with a name.", from: "Create an account", demo: on({ tab: "you", settingsOpen: true }), steps: ["Log in with Wolu", ["input[name=email]", "alex@example.com"], "Continue", "Create an account"] },
+      { id: "settings-account", title: "Signed in", note: "A Wolu account is optional. Where Peak can't log in, the section isn't there.", from: "Sign in", demo: { ...on({ tab: "you", settingsOpen: true }), who: { email: "alex@example.com", name: "Alex Rivera" } } },
       { id: "restore", title: "Restore a backup", note: "What the file holds and what it takes the place of. Undo still brings it back.", from: "Restore, in Settings", demo: on({ tab: "you", settingsOpen: true, restoring: { ...SAMPLE, sessions: SAMPLE.sessions.slice(12) } }) },
       { id: "import", title: "Import from Hevy", note: "Where to get the file.", from: "Import from Hevy, in Settings", demo: on({ tab: "you", settingsOpen: true, importOpen: true }) },
       { id: "import-file", title: "Before it's added", note: "What's new, and what each exercise becomes. Any match can be changed.", from: "Choose file", demo: on({ tab: "you", settingsOpen: true, importOpen: true, importFile: HEVY_FILE }) },

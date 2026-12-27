@@ -192,7 +192,7 @@ Archivo for everything (OFL, in `src/fonts/`), with tabular lining figures.
 - **Before you start:** press a planned session. The lift moving, then every exercise with what to beat; a run shows its repeats or your last few.
 - **Today, on Food:** the days as rings, as full as each day was. The day as a ring split into protein, carbs and fat, then one card of four meals, each with its own +. Pressing a meal opens its foods. A food is its name, how much, and one number. Going over a target looks the same as reaching it: no red, no warning. Someone tracking protein alone sees no calories on the day.
 - **Add food:** what this meal usually has, as you last had it, before anything is typed. + adds it in place and turns to ✓; the row itself opens how much. Looking outside the phone is its own button and says where it goes.
-- **Coach:** a chat and nothing else. Its messages are on the left on the panel colour, yours on the right on the lighter disc. A message is words, components, or both in any order. A component is a card as wide as the chat, the same drawing the app uses elsewhere, live and pressable; the words beside it say what it means and never repeat its numbers. One or two to an answer, and none when a sentence does. Up to a few quick replies in one row above the box, never the same as a button on a card, and a round coral Send. Where a number came from is a sheet, one tap away.
+- **Coach:** a chat and nothing else. Its messages are on the left on the panel colour, yours on the right on the lighter disc. A message is words, components, or both in any order. A component is a card as wide as the chat, the same drawing the app uses elsewhere, live and pressable; the words beside it say what it means and never repeat its numbers. One or two to an answer, and none when a sentence does. A few quick replies in one row above the box, never the same as a button on a card. The box is Wolu's phone composer: a 20px card with a hairline, the text on top, + and a coral Send under it as 28px circles, and what's attached as 64px tiles above. + goes straight to the phone's picker, with no menu. Where a number came from is a sheet, one tap away.
 - **You:** the spider graph and six rows, the body, what you weigh. Your workouts and exercises are the other two tabs.
 - **A stat:** letter and score, the line toward the next rank, what each rank takes.
 - **A goal:** where you are at 64px with what's left across from it, the line to the target, when. A weight or body fat goal has no letter or rank colour and no word that judges; under the healthy range or too low, it says so.
@@ -205,7 +205,7 @@ Archivo for everything (OFL, in `src/fonts/`), with tabular lining figures.
 - **Week editor:** a row per session under its day. Drag, or tap to pick a day. Nothing is kept until Save.
 - **An exercise:** how it's done, its rank, its line, then records and past sets.
 - **Standards:** your letter, the ladder, and one table by height or age with your own row in place.
-- **Settings:** plain rows. A restore or an import says what it adds or replaces, in counts, before its button.
+- **Settings:** plain rows. Account is one button, Log in with Wolu, or your name with Sign out beside it. The login screen it opens is Wolu's own, in Wolu's colours and type: the one screen that doesn't look like Peak. A restore or an import says what it adds or replaces, in counts, before its button.
 
 ## Pictures
 

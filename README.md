@@ -149,6 +149,18 @@ phone, and the app asks for what it hasn't seen (`src/gps.ts`). `Meter.swift` me
 `trackOf` in `src/engine/run.ts`, so change the two together. In a browser the page records instead, but only while it's
 open. The Mac app has no recorder and Android's isn't written.
 
+## Log in with Wolu
+
+Settings has it on iPhone, Mac and Windows; a browser and Android don't, and Linux would forget it on quitting (`keyring` has no
+store turned on there). Peak works the same without it, and logging in uploads nothing. The screen is Wolu's own
+(`src/components/WoluLogin.tsx`), and the tokens stay in the keychain (`src-tauri/plugins/wolu-account`).
+
+Builds use `https://wolu.ai`. For a local Wolu, pass the address to cargo (Xcode drops a shell variable):
+
+```bash
+npm run tauri dev -- -- --config 'env.PEAK_WOLU="http://localhost:9000"'
+```
+
 ## Layout
 
 ```
@@ -171,7 +183,7 @@ apps/peak/
 │   ├── viz/                   # Trend chart, Radar, body map, the wheel, the lift figure (fit/)
 │   ├── views/                 # /views.html: every screen and state, with sample data
 │   └── utils/, constants/, fonts/, mocks/
-└── src-tauri/                 # Rust shell (plugins: store for the data, opener for links, run-recorder for GPS), capabilities, icons
+└── src-tauri/                 # Rust shell (plugins: store for the data, opener for links, run-recorder for GPS, wolu-account for sign-in), capabilities, icons
 ```
 
 ## Design provenance

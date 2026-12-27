@@ -1,7 +1,7 @@
 # Peak — Social Plan
 
 Draft, 2026-12-21. The accounts, database and privacy rules behind the social screens: the Following feed, posts,
-sharing, profiles and people. Nothing here is built. The screens are the picked mocks in
+sharing, profiles and people. Signing in (§2) is built but not live; nothing else here is. The screens are the picked mocks in
 `src/mocks/screens/socialfeed.tsx` and `socialpeople.tsx`.
 
 Ground rules:
@@ -20,27 +20,30 @@ used: its account routes moved into unified-api (`src/account`) in December 2026
 `src/account/shares` already solves half of this and is the pattern to copy: access checked on every load, reports,
 operator takedown, and people search with a daily limit that survives restarts.
 
-Peak today has no network code (`src/storage.ts` says so) and no phone project: `src-tauri/gen` holds only schemas.
-Social can be built and tested in the desktop build first, but the phone app has to be set up before anyone uses it
-on a phone.
+Signing in is Peak's only account traffic today. It sends nothing from the log.
 
 ## 2. Accounts
 
-**People sign in with a Wolu account, on wolu.ai, in the system browser.** Peak never sees the password. It gets a
-token issued to the Peak app, using the approval page Wolu already has (OAuth with PKCE).
+**People log in with their Wolu account, on Wolu's own login screen inside Peak.** One button in Settings, "Log in with
+Wolu", opens a copy of the phone app's screen: email, password, or a new account with a link to confirm it.
 
-Why not an email and password form inside Peak: that returns a full account session, which can create API keys and
-change the plan. The approval page's token can't.
+The password goes straight to Wolu and isn't kept. Wolu answers with a full account session, which can create API keys
+and change the plan. So Peak swaps it at once for a token issued to Peak (OAuth with PKCE), which can't, and ends the
+full session. Other devices stay signed in.
 
-What it needs:
+Typing a Wolu password into an app is fine here because Peak is Wolu's own. Apps by other people should open Wolu's
+approval page in the browser instead (`signInWithBrowser` in uni-sdk).
+
+What it took (built 2026-12-26, how to run it is in the README):
 
 | Where | Change |
 |---|---|
-| unified-db | One `oauth_clients` row, id `peak`, with the exact return addresses `com.greedyafinc.peak:/callback` (phone) and `http://127.0.0.1:*/callback` (desktop) |
-| UnifiedApp web | `isAllowedRedirectUri` in `useOAuthAuthorize.js` accepts only `127.0.0.1`, `localhost` and wolu.ai today. Add the phone address as an exact match, not the whole scheme |
-| Peak | Open the system browser, check `state` on return, exchange the code, refresh one call at a time (refresh tokens rotate, and reusing an old one signs the person out) |
-| Peak | Add the Tauri plugins to open the browser and receive the return address; it has only the store plugin today |
-| Peak | Keep tokens in the system keychain. Never `localStorage` or `peak.json` |
+| unified-db | `20261226210000_oauth_peak_client.sql`: one `oauth_clients` row, id `peak`. Only its first return address is used, as part of the exchange; nothing is sent there |
+| Peak | `src/components/WoluLogin.tsx`: the screen, with its own colours and font. It's a copy of `apps/mobile/src/pages/AuthPage.vue` in UnifiedApp, so change both together |
+| Peak | `src-tauri/plugins/wolu-account`: logs in, swaps the session, refreshes one call at a time (refresh tokens rotate, and reusing an old one signs the person out). Tokens stay in the system keychain and never reach the page |
+
+**To go live:** the migration on production. Until then logging in fails after the password. For the iPhone to offer a saved
+wolu.ai password by itself, wolu.ai's `apple-app-site-association` has to list Peak and Peak needs the matching entitlement.
 
 Known limit: Wolu tokens have no scopes. A stolen Peak token could also spend the person's AI allowance and reach
 their other Wolu data under `/api/v1`. That is why the keychain matters, and why signing out revokes the token.
@@ -57,7 +60,7 @@ No photos: profiles use initials, as in the mocks.
 
 - **Turn off social** deletes the profile, posts, likes, comments, follows and blocks at once. Workouts on the device stay.
 - **Delete account** doesn't exist anywhere in Wolu yet. Apple requires it inside any app that lets people create an
-  account (guideline 5.1.1(v)), so it must exist before Peak goes to the App Store. It belongs in unified-api for all
+  account (guideline 5.1.1(v)), so it must exist before Peak goes to the App Store. Peak lets people create one now. It belongs in unified-api for all
   of Wolu. The Peak tables below already delete themselves with the account.
 
 Sign in with Apple is not needed: guideline 4.8 exempts apps that use only the company's own accounts.
@@ -368,8 +371,8 @@ Reports go to the operator pages. Someone has to read them; Apple asks for "time
 1. **Database:** the migration above, its test, and the `peak` sign-in row. First settle which dev project is real:
    unified-db's README and Makefile name different ones.
 2. **Server:** `modules/peak` with tests, including reports, blocks and the operator routes.
-3. **Web:** the approval page accepts Peak's return address.
-4. **Peak, private side:** sign-in, turning social on, `toSnapshot`, the share screen.
+3. **Web:** nothing. Logging in happens inside Peak.
+4. **Peak, private side:** sign-in (built), turning social on, `toSnapshot`, the share screen.
 5. **Peak, social side:** Following / You, posts and comments, Save as routine, profiles, People.
 6. **Friends test it** on desktop or TestFlight.
 7. **Before the App Store:** account deletion, contact address, privacy details.
