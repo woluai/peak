@@ -13,16 +13,19 @@ import { leadOf, trainWeek } from "../engine/today";
 import { missedLately, planGrid, planIsEmpty, type PlanGrid } from "../engine/weeklyPlan";
 import { localDayKey } from "../utils/date";
 import type { Attached } from "../components/Composer";
-import type { LeafScore, PeakData, WeeklyPlanItem } from "../types";
+import type { Seen } from "../data/photo";
+import type { LeafScore, MealId, PeakData, WeeklyPlanItem } from "../types";
 
 /** A component in a message, drawn by coachParts.tsx. It says which thing to show and never carries a number: those are
- *  read from the log when it's drawn, so whatever writes the message can't get one wrong. */
+ *  read from the log when it's drawn, so whatever writes the message can't get one wrong. Food to add is the one exception:
+ *  it isn't in the log yet, so it's an estimate until you add it. */
 export type Show =
   | { show: "day"; day: string }        // that day's sessions, each with its Start or its tick; this week only
   | { show: "food"; day: string }       // a day's eating against its targets
   | { show: "goals"; ids: string[] }    // one is drawn as its line to the target, several get a bar each
   | { show: "tests"; ids: string[] }    // where each stands, and a way to take it; one alone gets its history
-  | { show: "weeks"; item?: string };   // the plan over five weeks, or one session of it
+  | { show: "weeks"; item?: string }    // the plan over five weeks, or one session of it
+  | { show: "add"; seen: Seen[]; meal: MealId; ids?: string[]; old?: true }; // food from a photo or your words, to look over and add; `ids` are the entries once you have, `old` one that was corrected since
 /** A quick reply. Without anything to `do` it is simply said. */
 export type Choice = { label: string; do?: { start: WeeklyPlanItem } | { move: string; to: number } | { sources: true } | { week: true } };
 /** What's said, in order: a string is a bubble of text. `files` are what you sent with it. */
@@ -149,6 +152,9 @@ const notSince = (grid: PlanGrid, row: PlanGrid["rows"][number], now: Date): str
   d.setDate(d.getDate() + row.day);
   return ` Not since ${shortDate(d, now)}.`;
 };
+
+/** Food to add that you then corrected in words gives way, so it can't go in twice. A new photo is another meal. */
+export const giveWay = (chat: Message[]): Message[] => chat.map((m) => ({ ...m, say: m.say.map((x) => (typeof x !== "string" && x.show === "add" ? { ...x, old: true as const } : x)) }));
 
 /** What it says first: the session you keep missing, or what's holding you back. */
 export function opening(data: PeakData, now: Date): Message {

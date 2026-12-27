@@ -9,7 +9,10 @@ import { GradeBar, R, testName } from "../components/game";
 import { Icon, IconDisc, WORKOUT_ICON } from "../components/Icon";
 import { BENCHMARK_BY_LEAF } from "../data/benchmarks";
 import { DIM_META, LEAF_BY_ID } from "../data/capabilityTree";
-import { mealAt, targetsOf, totals } from "../engine/food";
+import { Estimate, Figs, nameOf, said } from "../components/food/AddFood";
+import { Menu, MenuItem } from "../components/Menu";
+import { RowText, plain } from "../components/list";
+import { MEALS, amountText, mealAt, targetsOf, totals } from "../engine/food";
 import { gradeOf, nextGrade, planItemText } from "../engine/game";
 import { shortDate } from "../engine/goalLadder";
 import { leafDots } from "../engine/limiter";
@@ -101,7 +104,34 @@ function WeeksPart({ item }: Of<"weeks">) {
   );
 }
 
-const PARTS: { [K in Show["show"]]: ComponentType<Of<K>> } = { day: DayPart, food: FoodPart, goals: GoalsPart, tests: TestsPart, weeks: WeeksPart };
+/** Food to look over and add. Once it's added it shows what's in the log, so Undo or taking it all off brings Add back. */
+function AddPart({ seen, meal, ids, old }: Of<"add">) {
+  const s = usePeak(), entries = s.data.foodLog.filter((e) => ids?.includes(e.id)), lead = leadOf(s.data);
+  // Kept in the message, so it's still there when you come back to the tab.
+  const change = (to: Partial<Of<"add">>) => s.set(({ coachChat }) => ({ coachChat: coachChat.map((m) => ({ ...m, say: m.say.map((x) => (typeof x !== "string" && x.show === "add" && x.seen === seen ? { ...x, ...to } : x)) })) }));
+  const head = { fontSize: 17, lineHeight: "24px", fontWeight: 600, color: C.ink } as const;
+  if (old && !entries.length) return <p style={{ margin: "4px 16px", fontSize: 15, lineHeight: "20px", color: C.inkDust }}>Corrected below</p>;
+  return (
+    <div style={{ ...cardStyle, padding: "10px 16px 16px" }}>
+      {entries.length ? (
+        <>
+          <div role="status" style={{ ...head, display: "flex", alignItems: "center", gap: 8, height: 36 }}><Icon name="check" size={18} stroke={2.2} />Added to {nameOf(entries[0].meal).toLowerCase()}</div>
+          {entries.map((e) => <button key={e.id} type="button" className="pk-press" onClick={() => s.set({ foodEdit: e.id })} style={{ ...plain, width: "100%", display: "flex", alignItems: "center", minHeight: 56 }}><RowText title={e.name} sub={`${amountText(e)} · ${said(e[lead], lead)}`} /></button>)}
+          <Figs of={totals(entries)} style={{ margin: "18px 0 4px" }} />
+        </>
+      ) : (
+        <>
+          <Menu label={`Meal: ${nameOf(meal)}`} align="left" width={180} style={{ ...head, width: "auto", height: 36, gap: 4, justifyContent: "flex-start" }} trigger={<>{nameOf(meal)}<Icon name="down" size={18} /></>}>
+            {MEALS.map(([id, label]) => <MenuItem key={id} checked={id === meal} onClick={() => change({ meal: id })}>{label}</MenuItem>)}
+          </Menu>
+          <Estimate seen={seen} meal={meal} day={localDayKey()} onChange={(to) => change({ seen: to })} onAdd={(added) => change({ ids: added })} />
+        </>
+      )}
+    </div>
+  );
+}
+
+const PARTS: { [K in Show["show"]]: ComponentType<Of<K>> } = { day: DayPart, food: FoodPart, goals: GoalsPart, tests: TestsPart, weeks: WeeksPart, add: AddPart };
 
 export function Part(part: Show) {
   const View = PARTS[part.show] as ComponentType<Show> | undefined;

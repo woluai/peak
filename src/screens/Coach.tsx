@@ -7,15 +7,15 @@ import { C, radius } from "../theme";
 import { GhostButton, Sheet, SourceTag } from "../components/ui";
 import { CoachHead } from "../components/Icon";
 import { Attachment, Composer, type Attached } from "../components/Composer";
+import { loadFoods } from "../data/foods";
 import { ANIMATIONS, overTabs } from "../constants/ui";
 import { planItemText } from "../engine/game";
 import { moveItem } from "../engine/weeklyPlan";
 import { Part } from "./coachParts";
 import { MODEL, readAnswer, toModel } from "./coachModel";
-import { goesTo } from "./coachModels";
-import { MOVE, NO_FILES, askedIn, choiceFor, moved, offers, opening, reply, type Choice, type Message } from "./coachReplies";
-import { WoluLogin, WoluMark } from "../components/WoluLogin";
-import { whyNot, type Trouble, type Who } from "../wolu";
+import { MOVE, NO_FILES, askedIn, choiceFor, giveWay, moved, offers, opening, reply, type Choice, type Message } from "./coachReplies";
+import { Offer, useWho } from "../components/WoluLogin";
+import { whyNot, type Trouble } from "../wolu";
 import type { MethodologyNote } from "../types";
 
 let asked = 0; // questions put to Wolu, so a late answer can't land in another one's place
@@ -27,12 +27,7 @@ export function Coach() {
   const [sources, setSources] = useState(false);
   const chat = s.coachChat.length ? s.coachChat : [first];
   const last = chat[chat.length - 1];
-  const [who, setWho] = useState<Who | null>(); // signed in to Wolu; undefined until the keychain has answered
-  useEffect(() => {
-    let here = true;
-    s.wolu?.account().catch(() => null).then((w) => { if (here) setWho(w); });
-    return () => { here = false; };
-  }, [s.wolu, s.settingsOpen]);
+  const [who, setWho] = useWho();
   const { coachAsks } = s.data.settings, onWolu = !!who && coachAsks;
 
   const log = useRef<HTMLDivElement>(null), seat = useRef({ tall: 0, end: false }), put = useRef({ length: 0, free: false });
@@ -68,9 +63,12 @@ export function Coach() {
     let text = "";
     try {
       const whole = await s.wolu!.ask(model, !picked, await toModel(sent, data, now, model), (words) => { text += words; tell({ say: readAnswer(text, data, now).say, busy }); });
-      const { say: said, choices = [] } = readAnswer(whole, data, now);
+      const { say: said, choices = [] } = readAnswer(whole, data, now, [...data.foods, ...await loadFoods().catch(() => [])]);
       if (!said.length && !choices.length) throw {};
-      tell({ say: said, choices: [...choices, ...offers(data, now, askedIn(sent))].slice(0, 5) });
+      // Food to add has its own buttons, and needs the room.
+      const adds = said.some((x) => typeof x !== "string" && x.show === "add");
+      if (adds && !files?.length) s.set(({ coachChat: c }) => (c[c.length - 1]?.busy === busy ? { coachChat: giveWay(c) } : {}));
+      tell({ say: said, choices: [...choices, ...(adds ? [] : offers(data, now, askedIn(sent)))].slice(0, 5) });
     } catch (e) {
       const trouble = (e ?? {}) as Partial<Trouble>, why = whyNot(trouble), got = readAnswer(text, data, now).say;
       if (trouble.status === 401) setWho(null);
@@ -105,14 +103,14 @@ export function Coach() {
           </div>
         ) : null, ...m.say.map((x, j) => {
           // One person's bubbles sit close, the last with its corner turned in; the other's start further down.
-          const gap = !j ? (!i ? 0 : m.files?.length ? 8 : 16) : typeof x === "string" && typeof m.say[j - 1] === "string" ? 4 : 8;
+          const gap = !j ? (m.files?.length ? 8 : !i ? 0 : 16) : typeof x === "string" && typeof m.say[j - 1] === "string" ? 4 : 8;
           const end = j === m.say.length - 1 ? radius.sm : radius.card;
           return typeof x === "string"
             ? <p key={`${i}.${j}`} data-me={(m.me && !m.files?.length) || undefined} style={{ flexShrink: 0, alignSelf: m.me ? "flex-end" : "flex-start", maxWidth: "82%", margin: `${gap}px 0 0`, padding: "10px 16px", borderRadius: radius.card, [m.me ? "borderBottomRightRadius" : "borderBottomLeftRadius"]: end, background: m.me ? C.overlay2 : C.panel, color: C.ink, fontSize: 16, lineHeight: "24px", whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{x}</p>
             : <div key={`${i}.${j}`} style={{ flexShrink: 0, marginTop: gap }}><Part {...x} /></div>;
         })])}
         {last.busy && !last.say.length && <p role="status" aria-label="Thinking" className="pk-dots" style={{ flexShrink: 0, alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 5, height: 44, boxSizing: "border-box", margin: "16px 0 0", padding: "0 16px", borderRadius: radius.card, borderBottomLeftRadius: radius.sm, background: C.panel, color: C.inkDust }}><i /><i /><i /></p>}
-        {s.wolu && who !== undefined && !onWolu && (!s.coachChat.length || last.stuck) && <Offer who={who} onYes={(w) => { setWho(w); s.setSettings({ coachAsks: true }); }} />}
+        {s.wolu && who !== undefined && !onWolu && (!s.coachChat.length || last.stuck) && <Offer who={who} lead="For answers to anything." onYes={(w) => { setWho(w); s.setSettings({ coachAsks: true }); }} />}
       </div>
       {!!last.choices?.length && (
         <div key={chat.length} role="group" aria-label="Quick replies" style={{ flexShrink: 0, display: "flex", gap: 8, overflowX: "auto", padding: "4px 16px 12px" }}>
@@ -125,20 +123,6 @@ export function Coach() {
           <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>{s.derived.methodology.map((n) => <Methodology key={n.distributionId} note={n} />)}</div>
         </Sheet>
       )}
-    </div>
-  );
-}
-
-/** Turns Wolu on. It says what's sent before anything is, and to whom: this is health data, and Apple asks for the same. */
-function Offer({ who, onYes }: { who: Who | null; onYes: (who: Who) => void }) {
-  const { wolu, data } = usePeak(), [open, setOpen] = useState(false);
-  return (
-    <div style={{ flexShrink: 0, marginTop: 24 }}>
-      <GhostButton onClick={() => (who ? onYes(who) : setOpen(true))} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, width: "100%", height: 48, fontSize: 16 }}>
-        <WoluMark size={20} />{who ? "Ask with Wolu" : "Log in with Wolu"}
-      </GhostButton>
-      <p style={{ fontSize: 14, lineHeight: "20px", margin: "10px 8px 0", color: C.inkDust }}>For answers to anything. Your questions, what you attach, and your log (body, workouts, food, goals) go through Wolu to {goesTo(data.settings.coachModel)}.</p>
-      {open && <WoluLogin wolu={wolu!} onClose={() => setOpen(false)} onDone={(w) => { setOpen(false); onYes(w); }} />}
     </div>
   );
 }

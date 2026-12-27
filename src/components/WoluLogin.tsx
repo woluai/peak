@@ -2,9 +2,12 @@
 // and looks. Its colours and type are Wolu's, not Peak's, so they stay in wolu-login.css. Change one when the other changes.
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { FullScreenOverlay, useEscape } from "./ui";
+import { FullScreenOverlay, GhostButton, useEscape } from "./ui";
 import { Icon } from "./Icon";
 import { Z_INDEX } from "../constants/ui";
+import { goesTo } from "../screens/coachModels";
+import { usePeak } from "../store";
+import { C } from "../theme";
 import { said, unconfirmed, type Said, type Trouble, type Who, type Wolu } from "../wolu";
 import "./wolu-login.css";
 
@@ -111,5 +114,30 @@ export function WoluLogin({ wolu, onDone, onClose }: { wolu: Wolu; onDone: (who:
         {typing && <p className="wl-foot">{isNew ? "Have an account?" : "New to Wolu?"}<button type="button" className="wl-link" onClick={() => toPassword(!isNew)}>{isNew ? "Sign in" : "Create an account"}</button></p>}
       </form>
     </FullScreenOverlay>
+  );
+}
+
+/** Who's signed in to Wolu; undefined until the keychain has answered. */
+export function useWho() {
+  const { wolu, settingsOpen } = usePeak(), [who, setWho] = useState<Who | null>();
+  useEffect(() => {
+    let here = true;
+    wolu?.account().catch(() => null).then((w) => { if (here) setWho(w); });
+    return () => { here = false; };
+  }, [wolu, settingsOpen]);
+  return [who, setWho] as const;
+}
+
+/** Turns Wolu on. It says what's sent before anything is, and to whom: this is health data, and Apple asks for the same. */
+export function Offer({ who, lead, onYes }: { who: Who | null; lead: string; onYes: (who: Who) => void }) {
+  const { wolu, data } = usePeak(), [open, setOpen] = useState(false);
+  return (
+    <div style={{ flexShrink: 0, marginTop: 24 }}>
+      <GhostButton onClick={() => (who ? onYes(who) : setOpen(true))} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, width: "100%", height: 48, fontSize: 16 }}>
+        <WoluMark size={20} />{who ? "Use Wolu" : "Log in with Wolu"}
+      </GhostButton>
+      <p style={{ fontSize: 14, lineHeight: "20px", margin: "10px 8px 0", color: C.inkDust }}>{lead} Your photos of food, and what you ask the coach with your log (body, workouts, food, goals), go through Wolu to {goesTo(data.settings.coachModel)}.</p>
+      {open && <WoluLogin wolu={wolu!} onClose={() => setOpen(false)} onDone={(w) => { setOpen(false); onYes(w); }} />}
+    </div>
   );
 }

@@ -69,11 +69,11 @@ export function said({ status, message }: Trouble): Said {
 
 /** Why the coach's question to Wolu got no answer. */
 export function whyNot({ status, message }: Partial<Trouble>): string {
-  if (status === 0) return "I can't reach Wolu. Check your connection.";
+  if (status === 0) return "Can't reach Wolu. Check your connection.";
   if (status === 401) return "You're signed out of Wolu.";
   // Free has no allowance for this, so it is always at its limit.
   if (status === 429 && /usage limit/i.test(message ?? "")) return "Your Wolu plan has nothing left for this.";
-  if (status === 429) return "That was a lot at once. Wait a minute, then ask again.";
+  if (status === 429) return "That was a lot at once. Wait a minute, then try again.";
   if (/^The (computer this model runs|connection to the computer)/.test(message ?? "")) return "The computer with that model isn't answering. Turn it on, or pick another model in Settings.";
   return "Wolu couldn't answer. Try again.";
 }

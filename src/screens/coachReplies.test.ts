@@ -1,7 +1,7 @@
 // Runs under bun: `bun test`. Excluded from the production tsc build (tsconfig.json).
 
 import { test, expect } from "bun:test";
-import { NO_FILES, choiceFor, moved, opening, reply, type Message } from "./coachReplies";
+import { NO_FILES, choiceFor, giveWay, moved, opening, reply, type Message } from "./coachReplies";
 import { LEAF_BY_ID } from "../data/capabilityTree";
 import { recomputeAll } from "../engine";
 import { NEW_USER, SAMPLE } from "../views/sample";
@@ -61,4 +61,9 @@ test("a component names things that exist, and never carries a number", () => {
     if (p.show === "goals") expect(p.ids.every((id) => DATA.goals.some((g) => g.id === id))).toBe(true);
     if (p.show === "tests") expect(p.ids.every((id) => id in LEAF_BY_ID)).toBe(true);
   }
+});
+
+test("a corrected estimate gives way, and nothing else does", () => {
+  const add = { show: "add" as const, seen: [], meal: "lunch" as const }, chat: Message[] = [{ me: true, say: ["Lunch"] }, { say: ["Looks good.", add, { show: "weeks" }] }];
+  expect(giveWay(chat)).toEqual([chat[0], { say: ["Looks good.", { ...add, old: true }, { show: "weeks" }] }]);
 });

@@ -5,6 +5,7 @@ import { logText, readAnswer, toModel } from "./coachModel";
 import { recomputeAll } from "../engine";
 import { localDayKey } from "../utils/date";
 import { NEW_USER, SAMPLE } from "../views/sample";
+import type { Show } from "./coachReplies";
 import { whyNot } from "../wolu";
 
 const NOW = new Date(), DAY = localDayKey(NOW); // the sample is built around today
@@ -49,6 +50,28 @@ test("a chat starts with a question, and what the coach opened with is told apar
   expect(said.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
   expect(said[1].content).toBe(`Sundays.\n\n[food ${DAY}]`);
   expect(JSON.stringify(said[2].content)).toMatch(/plan\.zip.*can't open.*And now\?/);
+});
+
+const STEW = { name: "Grandma's stew", g: 400, kcal: 480, protein: 32, carbs: 40, fat: 20, fiber: 6 };
+const LUNCH = `Looks filling.\n\n\`\`\`json\n${JSON.stringify({ meal: "lunch", foods: [STEW] })}\n\`\`\``;
+
+test("food to add becomes a card once it's whole, and its text never shows on the way", () => {
+  for (let i = 1; i <= LUNCH.length; i++) expect(JSON.stringify(read(LUNCH.slice(0, i)).say)).not.toMatch(/foods|meal|json|`|\{\\/);
+  const { say } = readAnswer(LUNCH, DATA, NOW, []);
+  expect(say).toMatchObject(["Looks filling.", { show: "add", meal: "lunch", seen: [{ food: { name: "Grandma's stew" }, amount: { g: 400 } }] }]);
+  expect(readAnswer(`${JSON.stringify({ foods: [STEW] })}\nMore?`, DATA, new Date(2026, 0, 5, 8), []).say).toMatchObject(["More?", { show: "add", meal: "breakfast" }]);
+});
+
+test("food that can't be read says so, and an answer without any is left alone", () => {
+  for (const bad of ['{"foods":[]}', '{"foods":null}', '{"foods":[{"name":"Stew"', "{}"]) expect(readAnswer(`Hm.\n${bad}`, DATA, NOW, []).say).toEqual(["Hm.", expect.stringMatching(/amounts/)]);
+  expect(readAnswer("Eat more.", DATA, NOW, []).say).toEqual(["Eat more."]);
+});
+
+test("a correction starts from the foods as they stand", async () => {
+  const [, card] = readAnswer(LUNCH, DATA, NOW, []).say as [string, Extract<Show, { show: "add" }>];
+  const now = { ...card, seen: [{ ...card.seen[0], amount: { g: 200 } }, { ...card.seen[0], food: { ...card.seen[0].food, name: "Bread" }, off: true }] };
+  const sent = await toModel([{ me: true, say: ["Lunch"] }, { say: ["Looks filling.", now] }, { me: true, say: ["More stew"] }], DATA, NOW);
+  expect(sent[2].content).toBe('Looks filling.\n\n{"meal":"lunch","foods":[{"name":"Grandma\'s stew","g":200,"kcal":240,"protein":16,"carbs":20,"fat":10}]}');
 });
 
 test("why there's no answer is said plainly", () => {

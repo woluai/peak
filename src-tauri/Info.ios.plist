@@ -6,7 +6,7 @@
   <string>Peak draws your route and measures distance and pace while you record a run. It stays on this phone.</string>
   <!-- The coach's + opens the phone's picker, which offers the camera. Without these, iOS closes the app when it's chosen. -->
   <key>NSCameraUsageDescription</key>
-  <string>Take a picture to send to your coach.</string>
+  <string>Take a picture of your food to log it, or one to send to your coach.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Records the sound of a video you take to send to your coach.</string>
   <key>UIBackgroundModes</key>

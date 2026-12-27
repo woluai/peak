@@ -1,6 +1,7 @@
-// Peak — putting food down: finding it (what you usually have first), how much, and foods of your own.
+// Peak — putting food down: finding it (what you usually have first), from a photo, how much, and foods of your own.
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { usePeak } from "../../store";
 import { C, radius } from "../../theme";
 import { FLOATING, Z_INDEX } from "../../constants/ui";
@@ -11,12 +12,17 @@ import { Page } from "../Page";
 import { RowText, plain } from "../list";
 import { loadFoods, searchFoods } from "../../data/foods";
 import { findPackaged, isBarcode } from "../../data/packaged";
-import { MACROS, MEALS, addDays, amountOf, amountText, eat, foodFrom, lastMeal, macrosIn, usuals, type Amount } from "../../engine/food";
+import { askAbout, readPhoto, type Seen } from "../../data/photo";
+import { MODEL, shrink } from "../../screens/coachModel";
+import { goesTo } from "../../screens/coachModels";
+import { whyNot, type Trouble, type Who } from "../../wolu";
+import { Offer, useWho } from "../WoluLogin";
+import { MACROS, MEALS, addDays, amountOf, amountText, eat, foodFrom, lastMeal, macrosIn, totals, usuals, type Amount } from "../../engine/food";
 import { keyToDate } from "../../engine/feed";
 import { numOf } from "../../engine/workoutDraft";
 import { localDayKey } from "../../utils/date";
 import { uid } from "../../utils/id";
-import type { Food, FoodEntry, MealId, NutrientId, Nutrients } from "../../types";
+import type { Food, FoodEntry, Macros, MealId, NutrientId, Nutrients } from "../../types";
 
 /** Every food: your own, then the built-in ones once they've loaded. */
 export function useFoods(): { foods: Food[]; ready: boolean; failed: boolean; retry: () => void } {
@@ -49,6 +55,9 @@ function Finder({ meal }: { meal: MealId }) {
   const [asking, setAsking] = useState<Food | null>(null);      // how much of it
   const [making, setMaking] = useState<Food | "new" | null>(null);
   const [added, setAdded] = useState<Record<string, string>>({}); // food → the entry a tap here made
+  const [who, setWho] = useWho();
+  const picker = useRef<HTMLInputElement>(null), choose = () => picker.current?.click();
+  const photo = (to: string | null) => { if (s.foodPhoto?.startsWith("blob:")) URL.revokeObjectURL(s.foodPhoto); s.set({ foodPhoto: to }); };
   const close = () => s.set({ foodAdd: null });
   useEscape(close);
 
@@ -62,7 +71,7 @@ function Finder({ meal }: { meal: MealId }) {
   const usualAmount = (f: Food): Amount => last.get(f.id)?.e ?? (f.portions[0] ? amountOf(1, f.portions[0]) : amountOf(100, null));
   const put = (food: Food, amount: Amount) => {
     const { g, portion } = amount;
-    const [id] = s.addFood([eat(food, portion ? { g, portion } : { g }, day, meal)], { keep: isOwn(food) ? food : undefined });
+    const [id] = s.addFood([eat(food, portion ? { g, portion } : { g }, day, meal)], { keep: isOwn(food) ? [food] : undefined });
     setAdded((a) => ({ ...a, [food.id]: id }));
   };
   const toggle = (food: Food) => {
@@ -83,7 +92,7 @@ function Finder({ meal }: { meal: MealId }) {
     <FoodRow key={food.id} name={food.name} sub={[amountText(amount), said(macrosIn(food.per100, amount.g)[lead], lead), food.brand].filter(Boolean).join(" · ")}
       on={!!added[food.id]} onAdd={() => toggle(food)} onOpen={() => setAsking(food)} />
   );
-  const mealName = MEALS.find(([id]) => id === meal)![1], text = q.trim();
+  const mealName = nameOf(meal), text = q.trim();
   const list = Array.isArray(packaged) ? packaged : [];
 
   return (
@@ -100,7 +109,11 @@ function Finder({ meal }: { meal: MealId }) {
               <IconButton name="plus" label="New food" onClick={() => setMaking("new")} style={{ color: C.ink }} />
               <button type="button" className="pk-press" onClick={close} aria-label="Close" style={{ ...plain, display: "grid", placeItems: "center", width: 36, height: 36, marginRight: -8, color: C.inkDust }}><Icon name="close" /></button>
             </div>
-            <input className="pk-cell" value={q} placeholder="Search" aria-label="Search foods" enterKeyHint="search" autoCorrect="off" onChange={(e) => type(e.target.value)} style={{ ...inputStyle, marginTop: 14 }} />
+            <div style={{ display: "flex", alignItems: "center", gap: 20, marginTop: 14 }}>
+              <input className="pk-cell" value={q} placeholder="Search" aria-label="Search foods" enterKeyHint="search" autoCorrect="off" onChange={(e) => type(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: 0 }} />
+              {s.wolu && <IconButton name="camera" size={24} label="From a photo" onClick={() => (who && s.data.settings.coachAsks ? choose() : photo(""))} style={{ color: C.ink }} />}
+              <input ref={picker} type="file" accept="image/*" hidden aria-label="Photo of food" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) photo(URL.createObjectURL(f)); }} />
+            </div>
           </div>
 
           <div style={{ flex: 1, overflowY: "auto", padding: "0 24px 24px" }}>
@@ -139,12 +152,14 @@ function Finder({ meal }: { meal: MealId }) {
         <AmountSheet key={asking.id} food={asking} from={usualAmount(asking)} action="Add" onClose={() => setAsking(null)} onEdit={isOwn(asking) ? () => setMaking(asking) : undefined}
           onSave={(amount) => { if (added[asking.id]) s.removeFood(added[asking.id]); put(asking, amount); setAsking(null); }} />
       ))}
+      {s.foodPhoto != null && over(Z_INDEX.picker, <FromPhoto meal={meal} day={day} foods={foods} ready={ready || failed} who={who} setWho={setWho} choose={choose} close={() => photo(null)} />)}
       {making && <OwnFood of={making === "new" ? undefined : making} name={isBarcode(q) ? "" : text} onClose={(food) => { setMaking(null); if (food !== undefined) setAsking(food); }} />}
     </>
   );
 }
 
-const said = (v: number, lead: "kcal" | "protein") => `${Math.round(v).toLocaleString()} ${lead === "kcal" ? "kcal" : "g protein"}`;
+export const nameOf = (meal: MealId) => MEALS.find(([id]) => id === meal)![1];
+export const said = (v: number, lead: "kcal" | "protein") => `${Math.round(v).toLocaleString()} ${lead === "kcal" ? "kcal" : "g protein"}`;
 const Label = ({ children }: { children: ReactNode }) => <div style={{ ...labelStyle, padding: "12px 0 2px" }}>{children}</div>;
 
 /** A food you can add in one tap, or open to say how much. */
@@ -155,6 +170,89 @@ function FoodRow({ name, sub, on, onAdd, onOpen }: { name: string; sub: string; 
       <button type="button" className="pk-press" aria-label={`${on ? "Take off" : "Add"} ${name}`} aria-pressed={on} onClick={onAdd} style={{ ...plain, flexShrink: 0, display: "grid", placeItems: "center", width: 44, height: 44, marginRight: -6 }}>
         <span style={{ display: "grid", placeItems: "center", width: 32, height: 32, borderRadius: 16, background: on ? C.accent : C.fill, color: on ? C.onAction : C.ink }}><Icon name={on ? "check" : "plus"} size={18} stroke={on ? 2.2 : 1.6} /></span>
       </button>
+    </div>
+  );
+}
+
+// ── From a photo ─────────────────────────────────────────────────────────────
+/** What a model sees in a photo, to look over before any of it is logged. */
+function FromPhoto({ meal, day, foods, ready, who, setWho, choose, close }: {
+  meal: MealId; day: string; foods: Food[]; ready: boolean; who: Who | null | undefined; setWho: (who: Who | null) => void; choose: () => void; close: () => void;
+}) {
+  const s = usePeak(), { settings } = s.data;
+  const onWolu = !!who && settings.coachAsks;
+  const [seen, setSeen] = useState<Seen[] | null>(null), [why, setWhy] = useState("");
+  const [tries, setTries] = useState(0);
+  const url = s.foodPhoto!;
+
+  useEffect(() => {
+    if (!url || !onWolu || !ready) return;
+    let on = true; // an answer to a photo that's gone is dropped
+    setSeen(null); setWhy("");
+    const picked = settings.coachModel, model = picked ?? MODEL;
+    void (async () => {
+      if (!model.images) return setWhy(`${model.name} can't see pictures. Pick another model in Settings.`);
+      const small = await shrink(url).catch(() => null);
+      if (!small) return on && setWhy("That picture can't be opened.");
+      try {
+        const got = readPhoto(await s.wolu!.ask(model, !picked, askAbout(small), () => {}), foods);
+        if (!on) return;
+        if (got?.length) setSeen(got); else setWhy(got ? "No food found in this photo." : "It couldn't read this photo. Try again, or pick another model in Settings.");
+      } catch (e) {
+        const trouble = (e ?? {}) as Partial<Trouble>;
+        if (!on) return;
+        if (trouble.status === 401) setWho(null);
+        setWhy(whyNot(trouble));
+      }
+    })();
+    return () => { on = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once for each photo, not again when the log changes
+  }, [url, onWolu, ready, tries]);
+
+  const another = <GhostButton onClick={choose} style={{ flex: 1, height: 48 }}>{url ? "Another photo" : "Choose a photo"}</GhostButton>;
+  return (
+    <Sheet title={seen ? "Estimate" : "From a photo"} onClose={close}>
+      {url && <img src={url} alt="Your photo" style={{ display: "block", width: "100%", height: 200, objectFit: "cover", borderRadius: radius.lg, background: C.field }} />}
+      {who !== undefined && !onWolu && <>
+        {why && <p role="alert" style={{ ...proseStyle, margin: "16px 0 0" }}>{why}</p>}
+        <Offer who={who} lead="To read photos." onYes={(w) => { setWho(w); s.setSettings({ coachAsks: true }); }} />
+      </>}
+      {onWolu && !seen && (
+        <>
+          {url && !why && <p role="status" aria-label="Looking at your photo" className="pk-dots" style={{ display: "flex", justifyContent: "center", gap: 5, margin: "24px 0 20px", color: C.inkDust }}><i /><i /><i /></p>}
+          {why && <p role="alert" style={{ ...proseStyle, margin: "16px 0" }}>{why}</p>}
+          {(!url || why) && <div style={{ display: "flex", gap: 8 }}>{url && <GhostButton onClick={() => setTries(tries + 1)} style={{ flex: 1, height: 48 }}>Try again</GhostButton>}{another}</div>}
+          {!why && <p style={{ ...labelStyle, margin: "10px 0 0" }}>Goes through Wolu to {goesTo(settings.coachModel)}</p>}
+        </>
+      )}
+      {seen && (
+        <>
+          <div style={{ height: 8 }} />
+          <Estimate seen={seen} meal={meal} day={day} onChange={setSeen} onAdd={() => { close(); s.set({ foodAdd: null }); }} />
+          <div style={{ display: "flex", marginTop: 8 }}>{another}</div>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+/** Foods a model saw, to correct and then add: here, and in the coach's chat. */
+export function Estimate({ seen, meal, day, onChange, onAdd }: { seen: Seen[]; meal: MealId; day: string; onChange: (seen: Seen[]) => void; onAdd: (ids: string[]) => void }) {
+  const s = usePeak(), lead = s.data.foodPlan.track === "protein" ? "protein" : "kcal";
+  const [asking, setAsking] = useState<{ x: Seen; screen: Element } | null>(null); // how much of it
+  const box = useRef<HTMLDivElement>(null), had = seen.filter((x) => !x.off);
+  const change = (x: Seen, to: Partial<Seen>) => onChange(seen.map((y) => (y === x ? { ...x, ...to } : y)));
+  return (
+    <div ref={box}>
+      {seen.map((x) => (
+        <FoodRow key={x.food.id} name={x.food.name} sub={`${amountText(x.amount)} · ${said(macrosIn(x.food.per100, x.amount.g)[lead], lead)}`} on={!x.off}
+          onAdd={() => change(x, { off: !x.off })} onOpen={() => setAsking({ x, screen: box.current!.closest(".screen")! })} />
+      ))}
+      <Figs of={totals(had.map((x) => macrosIn(x.food.per100, x.amount.g)))} style={{ margin: "18px 0 24px" }} />
+      <PrimaryButton disabled={!had.length} onClick={() => onAdd(s.addFood(had.map(({ food, amount }) => eat(food, amount, day, meal)), { keep: had.map((x) => x.food).filter(isOwn), undo: `${nameOf(meal)} added` }))}>Add</PrimaryButton>
+      {asking && createPortal(over(Z_INDEX.picker, (
+        <AmountSheet food={asking.x.food} from={asking.x.amount} action="Save" onClose={() => setAsking(null)} onSave={(amount) => { change(asking.x, { amount, off: false }); setAsking(null); }} />
+      )), asking.screen)}
     </div>
   );
 }
@@ -209,12 +307,9 @@ function AmountSheet({ food, from, action, meal, onMeal, onSave, onRemove, onEdi
             {!food.unweighed && <MenuItem checked={!unit} onClick={() => pick(null)}>g</MenuItem>}
           </Menu>
         </div>
-        <div aria-live="polite" style={{ ...nums, display: "flex", alignItems: "flex-end", justifyContent: "space-between", margin: "22px 0 24px" }}>
-          <Fig value={has.kcal} unit="kcal" size={34} />
-          {MACROS.map(([id, label]) => <Fig key={id} value={has[id]} unit={label} g />)}
-        </div>
+        <Figs of={has} style={{ margin: "22px 0 24px" }} />
         {meal && onMeal && (
-          <Menu label="Meal" width={264} style={{ ...menuButton, width: "100%", height: 48, justifyContent: "space-between", marginBottom: 12 }} trigger={<>{MEALS.find(([id]) => id === meal)![1]}<Icon name="down" size={18} /></>}>
+          <Menu label="Meal" width={264} style={{ ...menuButton, width: "100%", height: 48, justifyContent: "space-between", marginBottom: 12 }} trigger={<>{nameOf(meal)}<Icon name="down" size={18} /></>}>
             {MEALS.map(([id, label]) => <MenuItem key={id} checked={id === meal} onClick={() => onMeal(id)}>{label}</MenuItem>)}
           </Menu>
         )}
@@ -229,6 +324,12 @@ function AmountSheet({ food, from, action, meal, onMeal, onSave, onRemove, onEdi
     </Sheet>
   );
 }
+export const Figs = ({ of, style }: { of: Macros; style: CSSProperties }) => (
+  <div aria-live="polite" style={{ ...nums, display: "flex", alignItems: "flex-end", justifyContent: "space-between", ...style }}>
+    <Fig value={of.kcal} unit="kcal" size={34} />
+    {MACROS.map(([id, label]) => <Fig key={id} value={of[id]} unit={label} g />)}
+  </div>
+);
 const Fig = ({ value, unit, g, size = 20 }: { value: number; unit: string; g?: boolean; size?: number }) => (
   <span style={{ display: "grid", gap: 6 }}>
     <span style={heroNum(size)}>{(value < 10 && g ? Math.round(value * 10) / 10 : Math.round(value)).toLocaleString()}{g && <span style={{ ...labelStyle, fontWeight: 430, letterSpacing: 0 }}> g</span>}</span>

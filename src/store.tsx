@@ -110,6 +110,7 @@ export type UIState = {
   foodDay: string | null;            // the day Food is on; null is today, whichever day that is
   foodAdd: MealId | null;            // adding to this meal (null = closed)
   foodEdit: string | null;           // the logged food whose amount is open
+  foodPhoto: string | null;          // the picture being turned into foods, "" until one is chosen
   foodPast: boolean;                 // average days, and their vitamins
   foodTargets: boolean;              // what a day should come to
   settingsOpen: boolean;
@@ -163,6 +164,7 @@ const INITIAL_UI: UIState = {
   foodDay: null,
   foodAdd: null,
   foodEdit: null,
+  foodPhoto: null,
   foodPast: false,
   foodTargets: false,
   settingsOpen: false,
@@ -262,8 +264,8 @@ export type PeakStore = UIState & {
   saveExercise: (ex: ExerciseDef) => void;
   archiveExercise: (id: string) => void;
   // ── Food ──
-  /** Puts foods down and gives back their ids. A packaged one is kept with them, so it can be found again. */
-  addFood: (entries: Omit<FoodEntry, "id">[], opts?: { keep?: Food; undo?: string }) => string[];
+  /** Puts foods down and gives back their ids. One that isn't built in is kept with them, so it can be found again. */
+  addFood: (entries: Omit<FoodEntry, "id">[], opts?: { keep?: Food[]; undo?: string }) => string[];
   updateFood: (id: string, next: Omit<FoodEntry, "id">) => void;
   removeFood: (id: string, undo?: boolean) => void;
   saveOwnFood: (food: Food) => void;
@@ -318,11 +320,16 @@ const still = async () => {};
 /** The recorder in the design doc: one moment, held. */
 const held = (seen: Seen): Recorder => ({ native: true, poll: async () => seen, watch: still, unwatch: still, start: still, pause: still, resume: still, clear: still });
 
-/** The Wolu account in the design doc: signing in always works, as Alex, and it has one answer. */
+const PLATE = JSON.stringify({ foods: [
+  { name: "Chicken drumstick, roasted", g: 80, kcal: 165, protein: 21, carbs: 0, fat: 8.5, fiber: 0 },
+  { name: "Rice, white, cooked", g: 150, kcal: 195, protein: 4, carbs: 42, fat: 0.5, fiber: 0.6 },
+  { name: "Broccoli, roasted", g: 60, kcal: 40, protein: 1.8, carbs: 4.3, fat: 2, fiber: 2 },
+] });
+/** The Wolu account in the design doc: signing in always works, as Alex, and it has one answer for a question and one for a photo. */
 const pretend = (who: Who | null, usage: Usage | null): Wolu => {
   let now = who;
   const get = async () => now, enter = async () => (now = { email: "alex@example.com", name: "Alex Rivera" });
-  return { account: get, check: get, usage: async () => usage, models: async () => (await import("./views/models")).LISTING, ask: async () => `Protein is what's short today. Eggs or Greek yogurt tonight would cover it.\n[food ${localDayKey()}]`, logIn: enter, signUp: enter, resend: async () => {}, signOut: async () => { now = null; } };
+  return { account: get, check: get, usage: async () => usage, models: async () => (await import("./views/models")).LISTING, ask: async (_model, _fallback, messages) => typeof messages[messages.length - 1].content !== "string" ? PLATE : `Protein is what's short today. Eggs or Greek yogurt tonight would cover it.\n[food ${localDayKey()}]`, logIn: enter, signUp: enter, resend: async () => {}, signOut: async () => { now = null; } };
 };
 
 /** "Morning workout": what a workout is called until you name it. */
@@ -677,9 +684,9 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
         set({ exDetail: null });
       },
 
-      addFood: (entries, { keep, undo } = {}) => {
+      addFood: (entries, { keep = [], undo } = {}) => {
         const added = entries.map((e) => ({ ...e, id: uid("ate") }));
-        eating((d) => ({ ...d, foodLog: [...d.foodLog, ...added], foods: keep && !d.foods.some((f) => f.id === keep.id) ? [...d.foods, keep] : d.foods }), undo);
+        eating((d) => ({ ...d, foodLog: [...d.foodLog, ...added], foods: [...d.foods, ...keep.filter((k) => !d.foods.some((f) => f.id === k.id))] }), undo);
         return added.map((e) => e.id);
       },
       updateFood: (id, next) => eating((d) => ({ ...d, foodLog: d.foodLog.map((e) => (e.id === id ? { ...next, id } : e)) })),

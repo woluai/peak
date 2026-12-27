@@ -2,6 +2,7 @@
 // screen on sample data, so this list can't drift from the app; a new screen gets a line here.
 import { localDayKey } from "../utils/date";
 import type { Demo, UIState } from "../store";
+import type { Seen } from "../data/photo";
 import type { PeakData } from "../types";
 import { CUTTING, EASY_RUN, FOLLOWING, GAINING, NO_FAT, HEAVY_DONE, HEAVY_LIVE, HEVY_BODY, HEVY_FILE, HOLD, LAST_SET, LIFT_LETTER, LIVE, LIVE_START, NEW_LETTER, NEW_USER, NOTHING_MOVED, PUSH_DAY, SAMPLE, UNPLANNED, WENT_UP, km5, reach, todayIs, withTests } from "./sample";
 import { DENIED, WARM, going, recorded } from "./sampleRun";
@@ -35,6 +36,10 @@ const BUILD: Step[] = ["Male", ['input[placeholder="178"]', "178"], ['input[type
 
 const LUNCH = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#2C5A68"/><circle cx="48" cy="48" r="34" fill="#F1F6F5"/><circle cx="48" cy="48" r="25" fill="#FF9C78"/><circle cx="40" cy="42" r="8" fill="#5CC79E"/></svg>');
 const ASKS: PeakData = { ...SAMPLE, settings: { ...SAMPLE.settings, coachAsks: true } };
+const SEEN: Seen[] = [
+  { food: { id: "own_view1", name: "Salmon, baked", per100: { kcal: 206, protein: 22, carbs: 0, fat: 12.4 }, portions: [["1 serving", 140]] }, amount: { g: 140 } },
+  { food: { id: "own_view2", name: "Rice, white, cooked", per100: { kcal: 130, protein: 2.7, carbs: 28, fat: 0.3 }, portions: [["1 cup", 158]] }, amount: { g: 180 } },
+];
 const ALEX = { email: "alex@example.com", name: "Alex Rivera" };
 
 export const GROUPS: Group[] = [
@@ -79,10 +84,14 @@ export const GROUPS: Group[] = [
         { say: ["Friday is the problem: Push Day and leg day the day before crowd them out.", { show: "weeks", item: "i4" }, "Wednesday is free, with an easy run before it. Your 5 km needs the speed work."], choices: [{ label: "Move Intervals to Wednesday" }, { label: "How are my goals going?" }] },
       ] }, ASKS), who: ALEX } },
       { id: "coach-busy", title: "Thinking", note: "Send is Stop until it's done.", demo: { ...on({ tab: "coach", coachChat: [{ me: true, say: ["Is my bench stuck?"] }, { say: [], busy: 1 }] }, ASKS), who: ALEX } },
-      { id: "coach-down", title: "No connection", note: "It says so, then answers what the rules can.", demo: { ...on({ tab: "coach", coachChat: [{ me: true, say: ["What's on today?"] }, { say: ["I can't reach Wolu. Check your connection.", "1 of 6 sessions done this week.", { show: "day", day: localDayKey() }] }] }, ASKS), who: ALEX } },
+      { id: "coach-down", title: "No connection", note: "It says so, then answers what the rules can.", demo: { ...on({ tab: "coach", coachChat: [{ me: true, say: ["What's on today?"] }, { say: ["Can't reach Wolu. Check your connection.", "1 of 6 sessions done this week.", { show: "day", day: localDayKey() }] }] }, ASKS), who: ALEX } },
       { id: "coach-files", title: "Pictures and files", note: "What you sent sits over your words.", from: "+", demo: { ...on({ tab: "coach", coachChat: [
         { me: true, say: ["Does this fit today?"], files: [{ name: "lunch.png", size: 1_840_000, url: LUNCH }, { name: "Blood test.pdf", size: 212_000 }] },
         { say: ["Yes. It looks like about 35 g of protein, which is most of what you had left.", { show: "food", day: localDayKey() }] },
+      ] }, ASKS), who: ALEX } },
+      { id: "coach-food", title: "Food from a photo", note: "Send one with +. Correct what's wrong, then add it to today.", from: "+", demo: { ...on({ tab: "coach", coachChat: [
+        { me: true, say: ["Lunch"], files: [{ name: "lunch.png", size: 1_840_000, url: LUNCH }] },
+        { say: ["Looks like a good one after your run.", { show: "add", meal: "lunch", seen: SEEN }] },
       ] }, ASKS), who: ALEX } },
       { id: "coach-live", title: "Mid-workout", note: "The live bar sits under the box.", demo: on({ tab: "coach" }, SAMPLE, LIVE) },
     ],
@@ -222,6 +231,8 @@ export const GROUPS: Group[] = [
       { id: "food-yesterday", title: "A whole day", note: "Tap a day; the arrow goes back a week. Going over isn't marked.", from: "Tap a day, on Food", demo: on({ tab: "today", todayOn: "food", foodDay: ATE_ALL }) },
       { id: "food-add", title: "Add food", note: "What this meal usually has, as you last had it. One tap adds.", from: "Add food, or + beside a meal", demo: on({ tab: "today", todayOn: "food", foodAdd: "dinner" }) },
       { id: "food-search", title: "Search", note: "Foods you've had come first, then plain ones.", demo: on({ tab: "today", todayOn: "food", foodAdd: "dinner" }), steps: [['input[aria-label="Search foods"]', "chicken"], "Add Chicken breast, grilled"] },
+      { id: "food-photo", title: "From a photo", note: "What's on the plate and about how much. Take one off, or tap it to change the amount.", from: "The camera, on Add food", demo: { ...on({ tab: "today", todayOn: "food", foodAdd: "dinner", foodPhoto: LUNCH }, ASKS), who: ALEX } },
+      { id: "food-photo-new", title: "From a photo, first time", note: "It says where photos go before one is sent.", demo: on({ tab: "today", todayOn: "food", foodAdd: "dinner", foodPhoto: "" }) },
       { id: "food-amount", title: "How much", note: "A cup, a slice, grams or ounces.", from: "Tap a food", demo: on({ tab: "today", todayOn: "food", foodAdd: "dinner" }), steps: ["Fish, salmon"] },
       { id: "food-edit", title: "Change it", note: "Its amount or its meal, or take it off.", from: "Tap a meal, then a food", demo: on({ tab: "today", todayOn: "food", foodEdit: SAMPLE.foodLog[SAMPLE.foodLog.length - 1].id }) },
       { id: "food-new", title: "Your own food", note: "What the packet says for one serving. Calories are worked out when left blank.", from: "+, on Add food", demo: on({ tab: "today", todayOn: "food", foodAdd: "dinner" }), steps: ["New food", ['input[aria-label="Name"]', "Chili"]] },

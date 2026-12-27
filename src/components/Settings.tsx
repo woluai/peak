@@ -83,7 +83,7 @@ function Main() {
         <CheckRow on={settings.streets} onClick={() => s.setSettings({ streets: !settings.streets })} title="Streets on maps" sub="Map servers see the area" />
       </Section>
       <Section name="Data" top={32}>
-        <p style={{ ...proseStyle, margin: "-6px 0 6px" }}>Everything stays on this device{settings.coachAsks && ", except what the coach asks Wolu"}</p>
+        <p style={{ ...proseStyle, margin: "-6px 0 6px" }}>Everything stays on this device{settings.coachAsks && ", except what goes to Wolu"}</p>
         {s.saveFailed && <p role="alert" style={{ ...proseStyle, margin: "0 0 6px", color: C.error }}>Storage is full. Back up before closing Peak.</p>}
         <p aria-live="polite" style={{ ...proseStyle, margin: said ? "0 0 6px" : 0, color: C.ink, overflowWrap: "anywhere" }}>{said}</p>
         <LinkRow onClick={() => void backUp()}>Back up</LinkRow>
@@ -140,7 +140,7 @@ function Account({ wolu }: { wolu: Wolu }) {
           </GhostButton>
         )}
       {who && usage !== null && <Plan usage={usage} />}
-      {who && <CheckRow on={coachAsks} onClick={() => s.setSettings({ coachAsks: !coachAsks })} title="Coach uses Wolu" sub={`Sends your questions and your log to ${goesTo(coachModel)}`} />}
+      {who && <CheckRow on={coachAsks} onClick={() => s.setSettings({ coachAsks: !coachAsks })} title="Use Wolu" sub={`Sends photos of food, and your questions to the coach with your log, to ${goesTo(coachModel)}`} />}
       {who && coachAsks && (
         <LinkRow onClick={() => { setPicking(true); list(); }} value={<span style={{ display: "flex", alignItems: "center", gap: 8, maxWidth: 220 }}>{coachModel && <MakerMark model={coachModel} size={18} />}<span style={oneLine}>{coachModel?.name ?? "Automatic"}</span></span>}>Model</LinkRow>
       )}
