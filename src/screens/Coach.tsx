@@ -1,11 +1,11 @@
 // Peak — the COACH tab: a chat. Messages, a few quick replies, a box to type in. Wolu answers once you've let it
 // (coachModel.ts), rules do until then and when it can't (coachReplies.ts). The components a message can hold are in
 // coachParts.tsx.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FocusEvent } from "react";
 import { usePeak } from "../store";
 import { C, radius } from "../theme";
 import { GhostButton, Sheet, SourceTag } from "../components/ui";
-import { CoachHead } from "../components/Icon";
+import { CoachHead } from "../components/CoachHead";
 import { Attachment, Composer, type Attached } from "../components/Composer";
 import { loadFoods } from "../data/foods";
 import { ANIMATIONS, overTabs } from "../constants/ui";
@@ -14,7 +14,7 @@ import { moveItem } from "../engine/weeklyPlan";
 import { Part } from "./coachParts";
 import { MODEL, readAnswer, toModel } from "./coachModel";
 import { MOVE, NO_FILES, askedIn, choiceFor, giveWay, moved, offers, opening, reply, type Choice, type Message } from "./coachReplies";
-import { Offer, useWho } from "../components/WoluLogin";
+import { Offer } from "../components/WoluLogin";
 import { whyNot, type Trouble } from "../wolu";
 import type { MethodologyNote } from "../types";
 
@@ -27,8 +27,15 @@ export function Coach() {
   const [sources, setSources] = useState(false);
   const chat = s.coachChat.length ? s.coachChat : [first];
   const last = chat[chat.length - 1];
-  const [who, setWho] = useWho();
+  const { who, setWho } = s;
   const { coachAsks } = s.data.settings, onWolu = !!who && coachAsks;
+
+  // Its face: thinking, writing, watching you type, or pleased that something got done.
+  const [typing, setTyping] = useState(false), [cheer, setCheer] = useState(0), [had] = useState(chat.length);
+  const mood = last.busy ? (last.say.length ? "answering" : "thinking") : typing ? "listening" : last.choices?.some((c) => c.label === MOVE) ? "noticed" : "ready";
+  const eaten = s.data.foodLog.length, ate = useRef(eaten);
+  useEffect(() => { if (eaten > ate.current) setCheer((n) => n + 1); ate.current = eaten; }, [eaten]);
+  const typed = (e: FocusEvent) => { if (e.target instanceof HTMLTextAreaElement) setTyping(e.type === "focus"); };
 
   const log = useRef<HTMLDivElement>(null), seat = useRef({ tall: 0, end: false }), put = useRef({ length: 0, free: false });
   const sit = () => { const box = log.current!; seat.current = { tall: box.clientHeight, end: box.scrollTop + box.clientHeight >= box.scrollHeight - 2 }; };
@@ -85,15 +92,16 @@ export function Coach() {
     const days = s.data.weeklyPlan?.days ?? [], from = days.findIndex((d) => d.some((x) => x.id === act.move));
     if (from < 0) return say(label, { say: ["That session isn't in your plan any more."] });
     s.saveWeeklyPlan(moveItem(days, act.move, act.to));
+    setCheer((n) => n + 1);
     say(label, moved(planItemText(days[from].find((x) => x.id === act.move)!, s.data.routines).title, act.move, from, act.to));
   };
   const send = (mine: string, files: Attached[]) =>
     !files.length ? pick(choiceFor(mine, last) ?? { label: mine }) : void (onWolu ? ask(mine, files) : say(mine, reply(mine, s.data, new Date(), chat, NO_FILES), files));
 
   return (
-    <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", padding: `58px 0 ${overTabs(s.liveBar)}`, animation: `scrIn ${ANIMATIONS.screenIn}` }}>
+    <div onFocus={typed} onBlur={typed} style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", padding: `58px 0 ${overTabs(s.liveBar)}`, animation: `scrIn ${ANIMATIONS.screenIn}` }}>
       <header className="pk-coach" style={{ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, paddingBottom: 10, borderBottom: `1px solid ${C.hair}` }}>
-        <CoachHead size={56} eyes={last.choices?.some((c) => c.label === MOVE) ? "noticed" : "ready"} />
+        <CoachHead size={56} mood={mood} cheer={cheer} />
         <h1 style={{ margin: 0, fontSize: 14, lineHeight: "18px", fontWeight: 600, color: C.ink }}>Coach</h1>
       </header>
       <div ref={log} onScroll={() => { if (log.current!.clientHeight === seat.current.tall) sit(); }} onWheel={() => { put.current.free = true; }} onTouchMove={() => { put.current.free = true; }} role="log" aria-label="Messages" aria-busy={!!last.busy} tabIndex={0} style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", padding: "16px 16px 12px", outlineOffset: -2 }}>
@@ -106,10 +114,10 @@ export function Coach() {
           const gap = !j ? (m.files?.length ? 8 : !i ? 0 : 16) : typeof x === "string" && typeof m.say[j - 1] === "string" ? 4 : 8;
           const end = j === m.say.length - 1 ? radius.sm : radius.card;
           return typeof x === "string"
-            ? <p key={`${i}.${j}`} data-me={(m.me && !m.files?.length) || undefined} style={{ flexShrink: 0, alignSelf: m.me ? "flex-end" : "flex-start", maxWidth: "82%", margin: `${gap}px 0 0`, padding: "10px 16px", borderRadius: radius.card, [m.me ? "borderBottomRightRadius" : "borderBottomLeftRadius"]: end, background: m.me ? C.overlay2 : C.panel, color: C.ink, fontSize: 16, lineHeight: "24px", whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{x}</p>
-            : <div key={`${i}.${j}`} style={{ flexShrink: 0, marginTop: gap }}><Part {...x} /></div>;
+            ? <p key={`${i}.${j}`} className={i >= had ? "pk-said" : undefined} data-me={(m.me && !m.files?.length) || undefined} style={{ flexShrink: 0, alignSelf: m.me ? "flex-end" : "flex-start", maxWidth: "82%", margin: `${gap}px 0 0`, padding: "10px 16px", borderRadius: radius.card, [m.me ? "borderBottomRightRadius" : "borderBottomLeftRadius"]: end, background: m.me ? C.overlay2 : C.panel, color: C.ink, fontSize: 16, lineHeight: "24px", whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{x}</p>
+            : <div key={`${i}.${j}`} className={i >= had ? "pk-said" : undefined} style={{ flexShrink: 0, marginTop: gap }}><Part {...x} /></div>;
         })])}
-        {last.busy && !last.say.length && <p role="status" aria-label="Thinking" className="pk-dots" style={{ flexShrink: 0, alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 5, height: 44, boxSizing: "border-box", margin: "16px 0 0", padding: "0 16px", borderRadius: radius.card, borderBottomLeftRadius: radius.sm, background: C.panel, color: C.inkDust }}><i /><i /><i /></p>}
+        {last.busy && !last.say.length && <p role="status" aria-label="Thinking" className="pk-dots pk-said" style={{ flexShrink: 0, alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 5, height: 44, boxSizing: "border-box", margin: "16px 0 0", padding: "0 16px", borderRadius: radius.card, borderBottomLeftRadius: radius.sm, background: C.panel, color: C.inkDust }}><i /><i /><i /></p>}
         {s.wolu && who !== undefined && !onWolu && (!s.coachChat.length || last.stuck) && <Offer who={who} lead="For answers to anything." onYes={(w) => { setWho(w); s.setSettings({ coachAsks: true }); }} />}
       </div>
       {!!last.choices?.length && (

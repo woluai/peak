@@ -1,7 +1,8 @@
 import { useMemo, type ReactNode } from "react";
 import { usePeak, type Tab } from "../store";
 import { C } from "../theme";
-import { CoachHead, Icon, initials } from "./Icon";
+import { CoachHead } from "./CoachHead";
+import { Icon, initials } from "./Icon";
 import { Ring } from "./Art";
 import { MACRO_COLOR } from "../viz/MacroRing";
 import { todayNumbers } from "../engine/today";
@@ -53,11 +54,11 @@ function Tabs() {
         </svg>
       ), `Today${now.of ? `, ${now.done} of ${now.of} sessions this week` : ""}`)}
       {tab("coach", "Coach", <>
-        <CoachHead eyes={s.coachNews ? "noticed" : "ready"} />
+        <CoachHead mood={s.coachNews ? "noticed" : "ready"} still={!s.coachNews} />
         {s.coachNews && <span style={{ position: "absolute", top: -1, right: -3, width: 12, height: 12, boxSizing: "border-box", border: `2px solid ${C.ground}`, borderRadius: 6, background: C.action }} />}
       </>, s.coachNews ? "Coach, one new message" : undefined)}
-      {tab("you", "You", data.name
-        ? <span style={{ width: 26, height: 26, borderRadius: 13, display: "grid", placeItems: "center", background: s.tab === "you" ? C.ink : C.overlay2, color: s.tab === "you" ? C.ground : C.focus, fontSize: 10, lineHeight: 1, fontWeight: 680 }}>{initials(data.name)}</span>
+      {tab("you", "You", s.name
+        ? <span style={{ width: 26, height: 26, borderRadius: 13, display: "grid", placeItems: "center", background: s.tab === "you" ? C.ink : C.overlay2, color: s.tab === "you" ? C.ground : C.focus, fontSize: 10, lineHeight: 1, fontWeight: 680 }}>{initials(s.name)}</span>
         : <Icon name="person" size={24} />)}
     </nav>
   );

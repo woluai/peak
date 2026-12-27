@@ -68,23 +68,3 @@ export const initials = (name: string): string => {
   const w = name.trim().split(/\s+/);
   return ((w[0]?.[0] ?? "") + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase();
 };
-
-const EYES = {
-  ready: "M334 455C352.6 455 360.5 472.1 360.5 512C360.5 551.9 352.6 569 334 569C315.4 569 307.5 551.9 307.5 512C307.5 472.1 315.4 455 334 455ZM484 458C500.1 458 507 474.2 507 512C507 549.8 500.1 566 484 566C467.9 566 461 549.8 461 512C461 474.2 467.9 458 484 458Z",
-  noticed: "M346 443C375.4 443 388 461.3 388 504C388 546.7 375.4 565 346 565C316.6 565 304 546.7 304 504C304 461.3 316.6 443 346 443ZM500 446C525.9 446 537 463.4 537 504C537 544.6 525.9 562 500 562C474.1 562 463 544.6 463 504C463 463.4 474.1 446 500 446Z",
-};
-
-/** The coach ("Coach head" in the Design app has more eyes). Under 36 px the band loses its stripe and the eyes grow a little. */
-export function CoachHead({ eyes = "ready", size = 34 }: { eyes?: keyof typeof EYES; size?: number }) {
-  const small = size < 36;
-  return (
-    <svg width={size} height={size} viewBox="170 220 460 460" aria-hidden style={{ display: "block", flexShrink: 0 }}>
-      <g transform="rotate(-4 400 460)">
-        <path fill="#F2B384" d="M400 250C522 250 602 332 602 454C602 534 590 584 552 616C520 642 466 650 400 650C334 650 280 642 248 616C210 584 198 534 198 454C198 332 278 250 400 250Z" />
-        <path fill="#1B191B" transform={small ? "translate(409 512) scale(1.14 1.06) translate(-409 -512)" : undefined} d={EYES[eyes]} />
-        <path fill="#3FA28F" stroke="#3FA28F" strokeWidth={small ? 18 : 16} strokeLinejoin="round" d={small ? "M231 326Q400 358 569 326C586 352 595 380 598 398Q400 432 202 398C205 380 214 352 231 326Z" : "M231 332Q400 364 569 332C584 354 593 376 597 394Q400 428 203 394C207 376 216 354 231 332Z"} />
-        {!small && <path fill="none" stroke="#F1F6F5" strokeWidth={17} d="M208 362Q400 397 592 362" />}
-      </g>
-    </svg>
-  );
-}

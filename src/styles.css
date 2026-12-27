@@ -237,6 +237,11 @@ input[type="time"] {
     transform: translateY(28px);
   }
 }
+/* A new message in the coach's chat. */
+.pk-said { animation: pkSaid 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+@keyframes pkSaid {
+  from { opacity: 0; transform: translateY(8px); }
+}
 /* An answer on its way. */
 .pk-dots i { width: 7px; height: 7px; border-radius: 4px; background: currentColor; animation: pkDots 1.2s ease-in-out infinite; }
 .pk-dots i:nth-child(2) { animation-delay: 0.16s; }
@@ -247,7 +252,8 @@ input[type="time"] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pk-dots i { animation: none; }
+  .pk-dots i,
+  .pk-said { animation: none; }
   .pk-drain { transition: none !important; }
   .pk-reveal-letter,
   .pk-reveal-text,
