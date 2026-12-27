@@ -1,15 +1,23 @@
 // Log in with Wolu. All of it happens in the app's native half (src-tauri/plugins/wolu-account): the page hands over what
-// was typed, and is told who's signed in. Nothing about training is sent, and Peak works the same without it.
+// was typed, and is told who's signed in. The only thing sent about training is what the coach asks, once you've let it
+// (Settings.coachAsks). Everything else works the same without an account.
 
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { isTauri } from "./storage";
+import type { ModelMessage } from "./screens/coachModel";
 
 export type Who = { email: string | null; name: string | null };
+/** What the plan allows this period and how much is gone, across every Wolu app. Dollars, as Wolu shows it. */
+export type Usage = { plan: string; used: number; limit: number; resets: string | null };
 export type Wolu = {
   /** Who's signed in, as last known. */
   account: () => Promise<Who | null>;
   /** The same, after asking Wolu. */
   check: () => Promise<Who | null>;
+  /** Ask after `check`. Null when it can't be read. */
+  usage: () => Promise<Usage | null>;
+  /** Puts a chat to Qwen4 on the person's own computer when it's on, else to `model` on their plan. `onText` hears it word by word; the whole answer comes back at the end. Rejects with a Trouble. */
+  ask: (model: string, messages: ModelMessage[], onText: (words: string) => void) => Promise<string>;
   /** These three reject with a Trouble. No one comes back when Wolu wants the email confirmed first. */
   logIn: (email: string, password: string) => Promise<Who | null>;
   signUp: (first: string, last: string, email: string, password: string) => Promise<Who | null>;
@@ -24,6 +32,8 @@ export const wolu: Wolu | null = isTauri() && !/Android/.test(navigator.userAgen
   ? {
       account: () => call("account"),
       check: () => call("check"),
+      usage: () => call("usage"),
+      ask: (model, messages, onText) => invoke("plugin:wolu-account|ask", { model, messages, onText: new Channel<string>(onText) }),
       logIn: (email, password) => call("log_in", { email, password }),
       signUp: (first, last, email, password) => call("sign_up", { first, last, email, password }),
       resend: (email) => call("resend", { email }),
@@ -50,4 +60,14 @@ export function said({ status, message }: Trouble): Said {
   if (/permanent email|disposable|invalid email|email address .* invalid/i.test(message)) return { field: "email", message };
   if (/password/i.test(message)) return { field: "password", message };
   return { message: message || "Something went wrong. Try again." };
+}
+
+/** Why the coach's question to Wolu got no answer. */
+export function whyNot({ status, message }: Partial<Trouble>): string {
+  if (status === 0) return "I can't reach Wolu. Check your connection.";
+  if (status === 401) return "You're signed out of Wolu.";
+  // Free has no allowance for this, so it is always at its limit.
+  if (status === 429 && /usage limit/i.test(message ?? "")) return "Your Wolu plan has nothing left for this.";
+  if (status === 429) return "That was a lot at once. Wait a minute, then ask again.";
+  return "Wolu couldn't answer. Try again.";
 }

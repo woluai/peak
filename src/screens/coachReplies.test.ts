@@ -1,7 +1,7 @@
 // Runs under bun: `bun test`. Excluded from the production tsc build (tsconfig.json).
 
 import { test, expect } from "bun:test";
-import { choiceFor, moved, opening, reply, type Message } from "./coachReplies";
+import { NO_FILES, choiceFor, moved, opening, reply, type Message } from "./coachReplies";
 import { LEAF_BY_ID } from "../data/capabilityTree";
 import { recomputeAll } from "../engine";
 import { NEW_USER, SAMPLE } from "../views/sample";
@@ -26,16 +26,16 @@ test("typed in your own words, it finds the same answer", () => {
 });
 
 test("what it doesn't know, it says", () => {
-  expect(text(ask("does my knee need a doctor"))).toBe("I can't answer that yet.");
+  expect(text(ask("does my knee need a doctor"))).toBe("I can't answer that by myself.");
   expect(text(ask("How are my goals going?", NEW_USER))).toBe("There's nothing in your log for that yet.");
   expect(text(opening(NEW_USER, NOW))).toMatch(/^I don't know you yet/);
 });
 
 test("it owns up to files it can't read, and still answers the words", () => {
-  const sent = (q: string) => reply(q, DATA, NOW, [], true);
-  expect(sent("").say).toEqual(["I can't read pictures or files yet."]);
-  expect(sent("does this look right").say).toEqual(["I can't read pictures or files yet."]);
-  expect(sent("How's my food today?").say).toEqual(["I can't read pictures or files yet.", ...ask("How's my food today?").say]);
+  const sent = (q: string) => reply(q, DATA, NOW, [], NO_FILES);
+  expect(sent("").say).toEqual([NO_FILES]);
+  expect(sent("does this look right").say).toEqual([NO_FILES]);
+  expect(sent("How's my food today?").say).toEqual([NO_FILES, ...ask("How's my food today?").say]);
   expect(reply("hi", DATA, NOW, [{ me: true, say: [], files: [{ name: "a.png", size: 1 }] }]).say).toEqual(["Hi. What do you want to know?"]);
 });
 

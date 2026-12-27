@@ -39,7 +39,7 @@ export function emptyPeakData(): PeakData {
     barKg: {},
     customExercises: [],
     measurements: [],
-    settings: { restSec: 90, restSound: true, keepAwake: true, rpe: false, autoPause: true, runVoice: true, streets: true },
+    settings: { restSec: 90, restSound: true, keepAwake: true, rpe: false, autoPause: true, runVoice: true, streets: true, coachAsks: false },
     foods: [],
     foodLog: [],
     foodPlan: { track: "full", activity: 1 },

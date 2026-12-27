@@ -6,7 +6,7 @@ import { TextBox, nums } from "./ui";
 import { Icon } from "./Icon";
 
 /** A picture or a file in a message. `url` is only there for a picture, and lasts until the app closes. */
-export type Attached = { name: string; size: number; url?: string };
+export type Attached = { name: string; size: number; url?: string; file?: File };
 
 export function fileSize(bytes: number): string {
   const units = ["B", "KB", "MB", "GB"];
@@ -15,7 +15,7 @@ export function fileSize(bytes: number): string {
   return `${i && n < 10 ? n.toFixed(1) : Math.round(n)} ${units[i]}`;
 }
 
-const attached = (f: File): Attached => ({ name: f.name, size: f.size, url: /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|heic)$/i.test(f.name) ? URL.createObjectURL(f) : undefined });
+const attached = (f: File): Attached => ({ name: f.name, size: f.size, file: f, url: /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|heic)$/i.test(f.name) ? URL.createObjectURL(f) : undefined });
 
 /** One attachment: a picture as a square, anything else as its name and size. */
 export function Attachment({ file, size = 64, onRemove }: { file: Attached; size?: number; onRemove?: () => void }) {
@@ -45,10 +45,11 @@ export function Attachment({ file, size = 64, onRemove }: { file: Attached; size
 /** 28px to the eye, 44px to the finger. */
 const round = { display: "grid", placeItems: "center", flexShrink: 0, width: 44, height: 44, boxSizing: "border-box", padding: 0, border: "8px solid transparent", borderRadius: 22, backgroundClip: "padding-box", cursor: "pointer" } as const;
 
-export function Composer({ placeholder, label, onSend }: { placeholder: string; label: string; onSend: (text: string, files: Attached[]) => void }) {
+/** With `onStop` an answer is being written: Send becomes Stop, and what you type waits. */
+export function Composer({ placeholder, label, onSend, onStop }: { placeholder: string; label: string; onSend: (text: string, files: Attached[]) => void; onStop?: () => void }) {
   const [text, setText] = useState(""), [files, setFiles] = useState<Attached[]>([]);
   const box = useRef<HTMLDivElement>(null), picker = useRef<HTMLInputElement>(null);
-  const ready = !!text.trim() || files.length > 0;
+  const ready = !onStop && (!!text.trim() || files.length > 0);
   // On a phone's keyboard Enter is a new line and the button sends; with a mouse Enter sends.
   const touch = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
 
@@ -77,7 +78,9 @@ export function Composer({ placeholder, label, onSend }: { placeholder: string; 
         style={{ padding: "12px 14px 0", border: "none", borderRadius: 0, background: "none", lineHeight: "24px", minHeight: 36, maxHeight: 172, overflowY: "auto" }} />
       <div style={{ flexShrink: 0, display: "flex", justifyContent: "space-between", padding: "8px 4px 4px" }}>
         <button type="button" className="pk-press" aria-label="Add pictures or files" onMouseDown={(e) => e.preventDefault()} onClick={() => picker.current?.click()} style={{ ...round, backgroundColor: C.fill, color: C.inkDust }}><Icon name="plus" size={18} stroke={2} /></button>
-        <button type="button" className="pk-press" aria-label="Send" disabled={!ready} onMouseDown={(e) => e.preventDefault()} onClick={send} style={{ ...round, backgroundColor: ready ? C.action : C.fill, color: ready ? C.onAction : C.inkWorn, cursor: ready ? "pointer" : "default" }}><Icon name="up" size={16} stroke={3} /></button>
+        {onStop
+          ? <button type="button" className="pk-press" aria-label="Stop" onMouseDown={(e) => e.preventDefault()} onClick={onStop} style={{ ...round, backgroundColor: C.fill, color: C.ink }}><span style={{ width: 10, height: 10, borderRadius: 2, background: "currentColor" }} /></button>
+          : <button type="button" className="pk-press" aria-label="Send" disabled={!ready} onMouseDown={(e) => e.preventDefault()} onClick={send} style={{ ...round, backgroundColor: ready ? C.action : C.fill, color: ready ? C.onAction : C.inkWorn, cursor: ready ? "pointer" : "default" }}><Icon name="up" size={16} stroke={3} /></button>}
       </div>
     </div>
   );

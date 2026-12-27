@@ -22,7 +22,7 @@ import { localDayKey } from "../utils/date";
 import { pickText, pickTexts, saveText } from "../utils/file";
 import { MAX_REST, REST_STEP, Z_INDEX } from "../constants/ui";
 import type { PeakData, UnitSystem } from "../types";
-import type { Who, Wolu } from "../wolu";
+import type { Usage, Who, Wolu } from "../wolu";
 
 const UNITS: [UnitSystem, string, string][] = [["metric", "kg, km", "Kilograms and kilometers"], ["imperial", "lb, mi", "Pounds and miles"]];
 
@@ -81,7 +81,7 @@ function Main() {
         <CheckRow on={settings.streets} onClick={() => s.setSettings({ streets: !settings.streets })} title="Streets on maps" sub="Map servers see the area" />
       </Section>
       <Section name="Data" top={32}>
-        <p style={{ ...proseStyle, margin: "-6px 0 6px" }}>Everything stays on this device</p>
+        <p style={{ ...proseStyle, margin: "-6px 0 6px" }}>Everything stays on this device{settings.coachAsks && ", except what the coach asks Wolu"}</p>
         {s.saveFailed && <p role="alert" style={{ ...proseStyle, margin: "0 0 6px", color: C.error }}>Storage is full. Back up before closing Peak.</p>}
         <p aria-live="polite" style={{ ...proseStyle, margin: said ? "0 0 6px" : 0, color: C.ink, overflowWrap: "anywhere" }}>{said}</p>
         <LinkRow onClick={() => void backUp()}>Back up</LinkRow>
@@ -97,13 +97,16 @@ function Main() {
 
 /** The Wolu account. Nothing in Peak needs one. */
 function Account({ wolu }: { wolu: Wolu }) {
+  const s = usePeak();
   const [who, setWho] = useState<Who | null>();   // undefined until the keychain has answered
+  const [usage, setUsage] = useState<Usage | null>(); // undefined while it's being read
   const [open, setOpen] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
   const turn = useRef(0);                         // an answer to an older question is dropped
+  const readUsage = (mine: number) => wolu.usage().catch(() => null).then((u) => { if (mine === turn.current) setUsage(u); });
   useEffect(() => {
     const mine = ++turn.current, tell = (w: Who | null) => { if (mine === turn.current) setWho(w); };
-    void wolu.account().then(tell).then(() => wolu.check()).then(tell).catch(() => tell(null));
+    void wolu.account().then(tell).then(() => wolu.check()).then(tell).catch(() => tell(null)).then(() => readUsage(mine));
     return () => { turn.current++; };
   }, [wolu]);
 
@@ -111,6 +114,7 @@ function Account({ wolu }: { wolu: Wolu }) {
     turn.current++;
     setWho(null);
     setWhy(null);
+    s.setSettings({ coachAsks: false }); // whoever is next says so for themselves
     try { await wolu.signOut(); } catch { setWho(who); setWhy("Couldn't sign out. Try again."); }
   };
   if (who === undefined) return null;
@@ -128,9 +132,30 @@ function Account({ wolu }: { wolu: Wolu }) {
             <WoluMark size={20} />Log in with Wolu
           </GhostButton>
         )}
+      {who && usage !== null && <Plan usage={usage} />}
+      {who && <CheckRow on={s.data.settings.coachAsks} onClick={() => s.setSettings({ coachAsks: !s.data.settings.coachAsks })} title="Coach uses Wolu" sub="Sends your questions and your log" />}
       <p role="alert" style={{ ...proseStyle, margin: why ? "0 0 6px" : 0, color: C.error }}>{why}</p>
-      {open && <WoluLogin wolu={wolu} onClose={() => setOpen(false)} onDone={(w) => { turn.current++; setWho(w); setOpen(false); }} />}
+      {open && <WoluLogin wolu={wolu} onClose={() => setOpen(false)} onDone={(w) => { setWho(w); setUsage(undefined); setOpen(false); void readUsage(++turn.current); }} />}
     </Section>
+  );
+}
+
+/** What's gone of the Wolu plan, counted the way Wolu's own settings do. Holds its place while it's being read. */
+function Plan({ usage: u }: { usage?: Usage }) {
+  const gone = u && u.limit > 0 ? Math.min(1, u.used / u.limit) : 0, out = gone >= 1;
+  return (
+    <div style={{ ...nums, margin: "8px 0 6px", fontSize: 14, lineHeight: "19px", color: C.inkDust }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+        <span>{u ? `${u.plan} plan` : "Plan"}</span>
+        {u && u.limit > 0 && <span><b style={{ fontWeight: 600, color: out ? C.error : C.ink }}>${u.used.toFixed(2)}</b> of ${u.limit.toFixed(2)}</span>}
+      </div>
+      {(!u || u.limit > 0) && (
+        <div role="progressbar" aria-label="Wolu plan used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={u && Math.round(gone * 100)} style={{ height: 5, margin: "8px 0 6px", borderRadius: 3, background: C.hair, overflow: "hidden" }}>
+          <div style={{ width: `${gone * 100}%`, height: "100%", borderRadius: 3, background: out ? C.error : C.accent }} />
+        </div>
+      )}
+      <div style={{ minHeight: u ? 0 : 19 }}>{u && u.limit > 0 && [out && "Limit reached", u.resets && `Resets ${fmtShort(u.resets)}`].filter(Boolean).join(" · ")}</div>
+    </div>
   );
 }
 

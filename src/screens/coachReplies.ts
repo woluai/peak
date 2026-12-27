@@ -1,5 +1,6 @@
-// Peak — what the coach says: words and components, from the rules in engine/ and your own numbers. There is no AI
-// behind it yet, so a question it doesn't recognise gets told so, never a made-up answer.
+// Peak — what the coach says by itself: words and components, from the rules in engine/ and your own numbers. It opens the
+// chat, moves sessions, and answers when Wolu (coachModel.ts) is off or can't be reached. A question it doesn't recognise
+// gets told so, never a made-up answer.
 import { goalName, testName, toNext, weeksText } from "../components/game";
 import { BENCHMARK_BY_LEAF } from "../data/benchmarks";
 import { LEAF_BY_ID, isLeafEnabled } from "../data/capabilityTree";
@@ -25,10 +26,14 @@ export type Show =
 /** A quick reply. Without anything to `do` it is simply said. */
 export type Choice = { label: string; do?: { start: WeeklyPlanItem } | { move: string; to: number } | { sources: true } | { week: true } };
 /** What's said, in order: a string is a bubble of text. `files` are what you sent with it. */
-export type Message = { me?: boolean; say: (string | Show)[]; files?: Attached[]; choices?: Choice[] };
+export type Message = {
+  me?: boolean; say: (string | Show)[]; files?: Attached[]; choices?: Choice[];
+  busy?: number;    // still being written, and by which question
+  stuck?: boolean;  // it had no answer of its own, so Wolu is offered
+};
 
-const LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const MOVE = "Try another day";
+export const LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+export const MOVE = "Try another day";
 
 /** "9 points to B, 4 to 9 weeks". */
 export function whenNext(ls: LeafScore): string {
@@ -39,7 +44,7 @@ export function whenNext(ls: LeafScore): string {
 }
 
 /** High-value tests with a protocol that haven't been taken. */
-const untested = (data: PeakData) =>
+export const untested = (data: PeakData) =>
   Object.keys(BENCHMARK_BY_LEAF).filter((id) => LEAF_BY_ID[id] && !LEAF_BY_ID[id].deferred && isLeafEnabled(id) && data.leafScores[id]?.percentileRaw == null);
 
 // ── Answers: null when there's nothing to go on ──────────────────────────────
@@ -133,7 +138,7 @@ const TOPICS: { ask?: string; words: RegExp; answer: Answer }[] = [
 ];
 
 /** Questions it can answer right now that haven't been asked. */
-const offers = (data: PeakData, now: Date, asked: string[]): Choice[] =>
+export const offers = (data: PeakData, now: Date, asked: string[]): Choice[] =>
   TOPICS.flatMap(({ ask, answer }) => (ask && !asked.includes(ask) && answer(data, now) ? [{ label: ask }] : [])).slice(0, 4);
 
 /** " Not since Nov 27.", or nothing when it hasn't been done in the weeks looked at. */
@@ -159,14 +164,16 @@ export function opening(data: PeakData, now: Date): Message {
   return { say: ["What do you want to know?"], choices: more };
 }
 
-/** Its answer to what was typed or tapped. Pictures and files it can't read, and says so first. */
-export function reply(text: string, data: PeakData, now: Date, chat: Message[], files = false): Message {
-  const about = (q: string) => TOPICS.find((t) => t.ask === q) ?? TOPICS.find((t) => t.words.test(q.toLowerCase()));
-  const topic = about(text), asked = [...chat.filter((m) => m.me).map((m) => String(m.say[0] ?? "")), text].map((q) => about(q)?.ask ?? "");
-  const answer = topic?.answer(data, now);
-  const blind = files ? ["I can't read pictures or files yet."] : [];
-  const back = answer ? { ...answer, say: [...blind, ...answer.say] } : { say: files && !topic ? blind : [...blind, topic ? "There's nothing in your log for that yet." : "I can't answer that yet."] };
-  return { ...back, choices: [...(back.choices ?? []), ...(topic?.answer === move && answer ? [] : offers(data, now, asked))].slice(0, 5) };
+const about = (q: string) => TOPICS.find((t) => t.ask === q) ?? TOPICS.find((t) => t.words.test(q.toLowerCase()));
+/** The questions already asked in a chat, as they're offered. */
+export const askedIn = (chat: Message[]): string[] => chat.filter((m) => m.me).map((m) => about(String(m.say[0] ?? ""))?.ask ?? "");
+
+export const NO_FILES = "I can't read pictures or files without Wolu.";
+/** Its answer to what was typed or tapped. `first` is said before it: why it isn't Wolu's answer, or what it can't read. */
+export function reply(text: string, data: PeakData, now: Date, chat: Message[], first?: string): Message {
+  const topic = about(text), answer = topic?.answer(data, now), before = first ? [first] : [];
+  const back = answer ? { ...answer, say: [...before, ...answer.say] } : { say: first && !topic ? before : [...before, topic ? "There's nothing in your log for that yet." : "I can't answer that by myself."] };
+  return { ...back, stuck: !topic || undefined, choices: [...(back.choices ?? []), ...(topic?.answer === move && answer ? [] : offers(data, now, [...askedIn(chat), topic?.ask ?? ""]))].slice(0, 5) };
 }
 
 /** Typing a quick reply is the same as tapping it: "saturday" picks "Saturday, a rest day". */

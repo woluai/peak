@@ -1,0 +1,58 @@
+// Runs under bun: `bun test`. Excluded from the production tsc build (tsconfig.json).
+
+import { expect, test } from "bun:test";
+import { logText, readAnswer, toModel } from "./coachModel";
+import { recomputeAll } from "../engine";
+import { localDayKey } from "../utils/date";
+import { NEW_USER, SAMPLE } from "../views/sample";
+import { whyNot } from "../wolu";
+
+const NOW = new Date(), DAY = localDayKey(NOW); // the sample is built around today
+const DATA = recomputeAll(SAMPLE, NOW.toISOString());
+const read = (text: string, data = DATA) => readAnswer(text, data, NOW);
+const item = DATA.weeklyPlan!.days.flat()[0], goal = DATA.goals[0].id;
+
+test("the log holds what the coach is asked about, and not who they are", () => {
+  const log = logText({ ...DATA, name: "Zebulon", sessions: DATA.sessions.map((s) => ({ ...s, notes: "secret note" })) }, NOW);
+  for (const x of [DAY, goal, item.id, "Workouts of the last four weeks", "Daily food target", "Overall:", "Body weight"]) expect(log).toContain(x);
+  expect(log).not.toMatch(/undefined|NaN|null|\[object|Zebulon|secret note/);
+  expect(log.length).toBeLessThan(16_000);
+  expect(logText(NEW_USER, NOW)).not.toMatch(/undefined|NaN|null/);
+});
+
+test("tags become components, and one for something that isn't there is dropped", () => {
+  expect(read(`Protein is short.\n\n[food ${DAY}]\n\nEat **eggs**.`).say).toEqual(["Protein is short.", { show: "food", day: DAY }, "Eat eggs."]);
+  expect(read(`[goals ${goal} nope]`).say).toEqual([{ show: "goals", ids: [goal] }]);
+  expect(read("[goals nope]\n[tests made.up]\n[day 1999-01-01]\n[food 2999-01-01]").say).toEqual([]);
+  expect(read("[tests strength.chest]", NEW_USER).say).toEqual([{ show: "tests", ids: ["strength.chest"] }]);
+  expect(read("[weeks]").say).toEqual([{ show: "weeks" }]);
+  expect(read("[weeks]", NEW_USER).say).toEqual([]);
+  expect(read("Do this:\n- squat\n- bench").say).toEqual(["Do this:\n• squat\n• bench"]);
+});
+
+test("half a tag never shows while it's being written", () => {
+  const whole = `Look.\n\n[food ${DAY}]\n\nMore.`;
+  for (let i = 1; i <= whole.length; i++) expect(JSON.stringify(read(whole.slice(0, i)).say)).not.toMatch(/\[f|\[food|"\[/);
+});
+
+test("a move is offered, never made, and only for a real session on another day", () => {
+  const from = DATA.weeklyPlan!.days.findIndex((d) => d.includes(item)), names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], to = (from + 1) % 7;
+  const { say, choices } = read(`Try this.\n[move ${item.id} ${names[to]}]\n[move ${item.id} ${names[from]}]\n[move nope Monday]\n[move ${item.id}]`);
+  expect(say).toEqual(["Try this."]);
+  expect(choices!.map((c) => c.do)).toEqual([{ move: item.id, to }]);
+});
+
+test("a chat starts with a question, and what the coach opened with is told apart", async () => {
+  const chat = [{ say: ["You missed two swims."] }, { me: true, say: ["Why?"] }, { say: ["Sundays.", { show: "food" as const, day: DAY }] }, { me: true, say: ["And now?"], files: [{ name: "plan.zip", size: 9 }] }];
+  const [system, ...said] = await toModel(chat, DATA, NOW);
+  expect(system.content).toContain("You missed two swims.");
+  expect(said.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+  expect(said[1].content).toBe(`Sundays.\n\n[food ${DAY}]`);
+  expect(JSON.stringify(said[2].content)).toMatch(/plan\.zip.*can't open.*And now\?/);
+});
+
+test("why there's no answer is said plainly", () => {
+  expect(whyNot({ status: 429, message: "Usage limit exceeded. Window cost: $10.0100 / $10.00" })).toMatch(/plan/);
+  expect(whyNot({ status: 0, message: "" })).toMatch(/connection/);
+  expect(whyNot({})).toBe("Wolu couldn't answer. Try again.");
+});

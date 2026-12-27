@@ -659,6 +659,7 @@ export type Settings = {
   runVoice: boolean;           // each kilometre or mile is spoken
   streets: boolean;            // maps load the streets around a run
   rpe: boolean;                // the RPE column
+  coachAsks: boolean;          // the coach may send questions and the log to Wolu: off until you say so
 };
 
 export type MeasureId =
