@@ -15,12 +15,12 @@ import { trainWeek } from "../engine/today";
 import { planGrid } from "../engine/weeklyPlan";
 import { distanceUnit, fmtClock, fmtHeight, fmtWeight, kmToDisplay, weightUnit } from "../units";
 import { localDayKey } from "../utils/date";
-import type { Macros, PeakData, Session } from "../types";
+import type { CoachModel, Macros, PeakData, Session } from "../types";
 import { LONG, untested, type Choice, type Message, type Show } from "./coachReplies";
 
-/** What answers when no computer of theirs has Qwen4 on (src-tauri/plugins/wolu-account). It has to see pictures and read PDFs, which the ones behind Wolu's "auto" can't. Haiku costs a tenth of this, but mixed up
+/** What answers when they haven't picked a model (Settings.coachModel) and no computer of theirs has Qwen4 on (src-tauri/plugins/wolu-account). It has to see pictures and read PDFs, which the ones behind Wolu's "auto" can't. Haiku costs a tenth of this, but mixed up
  *  which day comes after which when it planned a week. A question comes to 1 or 2 cents of the plan. */
-export const MODEL = "anthropic/claude-sonnet-5.6";
+export const MODEL: CoachModel = { id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6", maker: "anthropic", low: true, images: true, pdfs: true, most: 8000 };
 /** How much of the chat goes along with a question. */
 const REMEMBERED = 20;
 
@@ -109,7 +109,7 @@ export type ModelMessage = { role: "system" | "user" | "assistant"; content: str
 const tagOf = (x: Show): string => `[${[x.show, ..."ids" in x ? x.ids : "day" in x ? [x.day] : x.item ? [x.item] : []].join(" ")}]`;
 const spoken = (m: Message): string => m.say.map((x) => (typeof x === "string" ? x : tagOf(x))).join("\n\n");
 
-export async function toModel(chat: Message[], data: PeakData, now: Date): Promise<ModelMessage[]> {
+export async function toModel(chat: Message[], data: PeakData, now: Date, model: Pick<CoachModel, "images" | "pdfs"> = MODEL): Promise<ModelMessage[]> {
   const kept = chat.slice(-REMEMBERED), from = kept.findIndex((m) => m.me), before = from > 0 ? kept[from - 1] : null;
   // A chat starts with a question, so what the coach opened with is told on the side.
   const system = `${RULES}\n\n# The log\n${logText(data, now)}${before ? `\n\nYou opened this chat with the message below. It's right, so don't correct it.\n${spoken(before)}` : ""}`;
@@ -117,7 +117,7 @@ export async function toModel(chat: Message[], data: PeakData, now: Date): Promi
     const text = spoken(m);
     if (!m.me) return { role: "assistant", content: text };
     if (!m.files?.length) return { role: "user", content: text };
-    return { role: "user", content: [...await Promise.all(m.files.map(fileFor)), ...(text ? [{ type: "text" as const, text }] : [])] };
+    return { role: "user", content: [...await Promise.all(m.files.map((f) => fileFor(f, model))), ...(text ? [{ type: "text" as const, text }] : [])] };
   }));
   return [{ role: "system", content: system }, ...said.filter((m) => m.content.length > 0)];
 }
@@ -140,7 +140,9 @@ async function shrink(url: string): Promise<string> {
   return canvas.toDataURL("image/jpeg", 0.8);
 }
 
-async function fileFor({ name, url, file }: Attached): Promise<Part> {
+async function fileFor({ name, url, file }: Attached, { images, pdfs }: Pick<CoachModel, "images" | "pdfs">): Promise<Part> {
+  // Wolu turns down the whole question for one it can't open, and it stays in the chat for the next ones too.
+  if (url ? !images : /\.pdf$/i.test(name) && !pdfs) return { type: "text", text: `(They attached "${name}", which you can't open. Tell them, and that another model in Settings may.)` };
   try {
     if (url) return { type: "image_url", image_url: { url: await shrink(url) } };
     if (file && /\.pdf$/i.test(name) && file.size <= MOST_PDF) return { type: "file", file: { filename: name, file_data: (await dataUrl(file)).replace(/^data:[^,]*,/, "data:application/pdf;base64,") } };

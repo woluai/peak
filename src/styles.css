@@ -76,6 +76,9 @@ button:focus-visible,
   outline: 2px solid #DDF0F2;
   outline-offset: 2px;
 }
+.pk-rail { scrollbar-width: none; }
+.pk-rail::-webkit-scrollbar { display: none; }
+
 /* A drawing you can tap: browsers ring its box on any focus, not just the keyboard's. */
 svg :focus:not(:focus-visible) {
   outline: none;
@@ -148,6 +151,11 @@ input[type="time"] {
 }
 .typing .pk-tabs {
   display: none !important;
+}
+/* So the chat keeps its room. */
+.typing .pk-coach svg {
+  width: 36px;
+  height: 36px;
 }
 
 /* The page is the dark studio backdrop; the device frame floats in it on desktop. */

@@ -5,6 +5,8 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { isTauri } from "./storage";
 import type { ModelMessage } from "./screens/coachModel";
+import type { Listing } from "./screens/coachModels";
+import type { CoachModel } from "./types";
 
 export type Who = { email: string | null; name: string | null };
 /** What the plan allows this period and how much is gone, across every Wolu app. Dollars, as Wolu shows it. */
@@ -16,8 +18,10 @@ export type Wolu = {
   check: () => Promise<Who | null>;
   /** Ask after `check`. Null when it can't be read. */
   usage: () => Promise<Usage | null>;
-  /** Puts a chat to Qwen4 on the person's own computer when it's on, else to `model` on their plan. `onText` hears it word by word; the whole answer comes back at the end. Rejects with a Trouble. */
-  ask: (model: string, messages: ModelMessage[], onText: (words: string) => void) => Promise<string>;
+  /** Every model the account can use. Rejects with a Trouble. */
+  models: () => Promise<Listing>;
+  /** Puts a chat to `model`. When it's only the `fallback`, Qwen4 on the person's own computer goes first when it's on. `onText` hears it word by word; the whole answer comes back at the end. Rejects with a Trouble. */
+  ask: (model: Pick<CoachModel, "id" | "low" | "most">, fallback: boolean, messages: ModelMessage[], onText: (words: string) => void) => Promise<string>;
   /** These three reject with a Trouble. No one comes back when Wolu wants the email confirmed first. */
   logIn: (email: string, password: string) => Promise<Who | null>;
   signUp: (first: string, last: string, email: string, password: string) => Promise<Who | null>;
@@ -33,7 +37,8 @@ export const wolu: Wolu | null = isTauri() && !/Android/.test(navigator.userAgen
       account: () => call("account"),
       check: () => call("check"),
       usage: () => call("usage"),
-      ask: (model, messages, onText) => invoke("plugin:wolu-account|ask", { model, messages, onText: new Channel<string>(onText) }),
+      models: () => call("models"),
+      ask: ({ id, low, most }, fallback, messages, onText) => invoke("plugin:wolu-account|ask", { model: { id, low: !!low, most }, fallback, messages, onText: new Channel<string>(onText) }),
       logIn: (email, password) => call("log_in", { email, password }),
       signUp: (first, last, email, password) => call("sign_up", { first, last, email, password }),
       resend: (email) => call("resend", { email }),
@@ -69,5 +74,6 @@ export function whyNot({ status, message }: Partial<Trouble>): string {
   // Free has no allowance for this, so it is always at its limit.
   if (status === 429 && /usage limit/i.test(message ?? "")) return "Your Wolu plan has nothing left for this.";
   if (status === 429) return "That was a lot at once. Wait a minute, then ask again.";
+  if (/^The (computer this model runs|connection to the computer)/.test(message ?? "")) return "The computer with that model isn't answering. Turn it on, or pick another model in Settings.";
   return "Wolu couldn't answer. Try again.";
 }

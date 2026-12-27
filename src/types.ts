@@ -660,6 +660,15 @@ export type Settings = {
   streets: boolean;            // maps load the streets around a run
   rpe: boolean;                // the RPE column
   coachAsks: boolean;          // the coach may send questions and the log to Wolu: off until you say so
+  coachModel?: CoachModel;     // the one model it asks; without it, their own Qwen4 when it's on, else Claude
+};
+/** A model as it was picked, with what has to be known to ask it. */
+export type CoachModel = {
+  id: string; name: string; maker: string;
+  own?: true;                  // on one of their computers
+  low?: true;                  // can be told to think little; Wolu turns the asking down where it can't
+  images?: true; pdfs?: true;  // what it can open
+  most: number;                // how long an answer may get, in tokens
 };
 
 export type MeasureId =

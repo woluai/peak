@@ -7,8 +7,10 @@ import { GhostButton, Info, PrimaryButton, Section, Sheet, Stepper, heroNum, lab
 import { Choice, Menu, MenuItem } from "./Menu";
 import { Page } from "./Page";
 import { Icon } from "./Icon";
-import { CheckRow, LinkRow, RowText } from "./list";
+import { CheckRow, LinkRow, RowText, oneLine } from "./list";
 import { WoluLogin, WoluMark } from "./WoluLogin";
+import { MakerMark, ModelSheet } from "./ModelSheet";
+import { goesTo, type Listing } from "../screens/coachModels";
 import { ExercisePickerModal } from "./ExercisePickerModal";
 import { MEASURES } from "./Body";
 import { count, fmtShort } from "./feed/format";
@@ -102,6 +104,10 @@ function Account({ wolu }: { wolu: Wolu }) {
   const [usage, setUsage] = useState<Usage | null>(); // undefined while it's being read
   const [open, setOpen] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [listing, setListing] = useState<Listing | null>(); // undefined while it's being read
+  const list = () => { setListing((l) => l ?? undefined); wolu.models().then(setListing, () => setListing((l) => l ?? null)); };
+  const { coachAsks, coachModel } = s.data.settings;
   const turn = useRef(0);                         // an answer to an older question is dropped
   const readUsage = (mine: number) => wolu.usage().catch(() => null).then((u) => { if (mine === turn.current) setUsage(u); });
   useEffect(() => {
@@ -114,7 +120,8 @@ function Account({ wolu }: { wolu: Wolu }) {
     turn.current++;
     setWho(null);
     setWhy(null);
-    s.setSettings({ coachAsks: false }); // whoever is next says so for themselves
+    s.setSettings({ coachAsks: false, coachModel: undefined }); // whoever is next says so for themselves
+    setListing(undefined);
     try { await wolu.signOut(); } catch { setWho(who); setWhy("Couldn't sign out. Try again."); }
   };
   if (who === undefined) return null;
@@ -133,7 +140,11 @@ function Account({ wolu }: { wolu: Wolu }) {
           </GhostButton>
         )}
       {who && usage !== null && <Plan usage={usage} />}
-      {who && <CheckRow on={s.data.settings.coachAsks} onClick={() => s.setSettings({ coachAsks: !s.data.settings.coachAsks })} title="Coach uses Wolu" sub="Sends your questions and your log" />}
+      {who && <CheckRow on={coachAsks} onClick={() => s.setSettings({ coachAsks: !coachAsks })} title="Coach uses Wolu" sub={`Sends your questions and your log to ${goesTo(coachModel)}`} />}
+      {who && coachAsks && (
+        <LinkRow onClick={() => { setPicking(true); list(); }} value={<span style={{ display: "flex", alignItems: "center", gap: 8, maxWidth: 220 }}>{coachModel && <MakerMark model={coachModel} size={18} />}<span style={oneLine}>{coachModel?.name ?? "Automatic"}</span></span>}>Model</LinkRow>
+      )}
+      {picking && <ModelSheet listing={listing} value={coachModel} onPick={(m) => s.setSettings({ coachModel: m })} onRetry={list} onClose={() => setPicking(false)} />}
       <p role="alert" style={{ ...proseStyle, margin: why ? "0 0 6px" : 0, color: C.error }}>{why}</p>
       {open && <WoluLogin wolu={wolu} onClose={() => setOpen(false)} onDone={(w) => { setWho(w); setUsage(undefined); setOpen(false); void readUsage(++turn.current); }} />}
     </Section>

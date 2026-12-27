@@ -4,13 +4,15 @@
 import { useEffect, useRef, useState } from "react";
 import { usePeak } from "../store";
 import { C, radius } from "../theme";
-import { GhostButton, Sheet, SourceTag, h2Style } from "../components/ui";
+import { GhostButton, Sheet, SourceTag } from "../components/ui";
+import { CoachHead } from "../components/Icon";
 import { Attachment, Composer, type Attached } from "../components/Composer";
 import { ANIMATIONS, overTabs } from "../constants/ui";
 import { planItemText } from "../engine/game";
 import { moveItem } from "../engine/weeklyPlan";
 import { Part } from "./coachParts";
 import { MODEL, readAnswer, toModel } from "./coachModel";
+import { goesTo } from "./coachModels";
 import { MOVE, NO_FILES, askedIn, choiceFor, moved, offers, opening, reply, type Choice, type Message } from "./coachReplies";
 import { WoluLogin, WoluMark } from "../components/WoluLogin";
 import { whyNot, type Trouble, type Who } from "../wolu";
@@ -61,11 +63,11 @@ export function Coach() {
   };
   /** Puts it to Wolu. Whatever goes wrong is said in the chat, with what the rules can answer. */
   const ask = async (mine: string, files?: Attached[]) => {
-    const { data } = s, now = new Date(), busy = ++asked, sent = say(mine, { say: [], busy }, files);
+    const { data } = s, picked = data.settings.coachModel, model = picked ?? MODEL, now = new Date(), busy = ++asked, sent = say(mine, { say: [], busy }, files);
     const tell = (back: Message) => s.set(({ coachChat: c }) => (c[c.length - 1]?.busy === busy ? { coachChat: [...c.slice(0, -1), back] } : {}));
     let text = "";
     try {
-      const whole = await s.wolu!.ask(MODEL, await toModel(sent, data, now), (words) => { text += words; tell({ say: readAnswer(text, data, now).say, busy }); });
+      const whole = await s.wolu!.ask(model, !picked, await toModel(sent, data, now, model), (words) => { text += words; tell({ say: readAnswer(text, data, now).say, busy }); });
       const { say: said, choices = [] } = readAnswer(whole, data, now);
       if (!said.length && !choices.length) throw {};
       tell({ say: said, choices: [...choices, ...offers(data, now, askedIn(sent))].slice(0, 5) });
@@ -92,19 +94,24 @@ export function Coach() {
 
   return (
     <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", padding: `58px 0 ${overTabs(s.liveBar)}`, animation: `scrIn ${ANIMATIONS.screenIn}` }}>
-      <h1 style={{ ...h2Style, flexShrink: 0, padding: "2px 24px 8px" }}>Coach</h1>
-      <div ref={log} onScroll={() => { if (log.current!.clientHeight === seat.current.tall) sit(); }} onWheel={() => { put.current.free = true; }} onTouchMove={() => { put.current.free = true; }} role="log" aria-label="Messages" aria-busy={!!last.busy} tabIndex={0} style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", padding: "8px 16px 12px", outlineOffset: -2 }}>
+      <header className="pk-coach" style={{ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, paddingBottom: 10, borderBottom: `1px solid ${C.hair}` }}>
+        <CoachHead size={56} eyes={last.choices?.some((c) => c.label === MOVE) ? "noticed" : "ready"} />
+        <h1 style={{ margin: 0, fontSize: 14, lineHeight: "18px", fontWeight: 600, color: C.ink }}>Coach</h1>
+      </header>
+      <div ref={log} onScroll={() => { if (log.current!.clientHeight === seat.current.tall) sit(); }} onWheel={() => { put.current.free = true; }} onTouchMove={() => { put.current.free = true; }} role="log" aria-label="Messages" aria-busy={!!last.busy} tabIndex={0} style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", padding: "16px 16px 12px", outlineOffset: -2 }}>
         {chat.map((m, i) => [m.files?.length ? (
           <div key={`${i}.files`} data-me style={{ flexShrink: 0, alignSelf: "flex-end", display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, maxWidth: "82%", marginTop: 16 }}>
             {m.files.map((f, j) => <Attachment key={j} file={f} size={m.files!.length > 1 ? 96 : 168} />)}
           </div>
         ) : null, ...m.say.map((x, j) => {
-          const gap = !i && !j ? 0 : m.me && !m.files?.length ? 16 : 8;
+          // One person's bubbles sit close, the last with its corner turned in; the other's start further down.
+          const gap = !j ? (!i ? 0 : m.files?.length ? 8 : 16) : typeof x === "string" && typeof m.say[j - 1] === "string" ? 4 : 8;
+          const end = j === m.say.length - 1 ? radius.sm : radius.card;
           return typeof x === "string"
-            ? <p key={`${i}.${j}`} data-me={(m.me && !m.files?.length) || undefined} style={{ flexShrink: 0, alignSelf: m.me ? "flex-end" : "flex-start", maxWidth: "82%", margin: `${gap}px 0 0`, padding: "10px 16px", borderRadius: radius.card, background: m.me ? C.overlay2 : C.panel, color: C.ink, fontSize: 16, lineHeight: "24px", whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{x}</p>
+            ? <p key={`${i}.${j}`} data-me={(m.me && !m.files?.length) || undefined} style={{ flexShrink: 0, alignSelf: m.me ? "flex-end" : "flex-start", maxWidth: "82%", margin: `${gap}px 0 0`, padding: "10px 16px", borderRadius: radius.card, [m.me ? "borderBottomRightRadius" : "borderBottomLeftRadius"]: end, background: m.me ? C.overlay2 : C.panel, color: C.ink, fontSize: 16, lineHeight: "24px", whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{x}</p>
             : <div key={`${i}.${j}`} style={{ flexShrink: 0, marginTop: gap }}><Part {...x} /></div>;
         })])}
-        {last.busy && !last.say.length && <p role="status" aria-label="Thinking" className="pk-dots" style={{ flexShrink: 0, alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 5, height: 44, boxSizing: "border-box", margin: "8px 0 0", padding: "0 16px", borderRadius: radius.card, background: C.panel, color: C.inkDust }}><i /><i /><i /></p>}
+        {last.busy && !last.say.length && <p role="status" aria-label="Thinking" className="pk-dots" style={{ flexShrink: 0, alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 5, height: 44, boxSizing: "border-box", margin: "16px 0 0", padding: "0 16px", borderRadius: radius.card, borderBottomLeftRadius: radius.sm, background: C.panel, color: C.inkDust }}><i /><i /><i /></p>}
         {s.wolu && who !== undefined && !onWolu && (!s.coachChat.length || last.stuck) && <Offer who={who} onYes={(w) => { setWho(w); s.setSettings({ coachAsks: true }); }} />}
       </div>
       {!!last.choices?.length && (
@@ -124,13 +131,13 @@ export function Coach() {
 
 /** Turns Wolu on. It says what's sent before anything is, and to whom: this is health data, and Apple asks for the same. */
 function Offer({ who, onYes }: { who: Who | null; onYes: (who: Who) => void }) {
-  const { wolu } = usePeak(), [open, setOpen] = useState(false);
+  const { wolu, data } = usePeak(), [open, setOpen] = useState(false);
   return (
     <div style={{ flexShrink: 0, marginTop: 24 }}>
       <GhostButton onClick={() => (who ? onYes(who) : setOpen(true))} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, width: "100%", height: 48, fontSize: 16 }}>
         <WoluMark size={20} />{who ? "Ask with Wolu" : "Log in with Wolu"}
       </GhostButton>
-      <p style={{ fontSize: 14, lineHeight: "20px", margin: "10px 8px 0", color: C.inkDust }}>For answers to anything. Your questions, what you attach, and your log (body, workouts, food, goals) go through Wolu to Qwen4 on your own computer when it's on, or to Anthropic's Claude when it isn't.</p>
+      <p style={{ fontSize: 14, lineHeight: "20px", margin: "10px 8px 0", color: C.inkDust }}>For answers to anything. Your questions, what you attach, and your log (body, workouts, food, goals) go through Wolu to {goesTo(data.settings.coachModel)}.</p>
       {open && <WoluLogin wolu={wolu!} onClose={() => setOpen(false)} onDone={(w) => { setOpen(false); onYes(w); }} />}
     </div>
   );

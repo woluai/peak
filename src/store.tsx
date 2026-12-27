@@ -322,7 +322,7 @@ const held = (seen: Seen): Recorder => ({ native: true, poll: async () => seen, 
 const pretend = (who: Who | null, usage: Usage | null): Wolu => {
   let now = who;
   const get = async () => now, enter = async () => (now = { email: "alex@example.com", name: "Alex Rivera" });
-  return { account: get, check: get, usage: async () => usage, ask: async () => `Protein is what's short today. Eggs or Greek yogurt tonight would cover it.\n[food ${localDayKey()}]`, logIn: enter, signUp: enter, resend: async () => {}, signOut: async () => { now = null; } };
+  return { account: get, check: get, usage: async () => usage, models: async () => (await import("./views/models")).LISTING, ask: async () => `Protein is what's short today. Eggs or Greek yogurt tonight would cover it.\n[food ${localDayKey()}]`, logIn: enter, signUp: enter, resend: async () => {}, signOut: async () => { now = null; } };
 };
 
 /** "Morning workout": what a workout is called until you name it. */
