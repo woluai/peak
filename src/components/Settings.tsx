@@ -1,6 +1,6 @@
 // Peak — settings: units, how a workout behaves, and your data: in from Hevy, out to a file and back.
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePeak, usualTitle } from "../store";
 import { C } from "../theme";
 import { GhostButton, Info, PrimaryButton, Section, Sheet, Stepper, heroNum, labelStyle, nums, proseStyle, unitStyle } from "./ui";
@@ -8,6 +8,7 @@ import { Choice, Menu, MenuItem } from "./Menu";
 import { Page } from "./Page";
 import { Icon } from "./Icon";
 import { CheckRow, LinkRow, RowText } from "./list";
+import { WoluLogin, WoluMark } from "./WoluLogin";
 import { ExercisePickerModal } from "./ExercisePickerModal";
 import { MEASURES } from "./Body";
 import { count, fmtShort } from "./feed/format";
@@ -21,6 +22,7 @@ import { localDayKey } from "../utils/date";
 import { pickText, pickTexts, saveText } from "../utils/file";
 import { MAX_REST, REST_STEP, Z_INDEX } from "../constants/ui";
 import type { PeakData, UnitSystem } from "../types";
+import type { Who, Wolu } from "../wolu";
 
 const UNITS: [UnitSystem, string, string][] = [["metric", "kg, km", "Kilograms and kilometers"], ["imperial", "lb, mi", "Pounds and miles"]];
 
@@ -63,6 +65,7 @@ function Main() {
       <Choice label="Units" value={UNITS.find(([id]) => id === unitSystem)![1]}>
         {UNITS.map(([id, , name]) => <MenuItem key={id} checked={id === unitSystem} onClick={() => s.setUnitSystem(id)}>{name}</MenuItem>)}
       </Choice>
+      {s.wolu && <Account wolu={s.wolu} />}
       <Section name="Workout" top={24}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 48 }}>
           <RowText title="Rest timer" />
@@ -89,6 +92,45 @@ function Main() {
       </Section>
       {s.restoring && <Restore next={s.restoring} />}
     </Page>
+  );
+}
+
+/** The Wolu account. Nothing in Peak needs one. */
+function Account({ wolu }: { wolu: Wolu }) {
+  const [who, setWho] = useState<Who | null>();   // undefined until the keychain has answered
+  const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState<string | null>(null);
+  const turn = useRef(0);                         // an answer to an older question is dropped
+  useEffect(() => {
+    const mine = ++turn.current, tell = (w: Who | null) => { if (mine === turn.current) setWho(w); };
+    void wolu.account().then(tell).then(() => wolu.check()).then(tell).catch(() => tell(null));
+    return () => { turn.current++; };
+  }, [wolu]);
+
+  const signOut = async () => {
+    turn.current++;
+    setWho(null);
+    setWhy(null);
+    try { await wolu.signOut(); } catch { setWho(who); setWhy("Couldn't sign out. Try again."); }
+  };
+  if (who === undefined) return null;
+  return (
+    <Section name="Account" top={24}>
+      {who
+        ? (
+          <div style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 48 }}>
+            <RowText title={who.name || who.email || "Signed in"} sub={who.name ? who.email : "Wolu"} />
+            <GhostButton onClick={() => void signOut()}>Sign out</GhostButton>
+          </div>
+        )
+        : (
+          <GhostButton onClick={() => setOpen(true)} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, width: "100%", height: 48, fontSize: 16 }}>
+            <WoluMark size={20} />Log in with Wolu
+          </GhostButton>
+        )}
+      <p role="alert" style={{ ...proseStyle, margin: why ? "0 0 6px" : 0, color: C.error }}>{why}</p>
+      {open && <WoluLogin wolu={wolu} onClose={() => setOpen(false)} onDone={(w) => { turn.current++; setWho(w); setOpen(false); }} />}
+    </Section>
   );
 }
 

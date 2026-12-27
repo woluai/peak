@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { load, loadSync, save, watch, loadSyncAt, loadAt, saveAt, removeAt, watchAt, ACTIVE_RUN_KEY, ACTIVE_SESSION_KEY } from "./storage";
 import { recorder as phone, type Recorder, type Seen } from "./gps";
+import { wolu as account, type Who, type Wolu } from "./wolu";
 import { emptyTrash, saveRun, trashRun, type Runs } from "./data/runs";
 import { TOP_SPEED, encodeTrack, goalIn, statsOf, type TrackPoint } from "./engine/run";
 import { activityNoun } from "./engine/sessionDetail";
@@ -271,6 +272,7 @@ export type PeakStore = UIState & {
   replaceData: (next: PeakData & { runs?: Runs }, text: string) => void;  // a restore or an import, which Undo takes back
   // ── The run ──
   recorder: Recorder | null;         // null where Peak can't record one
+  wolu: Wolu | null;                 // null where Peak can't sign in
   activeRun: ActiveRun | null;
   openRun: (plan?: RunPlan) => void;
   beginRun: (run: Omit<ActiveRun, "startedAt">) => void;
@@ -302,7 +304,7 @@ export type PeakStore = UIState & {
 const Ctx = createContext<PeakStore | null>(null);
 
 /** Fixed sample state for the design doc: nothing is read from or written to storage. */
-export type Demo = { data: PeakData; ui?: Partial<UIState>; activeSession?: ActiveSession; following?: Post[]; run?: { active: ActiveRun | null; seen: Seen } };
+export type Demo = { data: PeakData; ui?: Partial<UIState>; activeSession?: ActiveSession; following?: Post[]; run?: { active: ActiveRun | null; seen: Seen }; who?: Who };
 
 const fromStorage = (d: PeakData | null) => {
   registerExercises(d?.customExercises ?? []);
@@ -315,6 +317,13 @@ const fromStorage = (d: PeakData | null) => {
 const still = async () => {};
 /** The recorder in the design doc: one moment, held. */
 const held = (seen: Seen): Recorder => ({ native: true, poll: async () => seen, watch: still, unwatch: still, start: still, pause: still, resume: still, clear: still });
+
+/** The Wolu account in the design doc: signing in always works, as Alex. */
+const pretend = (who: Who | null): Wolu => {
+  let now = who;
+  const get = async () => now, enter = async () => (now = { email: "alex@example.com", name: "Alex Rivera" });
+  return { account: get, check: get, logIn: enter, signUp: enter, resend: async () => {}, signOut: async () => { now = null; } };
+};
 
 /** "Morning workout": what a workout is called until you name it. */
 export const usualTitle = (type: WorkoutType, at: number): string => {
@@ -334,6 +343,7 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
   const [activeHydrated, setActiveHydrated] = useState<boolean>(() => loadSyncAt<ActiveSession>(ACTIVE_SESSION_KEY) !== null || typeof window === "undefined");
   const [activeRun, setActiveRun] = useState<ActiveRun | null>(() => (demo ? demo.run?.active ?? null : loadSyncAt<ActiveRun>(ACTIVE_RUN_KEY)));
   const recorder = useMemo(() => (demo ? held(demo.run?.seen ?? { access: "ok", here: null, rows: [] }) : phone), []);
+  const wolu = useMemo(() => (demo ? pretend(demo.who ?? null) : account), []);
   const runRef = useRef(activeRun); runRef.current = activeRun;
   const [undo, setUndo] = useState<Undo | null>(null);
   const [failed, setFailed] = useState({ data: false, active: false });
@@ -505,6 +515,7 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
       activeSession,
       liveBar: (!!activeSession && !ui.activeOpen) || (!!activeRun && !ui.runOpen),
       recorder,
+      wolu,
       activeRun,
       openRun,
       beginRun: (run) => {
