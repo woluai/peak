@@ -40,7 +40,7 @@ export function modelRows({ models, hosts }: Listing, now = Date.now() / 1000): 
       const icon = a.models.icons?.[m.icon];
       return {
         id: `host/${host.deviceId}/${a.appId}/${m.id}`, name: m.name || m.id, maker: String(m.icon ?? "").toLowerCase(), own: true,
-        low: true, images: true, most: 8000, group: `On ${host.deviceName || "your computer"}`,
+        low: true, images: true, most: 8000, ...(m.contextWindow > 0 && { ctx: m.contextWindow }), group: `On ${host.deviceName || "your computer"}`,
         ...(typeof icon === "string" && icon.startsWith("data:image/") && { mark: icon }),
       };
     })));
@@ -52,7 +52,7 @@ export function modelRows({ models, hosts }: Listing, now = Date.now() / 1000): 
   const plan = chat
     .sort((a, b) => a.owned_by.localeCompare(b.owned_by) || (b.created ?? 0) - (a.created ?? 0) || cost(b) - cost(a) || String(a.name).localeCompare(b.name))
     .map((m): ModelRow => ({
-      id: m.id, name: m.name || m.id, maker: m.owned_by, group: makerLabel(m.owned_by), most: Math.min(8000, m.max_tokens || 8000),
+      id: m.id, name: m.name || m.id, maker: m.owned_by, group: makerLabel(m.owned_by), most: Math.min(8000, m.max_tokens || 8000), ...(m.context_size > 0 && { ctx: m.context_size }),
       ...(list(m.reasoning_options).some((o) => o.type === "effort" && list(o.values).includes("low")) && { low: true as const }),
       ...(m.image_inp && { images: true as const }), ...(m.pdf_inp && { pdfs: true as const }), ...(old.has(m.id) && { old: true as const }),
     }));

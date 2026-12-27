@@ -18,6 +18,8 @@
 // "untested is null, never 0" and "no fabricated data" are invariants: an
 // unmeasured leaf is absent / null, never zero; confidence is null when unknown.
 
+import type { Message } from "./screens/coachReplies";
+
 // ── Units & quantities (convention 6) ────────────────────────────────────────
 export type Unit =
   | "kg" | "lb" | "reps" | "rpe" | "sec" | "min" | "m" | "km" | "mi"
@@ -669,6 +671,7 @@ export type CoachModel = {
   low?: true;                  // can be told to think little; Wolu turns the asking down where it can't
   images?: true; pdfs?: true;  // what it can open
   most: number;                // how long an answer may get, in tokens
+  ctx?: number;                // how much it can read and write at once, in tokens; missing on one picked before this was kept
 };
 
 export type MeasureId =
@@ -750,6 +753,16 @@ export type PeakData = {
   recalibrations: RecalibrationEvent[];
   goals: GoalV3[];
   eligibility: Record<LeafId, boolean>;
+  coachChat: Message[];                    // everything said with the coach, oldest first; what's attached only by name
+  coachMemory: CoachMemory | null;         // what a model gets in place of the older part of that
+};
+
+/** The coach's chat as a model gets it (screens/coachMemory.ts). Nothing here changes what's on screen. */
+export type CoachMemory = {
+  text: string;                            // notes on the first messages…
+  upto: number;                            // …this many of them; the rest goes along word for word
+  used?: { tokens: number; est: number };  // what Wolu counted for the last question sent, and what Peak had guessed
+  room?: number;                           // the context of their own Qwen4, when it was on at the last question
 };
 
 // ── AI context export (§2.9, §6.9) ───────────────────────────────────────────

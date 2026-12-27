@@ -25,12 +25,13 @@ export type Show =
   | { show: "goals"; ids: string[] }    // one is drawn as its line to the target, several get a bar each
   | { show: "tests"; ids: string[] }    // where each stands, and a way to take it; one alone gets its history
   | { show: "weeks"; item?: string }    // the plan over five weeks, or one session of it
-  | { show: "add"; seen: Seen[]; meal: MealId; ids?: string[]; old?: true }; // food from a photo or your words, to look over and add; `ids` are the entries once you have, `old` one that was corrected since
+  | { show: "add"; seen: Seen[]; meal: MealId; day?: string; ids?: string[]; old?: true }; // food from a photo or your words, to look over and add; `ids` are the entries once you have, `old` one that was corrected since, `day` the one it was eaten on
 /** A quick reply. Without anything to `do` it is simply said. */
 export type Choice = { label: string; do?: { start: WeeklyPlanItem } | { move: string; to: number } | { sources: true } | { week: true } };
 /** What's said, in order: a string is a bubble of text. `files` are what you sent with it. */
 export type Message = {
   me?: boolean; say: (string | Show)[]; files?: Attached[]; choices?: Choice[];
+  at?: number;      // when you sent it, epoch ms
   busy?: number;    // still being written, and by which question
   stuck?: boolean;  // it had no answer of its own, so Wolu is offered
 };
@@ -170,9 +171,14 @@ export function opening(data: PeakData, now: Date): Message {
   return { say: ["What do you want to know?"], choices: more };
 }
 
+/** The day you sent a message. */
+export const dayOf = (m: Message): string => localDayKey(m.at ? new Date(m.at) : undefined);
+/** A chat as it's stored: without the answer being written, and with what's attached only by name, since a few photos would fill the storage. */
+export const asKept = (chat: Message[]): Message[] => chat.filter((m) => !m.busy).map((m) => (m.files ? { ...m, files: m.files.map(({ name, size }) => ({ name, size })) } : m));
+
 const about = (q: string) => TOPICS.find((t) => t.ask === q) ?? TOPICS.find((t) => t.words.test(q.toLowerCase()));
-/** The questions already asked in a chat, as they're offered. */
-export const askedIn = (chat: Message[]): string[] => chat.filter((m) => m.me).map((m) => about(String(m.say[0] ?? ""))?.ask ?? "");
+/** The questions already asked today in a chat, as they're offered. */
+export const askedIn = (chat: Message[]): string[] => chat.filter((m) => m.me && dayOf(m) === localDayKey()).map((m) => about(String(m.say[0] ?? ""))?.ask ?? "");
 
 export const NO_FILES = "I can't read pictures or files without Wolu.";
 /** Its answer to what was typed or tapped. `first` is said before it: why it isn't Wolu's answer, or what it can't read. */

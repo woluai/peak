@@ -1,7 +1,7 @@
 // Peak — the COACH tab: a chat. Messages, a few quick replies, a box to type in. Wolu answers once you've let it
 // (coachModel.ts), rules do until then and when it can't (coachReplies.ts). The components a message can hold are in
 // coachParts.tsx.
-import { useEffect, useRef, useState, type FocusEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from "react";
 import { usePeak } from "../store";
 import { C, radius } from "../theme";
 import { GhostButton, Sheet, SourceTag } from "../components/ui";
@@ -12,12 +12,16 @@ import { ANIMATIONS, overTabs } from "../constants/ui";
 import { planItemText } from "../engine/game";
 import { moveItem } from "../engine/weeklyPlan";
 import { Part } from "./coachParts";
-import { MODEL, readAnswer, toModel } from "./coachModel";
+import { MODEL, readAnswer } from "./coachModel";
 import { MOVE, NO_FILES, askedIn, choiceFor, giveWay, moved, offers, opening, reply, type Choice, type Message } from "./coachReplies";
 import { Offer } from "../components/WoluLogin";
 import { whyNot, type Trouble } from "../wolu";
 import type { MethodologyNote } from "../types";
+import { localDayKey } from "../utils/date";
+import { fit } from "./coachMemory";
+import { dayOf } from "./coachReplies";
 
+const PAGE = 40; // messages drawn at first, and how many more each time you scroll up to the oldest of them
 let asked = 0; // questions put to Wolu, so a late answer can't land in another one's place
 
 export function Coach() {
@@ -25,7 +29,9 @@ export function Coach() {
   // What it noticed is settled when the chat opens, so answering doesn't rewrite the conversation above.
   const [first] = useState(() => opening(s.data, new Date()));
   const [sources, setSources] = useState(false);
-  const chat = s.coachChat.length ? s.coachChat : [first];
+  // It opens the chat once a day, under what was said before. It becomes part of the chat when you say something.
+  const [today] = useState(() => localDayKey()), before = s.coachChat.filter((m) => m.me).pop();
+  const chat = before && dayOf(before) >= today ? s.coachChat : [...s.coachChat, first];
   const last = chat[chat.length - 1];
   const { who, setWho } = s;
   const { coachAsks } = s.data.settings, onWolu = !!who && coachAsks;
@@ -44,7 +50,8 @@ export function Coach() {
   useEffect(() => {
     const box = log.current!, mine = [...box.querySelectorAll("[data-me]")].pop();
     if (put.current.length !== chat.length) put.current = { length: chat.length, free: false };
-    if (mine && !put.current.free) box.scrollTop += mine.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
+    if (last === first) box.scrollTop = box.scrollHeight;
+    else if (mine && !put.current.free) box.scrollTop += mine.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
     sit();
   }, [last, chat.length, s.liveBar]);
   // A chat read to its end stays at its end as the keyboard comes and goes. The tabs leaving makes the chat taller for a
@@ -56,10 +63,15 @@ export function Coach() {
     return () => seen.disconnect();
   }, []);
 
+  // Years of chat aren't drawn at once. What comes in above leaves what you're reading where it is.
+  const [top, setTop] = useState(() => Math.max(0, chat.length - PAGE)), from = Math.min(top, Math.max(0, chat.length - PAGE)), below = useRef(0);
+  const older = () => { const box = log.current!; if (from > 0 && box.scrollTop < box.clientHeight) { below.current = box.scrollHeight - box.scrollTop; setTop(Math.max(0, from - PAGE)); } };
+  useLayoutEffect(() => { if (below.current) log.current!.scrollTop = log.current!.scrollHeight - below.current; below.current = 0; }, [top]);
+
   const say = (mine: string, back: Message, files?: Attached[]): Message[] => {
     // The phone's keyboard goes, to make room for the answer.
     if (document.documentElement.classList.contains("typing")) (document.activeElement as HTMLElement | null)?.blur();
-    const sent: Message[] = [...chat, { me: true, say: mine ? [mine] : [], files }];
+    const sent: Message[] = [...chat, { me: true, say: mine ? [mine] : [], files, at: Date.now() }];
     s.set({ coachChat: [...sent, back] });
     return sent;
   };
@@ -69,13 +81,14 @@ export function Coach() {
     const tell = (back: Message) => s.set(({ coachChat: c }) => (c[c.length - 1]?.busy === busy ? { coachChat: [...c.slice(0, -1), back] } : {}));
     let text = "";
     try {
-      const whole = await s.wolu!.ask(model, !picked, await toModel(sent, data, now, model), (words) => { text += words; tell({ say: readAnswer(text, data, now).say, busy }); });
+      const { messages, learn } = await fit({ chat: sent, data, now, model, fallback: !picked, ask: (notes) => s.wolu!.ask(model, !picked, notes, () => {}), keep: s.setCoachMemory });
+      const whole = await s.wolu!.ask(model, !picked, messages, (words) => { text += words; tell({ say: readAnswer(text, data, now).say, busy }); }, learn);
       const { say: said, choices = [] } = readAnswer(whole, data, now, [...data.foods, ...await loadFoods().catch(() => [])]);
       if (!said.length && !choices.length) throw {};
       // Food to add has its own buttons, and needs the room.
       const adds = said.some((x) => typeof x !== "string" && x.show === "add");
       if (adds && !files?.length) s.set(({ coachChat: c }) => (c[c.length - 1]?.busy === busy ? { coachChat: giveWay(c) } : {}));
-      tell({ say: said, choices: [...choices, ...(adds ? [] : offers(data, now, askedIn(sent)))].slice(0, 5) });
+      tell({ say: said.map((x) => (typeof x !== "string" && x.show === "add" ? { ...x, day: localDayKey(now) } : x)), choices: [...choices, ...(adds ? [] : offers(data, now, askedIn(sent)))].slice(0, 5) });
     } catch (e) {
       const trouble = (e ?? {}) as Partial<Trouble>, why = whyNot(trouble), got = readAnswer(text, data, now).say;
       if (trouble.status === 401) setWho(null);
@@ -104,8 +117,8 @@ export function Coach() {
         <CoachHead size={56} mood={mood} cheer={cheer} />
         <h1 style={{ margin: 0, fontSize: 14, lineHeight: "18px", fontWeight: 600, color: C.ink }}>Coach</h1>
       </header>
-      <div ref={log} onScroll={() => { if (log.current!.clientHeight === seat.current.tall) sit(); }} onWheel={() => { put.current.free = true; }} onTouchMove={() => { put.current.free = true; }} role="log" aria-label="Messages" aria-busy={!!last.busy} tabIndex={0} style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", padding: "16px 16px 12px", outlineOffset: -2 }}>
-        {chat.map((m, i) => [m.files?.length ? (
+      <div ref={log} onScroll={() => { older(); if (log.current!.clientHeight === seat.current.tall) sit(); }} onWheel={() => { put.current.free = true; }} onTouchMove={() => { put.current.free = true; }} role="log" aria-label="Messages" aria-busy={!!last.busy} tabIndex={0} style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", padding: "16px 16px 12px", outlineOffset: -2 }}>
+        {chat.map((m, i) => i < from ? null : [m.files?.length ? (
           <div key={`${i}.files`} data-me style={{ flexShrink: 0, alignSelf: "flex-end", display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, maxWidth: "82%", marginTop: 16 }}>
             {m.files.map((f, j) => <Attachment key={j} file={f} size={m.files!.length > 1 ? 96 : 168} />)}
           </div>
@@ -118,7 +131,7 @@ export function Coach() {
             : <div key={`${i}.${j}`} className={i >= had ? "pk-said" : undefined} style={{ flexShrink: 0, marginTop: gap }}><Part {...x} /></div>;
         })])}
         {last.busy && !last.say.length && <p role="status" aria-label="Thinking" className="pk-dots pk-said" style={{ flexShrink: 0, alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 5, height: 44, boxSizing: "border-box", margin: "16px 0 0", padding: "0 16px", borderRadius: radius.card, borderBottomLeftRadius: radius.sm, background: C.panel, color: C.inkDust }}><i /><i /><i /></p>}
-        {s.wolu && who !== undefined && !onWolu && (!s.coachChat.length || last.stuck) && <Offer who={who} lead="For answers to anything." onYes={(w) => { setWho(w); s.setSettings({ coachAsks: true }); }} />}
+        {s.wolu && who !== undefined && !onWolu && (last === first || last.stuck) && <Offer who={who} lead="For answers to anything." onYes={(w) => { setWho(w); s.setSettings({ coachAsks: true }); }} />}
       </div>
       {!!last.choices?.length && (
         <div key={chat.length} role="group" aria-label="Quick replies" style={{ flexShrink: 0, display: "flex", gap: 8, overflowX: "auto", padding: "4px 16px 12px" }}>
