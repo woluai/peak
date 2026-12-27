@@ -1,6 +1,6 @@
 # Peak — Food: where the numbers come from
 
-Built 2026-12-26. The code is `src/engine/food.ts`, `src/data/foods.ts` and `src/data/packaged.ts`.
+Built 2026-12-26. The code is `src/engine/food.ts`, `src/data/foods.ts`, `src/data/packaged.ts` and `src/data/photo.ts`.
 
 ## What's in food
 
@@ -9,9 +9,21 @@ Built 2026-12-26. The code is `src/engine/food.ts`, `src/data/foods.ts` and `src
 | **Built in** (`src/data/foods.txt`) | 5,049 foods: the 2021–2023 survey foods (FNDDS) as people eat them, with cups, slices and pieces, and about 80 raw and dry staples. 27 numbers each | [USDA FoodData Central](https://fdc.nal.usda.gov/api-guide/), public domain (CC0). Asks to be named |
 | **Packaged** | Looked up by name or barcode, only when asked for. Sends what was typed and nothing else | [Open Food Facts](https://world.openfoodfacts.org), ODbL: credited in the list and behind the ⓘ |
 | **Your own** | What the packet says. No vitamins | |
+| **From a photo** | A model names each food and guesses its grams. A food the built-in list has uses the list's numbers; any other keeps the model's and becomes one of your own | |
 
 Anyone can add to Open Food Facts, so a product missing calories or a macro, over 902 kcal in 100 g, or holding more than
 105 g in 100 g, is left out.
+
+**From a photo.** The photo goes through Wolu to the same model as the coach's, shrunk to 1,280 px, without where it was taken and
+without anything from your log. It counts as the list's food when every word of the name is in it and calories, protein, carbs and
+fat in 100 g are within 25% (or 20 kcal and 5 g, if that's more). Our margins, not from a study. The amount is the weak part: a
+photo doesn't show depth, oil or what's underneath. So nothing is logged until you've looked it over, and each amount can be changed.
+Answers that can't be right are left out by the same rule as packaged foods.
+
+**In the coach's chat.** A photo sent there, or a meal described in words, comes back as a card to check and add to today. A photo
+of something else, or a question about food you aren't eating, gets an ordinary answer. The coach
+writes the same JSON after its sentence (`Food to add` in `coachModel.ts`), and it's read by the same code. "It was two slices" gets
+a new card, and the old one gives way so nothing goes in twice. Here the photo goes with the chat and the log, as any question does.
 
 To rebuild the list, download the FNDDS and SR Legacy CSV files from
 [FoodData Central](https://fdc.nal.usda.gov/download-datasets/), unpack each, and run `node scripts/foods.mjs <survey folder>

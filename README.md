@@ -58,6 +58,9 @@ Four tabs:
 
 - **Log a food in one tap**: each meal lists what you usually have, as you last had it, and the whole meal can be repeated.
   5,000 foods are built in, with cups, slices, grams and ounces. Add your own, or look a packaged one up by name or barcode.
+- **From a photo**: a model says what's on the plate and about how much. Change or take off what's wrong, then add it.
+  Use the camera in Add food, or send the photo to the coach, where you can also just say what you ate.
+  Needs a Wolu login.
 - **Targets** for calories, protein, carbs and fat from your body, how active you are and your weight goal. After a week they're
   corrected by your own log. Or set your own, track protein alone, or have none.
 - **Averages and vitamins**: an average day over a week or a month, 21 vitamins and minerals against what you need, sodium and
@@ -76,7 +79,7 @@ Four tabs:
 
 ## Data — stored on device
 
-Nothing is hard-coded into the screens and nothing you log leaves the device, unless you let the coach ask Wolu (below). Drawing streets asks OpenFreeMap for the
+Nothing is hard-coded into the screens and nothing you log leaves the device, unless you turn on Wolu for the coach and food photos (below). Drawing streets asks OpenFreeMap for the
 map around a run, so it sees the area but not the route. A replay asks for the map all along the route, and for USGS photos if you choose
 them, so those services could tell roughly where it went. Settings turns all of that off.
 Searching packaged foods sends what you typed to Open Food Facts, and only when you press it. The routes of recorded runs are kept
@@ -152,7 +155,7 @@ open. The Mac app has no recorder and Android's isn't written.
 ## Log in with Wolu
 
 Settings has it on iPhone, Mac and Windows; a browser and Android don't, and Linux would forget it on quitting (`keyring` has no
-store turned on there). Peak works the same without it, and logging in uploads nothing. The coach is separate: "Ask with Wolu" turns it on and Settings turns it off. Each question then sends the last 20 messages, what you attach and a summary of your log (no name, notes or routes) through Wolu to Qwen4 on your own computer when one is on and shares it (Wolu Inference, free), or else to Anthropic's Claude on your Wolu plan. If your computer fails before it says anything, Claude answers instead. Settings → Model picks one model from Wolu's catalog or your computers instead (`src/screens/coachModels.ts`, `src/components/ModelSheet.tsx`); that one is asked alone, with nothing to fall back on. The makers' marks in `src/assets/makers` are copies of Wolu's. Wolu keeps none of the text. The screen is Wolu's own
+store turned on there). Peak works the same without it, and logging in uploads nothing. The coach and food photos are separate: "Use Wolu" turns them on and Settings turns them off. A photo of food from Add food is sent alone, without your log; one sent to the coach goes with the question, like any other. Each question then sends the last 20 messages, what you attach and a summary of your log (no name, notes or routes) through Wolu to Qwen4 on your own computer when one is on and shares it (Wolu Inference, free), or else to Anthropic's Claude on your Wolu plan. If your computer fails before it says anything, Claude answers instead. Settings → Model picks one model from Wolu's catalog or your computers instead (`src/screens/coachModels.ts`, `src/components/ModelSheet.tsx`); that one is asked alone, with nothing to fall back on. The makers' marks in `src/assets/makers` are copies of Wolu's. Wolu keeps none of the text. The screen is Wolu's own
 (`src/components/WoluLogin.tsx`), and the tokens stay in the keychain (`src-tauri/plugins/wolu-account`).
 
 Builds use `https://wolu.ai`. For a local Wolu, pass the address to cargo (Xcode drops a shell variable):
