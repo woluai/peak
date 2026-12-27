@@ -161,7 +161,7 @@ export async function loadFit(opts = {}) {
   // The line round every limb: the body again, a little bigger, seen from inside.
   const ink = new THREE.MeshBasicMaterial({ color: opts.line ?? '#C9DDE0', side: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 })
   const line = new THREE.SkinnedMesh(geometry, ink)
-  ink.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * ${(LINE * metre).toFixed(5)};`) }
+  ink.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * ${(LINE * (opts.weight ?? 1) * metre).toFixed(5)};`) }
   line.bind(mesh.skeleton, mesh.bindMatrix)
   line.frustumCulled = mesh.frustumCulled = false // their bounds are the bind pose's, and it lies down
   mesh.add(line)

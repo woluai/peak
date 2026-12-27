@@ -1,7 +1,7 @@
 // Types for fit.js (plain JS copied from sportz). Only what Peak calls is typed.
 import type { Object3D, Quaternion, Vector3 } from "three";
 
-export type FitOpts = { body?: string; ramp?: [string, string, string]; ghostColor?: string; line?: string };
+export type FitOpts = { body?: string; ramp?: [string, string, string]; ghostColor?: string; line?: string; weight?: number };
 
 export type Fit = {
   figure: Object3D;
