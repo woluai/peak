@@ -1,0 +1,3 @@
+[default]
+description = "Logging in with Wolu, and out. The page never gets a token."
+permissions = ["allow-account", "allow-check", "allow-log-in", "allow-sign-up", "allow-resend", "allow-sign-out"]
