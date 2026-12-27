@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{
     async_runtime::Mutex,
+    ipc::Channel,
     plugin::{Builder, TauriPlugin},
     Manager, Runtime, State,
 };
@@ -41,11 +42,22 @@ impl From<&str> for Trouble {
         Trouble { status: 500, message: String::new() }
     }
 }
+const SIGNED_OUT: Trouble = Trouble { status: 401, message: String::new() };
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Who {
     email: Option<String>,
     name: Option<String>,
+}
+
+/// What the plan allows this period and how much of it is gone, across every Wolu app. In dollars, as Wolu shows it.
+#[derive(Debug, PartialEq, Serialize)]
+struct Usage {
+    plan: String,
+    used: f64,
+    limit: f64,
+    /// Nothing to reset until something has been used.
+    resets: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -54,6 +66,11 @@ struct Tokens {
     refresh_token: String,
     /// Unix seconds.
     expires_at: u64,
+}
+impl Tokens {
+    fn ending(&self) -> bool {
+        self.expires_at < now() + 60
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -93,6 +110,38 @@ enum No {
     Unreachable,
 }
 
+impl From<No> for Trouble {
+    fn from(no: No) -> Self {
+        match no {
+            No::Refused => SIGNED_OUT,
+            No::Unreachable => Trouble { status: 0, message: String::new() },
+        }
+    }
+}
+
+/// The answer, or why there's none.
+async fn heard(answer: reqwest::Response) -> Result<reqwest::Response, Trouble> {
+    if answer.status().is_success() {
+        return Ok(answer);
+    }
+    let status = answer.status().as_u16();
+    let why: Value = answer.json().await.unwrap_or_default();
+    Err(Trouble { status, message: why["message"].as_str().unwrap_or_default().to_owned() })
+}
+
+/// Among the account's computers that are on (unified-api GET /relay/hosts), the id the gateway knows its Qwen4 by.
+fn qwen_in(hosts: &Value) -> Option<String> {
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    list(hosts).iter().find_map(|host| {
+        list(&host["capabilities"]["adapters"]).iter().find_map(|app| {
+            let shares = app["ready"] == true && list(&app["capabilities"]).iter().any(|c| c == "infer");
+            let models = if shares { list(&app["models"]["models"]) } else { vec![] };
+            let model = models.iter().filter_map(|m| m["id"].as_str()).find(|id| id.to_lowercase().contains("qwen4"))?;
+            Some(format!("host/{}/{}/{model}", host["deviceId"].as_str()?, app["appId"].as_str()?))
+        })
+    })
+}
+
 struct Wolu {
     http: reqwest::Client,
     /// A refresh token works once, and using it twice signs the person out, so one thing at a time.
@@ -109,6 +158,64 @@ impl Wolu {
         Err(if why["error"] == "invalid_grant" { No::Refused } else { No::Unreachable })
     }
 
+    /// Trades the sign-in for its next one. Refused means it's over, and it's gone from here too. Only while holding `turn`.
+    async fn renew(&self, saved: &mut Saved) -> Result<(), No> {
+        let ask = json!({ "grant_type": "refresh_token", "refresh_token": saved.tokens.refresh_token, "client_id": CLIENT });
+        match self.tokens(ask).await {
+            Ok(tokens) => {
+                saved.tokens = tokens;
+                write(saved).map_err(|_| No::Unreachable) // before anything else: the old one is spent
+            }
+            Err(No::Refused) => {
+                let _ = forget();
+                Err(No::Refused)
+            }
+            Err(no) => Err(no),
+        }
+    }
+
+    /// A token to use now: renewed when it's about to end, or when it's the one Wolu just refused.
+    async fn token(&self, refused: Option<&str>) -> Result<String, Trouble> {
+        let _turn = self.turn.lock().await;
+        let Some(mut saved) = read()? else { return Err(SIGNED_OUT) };
+        if saved.tokens.ending() || refused == Some(saved.tokens.access_token.as_str()) {
+            self.renew(&mut saved).await?;
+        }
+        Ok(saved.tokens.access_token)
+    }
+
+    /// Qwen4 on one of the person's own computers, if one is on and shares it.
+    async fn own_model(&self, token: &str) -> Result<Option<String>, Trouble> {
+        let ask = self.http.get(format!("{WOLU}/api/v1/relay/hosts")).bearer_auth(token).timeout(Duration::from_secs(5));
+        Ok(qwen_in(&heard(ask.send().await?).await?.json().await?))
+    }
+
+    /// Puts a chat to a model. The words go to `said`, and through `on_text` as they're written.
+    async fn chat(&self, token: &str, model: &str, messages: &Value, said: &mut String, on_text: &Channel<String>) -> Result<(), Trouble> {
+        // Thinking counts towards the most it may write, so a tight limit can leave no answer at all.
+        let body = json!({ "model": model, "messages": messages, "stream": true, "reasoning_effort": "low", "max_tokens": 8000 });
+        let ask = self.http.post(format!("{WOLU}/api/v1/chat/completions")).bearer_auth(token);
+        // Wolu counts what it cost and keeps none of what was said.
+        let mut answer = heard(ask.header("x-wolu-retain", "none").timeout(Duration::from_secs(120)).json(&body).send().await?).await?;
+        let mut held = Vec::new();
+        while let Some(bytes) = answer.chunk().await? {
+            held.extend_from_slice(&bytes);
+            while let Some(end) = held.iter().position(|b| *b == b'\n') {
+                let line: Vec<u8> = held.drain(..=end).collect();
+                match line_in(&line) {
+                    Line::Words(words) => {
+                        said.push_str(&words);
+                        let _ = on_text.send(words);
+                    }
+                    Line::End => return Ok(()),
+                    Line::Failed => return Err("cut off".into()),
+                    Line::Nothing => {}
+                }
+            }
+        }
+        Err("cut off".into())
+    }
+
     async fn who(&self, tokens: &Tokens) -> Result<Who, No> {
         let answer = self.http.get(format!("{WOLU}/api/v1/me")).bearer_auth(&tokens.access_token).send().await.map_err(|_| No::Unreachable)?;
         if answer.status() == reqwest::StatusCode::UNAUTHORIZED {
@@ -122,19 +229,18 @@ impl Wolu {
         Ok(Who { email: text("email"), name: text("display_name") })
     }
 
+    async fn usage(&self, tokens: &Tokens) -> Option<Usage> {
+        let ask = self.http.get(format!("{WOLU}/api/v1/usage?scope=account")).bearer_auth(&tokens.access_token);
+        usage_in(&ask.send().await.ok()?.error_for_status().ok()?.json().await.ok()?)
+    }
+
     /// Asks one of Wolu's account routes.
     async fn ask(&self, route: &str, session: Option<&str>, body: Value) -> Result<reqwest::Response, Trouble> {
         let mut ask = self.http.post(format!("{WOLU}/api/auth/{route}")).json(&body);
         if let Some(session) = session {
             ask = ask.bearer_auth(session);
         }
-        let answer = ask.send().await?;
-        if answer.status().is_success() {
-            return Ok(answer);
-        }
-        let status = answer.status().as_u16();
-        let why: Value = answer.json().await.unwrap_or_default();
-        Err(Trouble { status, message: why["message"].as_str().unwrap_or_default().to_owned() })
+        heard(ask.send().await?).await
     }
 
     /// Logs in or signs up. No one yet when Wolu wants the email confirmed first.
@@ -179,11 +285,40 @@ fn challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier))
 }
 
+fn usage_in(answer: &Value) -> Option<Usage> {
+    let (plan, period) = (&answer["plan"], &answer["period"]);
+    let resets = period["resets_at"].as_str().filter(|_| period["started_at"].is_string());
+    Some(Usage { plan: plan["name"].as_str()?.to_owned(), used: period["cost"].as_f64()?, limit: plan["limit"].as_f64()?, resets: resets.map(str::to_owned) })
+}
+
 /// Wolu hands the session over as a cookie, as it does to a browser.
 fn session_in(headers: &reqwest::header::HeaderMap) -> Option<String> {
     let cookies = headers.get_all("set-cookie").iter().filter_map(|c| c.to_str().ok());
     let value = cookies.filter_map(|c| c.strip_prefix("access_token=")).next()?.split(';').next()?;
     (!value.is_empty()).then(|| value.to_owned())
+}
+
+enum Line {
+    Words(String),
+    End,
+    Failed,
+    Nothing,
+}
+
+/// One line of a streamed answer, in the form OpenAI's chat API made common.
+fn line_in(line: &[u8]) -> Line {
+    let Some(data) = line.trim_ascii().strip_prefix(b"data:").map(|d| d.trim_ascii()) else { return Line::Nothing };
+    if data == b"[DONE]" {
+        return Line::End;
+    }
+    let Ok(piece) = serde_json::from_slice::<Value>(data) else { return Line::Nothing };
+    if !piece["error"].is_null() {
+        return Line::Failed;
+    }
+    match piece["choices"][0]["delta"]["content"].as_str() {
+        Some(words) if !words.is_empty() => Line::Words(words.to_owned()),
+        _ => Line::Nothing,
+    }
 }
 
 // ── What the page can ask ────────────────────────────────────────────────────
@@ -199,19 +334,12 @@ async fn account() -> Answer<Option<Who>> {
 async fn check(wolu: State<'_, Wolu>) -> Answer<Option<Who>> {
     let _turn = wolu.turn.lock().await;
     let Some(mut saved) = read()? else { return Ok(None) };
-    let mut renew = saved.tokens.expires_at < now() + 60;
+    let mut renew = saved.tokens.ending();
     loop {
         if renew {
-            let ask = json!({ "grant_type": "refresh_token", "refresh_token": saved.tokens.refresh_token, "client_id": CLIENT });
-            match wolu.tokens(ask).await {
-                Ok(tokens) => {
-                    saved.tokens = tokens;
-                    write(&saved)?; // before anything else: the old one is spent
-                }
-                Err(No::Refused) => {
-                    forget()?;
-                    return Ok(None);
-                }
+            match wolu.renew(&mut saved).await {
+                Ok(()) => {}
+                Err(No::Refused) => return Ok(None),
                 Err(No::Unreachable) => return Ok(Some(saved.who)),
             }
         }
@@ -228,6 +356,39 @@ async fn check(wolu: State<'_, Wolu>) -> Answer<Option<Who>> {
             Err(_) => return Ok(Some(saved.who)),
         }
     }
+}
+
+/// The plan and what's left of it. Ask after `check`, which renews the sign-in; nothing when it can't be read.
+#[tauri::command]
+async fn usage(wolu: State<'_, Wolu>) -> Answer<Option<Usage>> {
+    let _turn = wolu.turn.lock().await;
+    Ok(match read()? {
+        Some(saved) => wolu.usage(&saved.tokens).await,
+        None => None,
+    })
+}
+
+/// Puts a chat to Wolu for whoever is signed in: to Qwen4 on their own computer when it's on, which costs nothing, else to
+/// `model` on their plan. The whole answer comes back at the end; until then it arrives in pieces.
+#[tauri::command]
+async fn ask(wolu: State<'_, Wolu>, model: String, messages: Value, on_text: Channel<String>) -> Result<String, Trouble> {
+    let mut token = wolu.token(None).await?;
+    let mut own = wolu.own_model(&token).await;
+    // Ended early, or taken away. Renewing says which.
+    if matches!(own, Err(Trouble { status: 401, .. })) {
+        token = wolu.token(Some(&token)).await?;
+        own = wolu.own_model(&token).await;
+    }
+    let mut said = String::new();
+    if let Ok(Some(own)) = own {
+        let end = wolu.chat(&token, &own, &messages, &mut said, &on_text).await;
+        // It may be asleep, full, or unable to read what's attached. Once it has started, its answer stands.
+        if !said.trim().is_empty() {
+            return end.map(|_| said);
+        }
+        said.clear();
+    }
+    wolu.chat(&token, &model, &messages, &mut said, &on_text).await.map(|_| said)
 }
 
 #[tauri::command]
@@ -261,7 +422,7 @@ async fn sign_out(wolu: State<'_, Wolu>) -> Answer<()> {
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::<R>::new("wolu-account")
-        .invoke_handler(tauri::generate_handler![account, check, log_in, sign_up, resend, sign_out])
+        .invoke_handler(tauri::generate_handler![account, check, usage, ask, log_in, sign_up, resend, sign_out])
         .setup(|app, _api| {
             app.manage(Wolu { http: reqwest::Client::builder().timeout(Duration::from_secs(15)).build()?, turn: Mutex::new(()) });
             Ok(())
@@ -274,8 +435,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn qwen_is_found_on_a_computer_that_shares_it() {
+        let host = |ready: bool, can: &str, model: &str| json!([
+            { "deviceId": "mac", "capabilities": { "adapters": [{ "appId": "codex", "ready": true, "capabilities": ["steer"] }] } },
+            { "deviceId": "spark", "capabilities": { "adapters": [{ "appId": "inference", "ready": ready, "capabilities": [can],
+                "models": { "models": [{ "id": "local:x~sNano", "default": true }, { "id": model }] } }] } },
+        ]);
+        assert_eq!(qwen_in(&host(true, "infer", "local:unsloth~sQwen4-35B-A3B-GGUF:Q8_0")), Some("host/spark/inference/local:unsloth~sQwen4-35B-A3B-GGUF:Q8_0".into()));
+        assert_eq!(qwen_in(&host(false, "infer", "local:Qwen4")), None);
+        assert_eq!(qwen_in(&host(true, "steer", "local:Qwen4")), None);
+        assert_eq!(qwen_in(&host(true, "infer", "local:other")), None);
+        assert_eq!(qwen_in(&json!([])), None);
+    }
+
+    #[test]
     fn challenge_is_the_one_in_the_standard() {
         assert_eq!(challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"); // RFC 7636, appendix B
+    }
+
+    #[test]
+    fn usage_is_the_plan_and_the_period() {
+        let answer = |started: Value| json!({ "plan": { "name": "Pro", "limit": 10 }, "period": { "cost": 3.7, "started_at": started, "resets_at": "2027-01-20T00:00:00.000Z" } });
+        let usage = |resets: Option<&str>| Some(Usage { plan: "Pro".into(), used: 3.7, limit: 10.0, resets: resets.map(str::to_owned) });
+        assert_eq!(usage_in(&answer(json!("2026-12-20T00:00:00.000Z"))), usage(Some("2027-01-20T00:00:00.000Z")));
+        assert_eq!(usage_in(&answer(Value::Null)), usage(None));
+        assert_eq!(usage_in(&json!({ "error": "x" })), None);
+    }
+
+    #[test]
+    fn an_answer_is_read_line_by_line() {
+        let read = |line: &str| match line_in(line.as_bytes()) {
+            Line::Words(words) => words,
+            Line::End => "<end>".into(),
+            Line::Failed => "<failed>".into(),
+            Line::Nothing => String::new(),
+        };
+        assert_eq!(read("data: {\"choices\":[{\"delta\":{\"content\":\"80 kg — go\"}}]}\r\n"), "80 kg — go");
+        assert_eq!(read("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"hm\"}}]}\n"), "");
+        assert_eq!(read("data: {\"choices\":[],\"usage\":{}}\n"), "");
+        assert_eq!(read("data: {\"error\":{\"message\":\"x\"}}\n"), "<failed>");
+        assert_eq!(read("data: [DONE]\n"), "<end>");
+        assert_eq!(read(": still here\n"), "");
+        assert_eq!(read("\n"), "");
     }
 
     #[test]
