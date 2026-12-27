@@ -41,8 +41,10 @@ What it took (built 2026-12-26, how to run it is in the README):
 | unified-db | `20261226210000_oauth_peak_client.sql`: one `oauth_clients` row, id `peak`. Only its first return address is used, as part of the exchange; nothing is sent there |
 | Peak | `src/components/WoluLogin.tsx`: the screen, with its own colours and font. It's a copy of `apps/mobile/src/pages/AuthPage.vue` in UnifiedApp, so change both together |
 | Peak | `src-tauri/plugins/wolu-account`: logs in, swaps the session, refreshes one call at a time (refresh tokens rotate, and reusing an old one signs the person out). Tokens stay in the system keychain and never reach the page |
+| unified-api | `modules/usage`: Peak counts as one of Wolu's own apps, so it may read the plan's whole use. Any other app sees only its own |
 
-**To go live:** the migration on production. Until then logging in fails after the password. For the iPhone to offer a saved
+**To go live:** unified-api deployed first, then the migration on production. Without the migration logging in fails after
+the password; without the deploy the plan always reads $0.00 used. For the iPhone to offer a saved
 wolu.ai password by itself, wolu.ai's `apple-app-site-association` has to list Peak and Peak needs the matching entitlement.
 
 Known limit: Wolu tokens have no scopes. A stolen Peak token could also spend the person's AI allowance and reach

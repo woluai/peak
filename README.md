@@ -19,7 +19,7 @@ Four tabs:
   accounts exist).
 - **Today**: two tiles, always in sight. **Train** has the week by day, the next session with its Start, your goal and your
   last workouts; neither a plan nor a goal is needed to log. **Food** has what you ate against your targets, meal by meal.
-- **Coach**: a chat built on rules and your own numbers. A message can hold live components as well as words: a day's sessions, a day's food, goals, test scores and the plan's last five weeks (`src/screens/coachParts.tsx`). No model is called yet ([`docs/LATER.md`](docs/LATER.md)).
+- **Coach**: a chat built on rules and your own numbers. A message can hold live components as well as words: a day's sessions, a day's food, goals, test scores and the plan's last five weeks (`src/screens/coachParts.tsx`). Logged in to Wolu, and once you say yes, a model answers from your log (`src/screens/coachModel.ts`); otherwise the rules do, for the questions they know (`src/screens/coachReplies.ts`).
 - **You**: your rank, six stats on a spider graph, recovery, your weight and body fat with your goals for them, everything
   you've logged, your measurements, and settings.
 
@@ -76,7 +76,7 @@ Four tabs:
 
 ## Data — stored on device
 
-Nothing is hard-coded into the screens and nothing you log leaves the device. Drawing streets asks OpenFreeMap for the
+Nothing is hard-coded into the screens and nothing you log leaves the device, unless you let the coach ask Wolu (below). Drawing streets asks OpenFreeMap for the
 map around a run, so it sees the area but not the route. A replay asks for the map all along the route, and for USGS photos if you choose
 them, so those services could tell roughly where it went. Settings turns all of that off.
 Searching packaged foods sends what you typed to Open Food Facts, and only when you press it. The routes of recorded runs are kept
@@ -152,7 +152,7 @@ open. The Mac app has no recorder and Android's isn't written.
 ## Log in with Wolu
 
 Settings has it on iPhone, Mac and Windows; a browser and Android don't, and Linux would forget it on quitting (`keyring` has no
-store turned on there). Peak works the same without it, and logging in uploads nothing. The screen is Wolu's own
+store turned on there). Peak works the same without it, and logging in uploads nothing. The coach is separate: "Ask with Wolu" turns it on and Settings turns it off. Each question then sends the last 20 messages, what you attach and a summary of your log (no name, notes or routes) through Wolu to Qwen4 on your own computer when one is on and shares it (Wolu Inference, free), or else to Anthropic's Claude on your Wolu plan. If your computer fails before it says anything, Claude answers instead. Wolu keeps none of the text. The screen is Wolu's own
 (`src/components/WoluLogin.tsx`), and the tokens stay in the keychain (`src-tauri/plugins/wolu-account`).
 
 Builds use `https://wolu.ai`. For a local Wolu, pass the address to cargo (Xcode drops a shell variable):

@@ -282,8 +282,8 @@ type PlanChange = {                          // why the coach moved the plan
 
 Gaps: intake/commitment, the first-month ramp, if-then session slots, goal types beyond `capability`,
 milestones with expectations, the single-run guard, weekly sets per muscle, protein and adaptive calorie
-targets, nutrition and sleep tracking, HealthKit ingestion, the drift detector, and a real LLM coach
-(`coach.ts` is canned).
+targets, nutrition and sleep tracking, HealthKit ingestion, the drift detector, and a coach that
+writes the plan (it answers and offers moves today).
 
 ## Suggested order
 
@@ -304,7 +304,7 @@ range, what users do after a blunt coach message), as RESEARCH.md's "Prove it" s
 
 ## Open questions
 
-- Which model runs the coach, and does Peak call it through the Wolu gateway (unified-api)?
+- ~~Which model runs the coach, and does Peak call it through the Wolu gateway (unified-api)?~~ **Through Wolu (2026-12-26)**, with Qwen4 on the person's own computer when it's on, else Claude Sonnet 5.6 at low effort on their plan. Haiku 5.5 got the plan's days wrong in 3 of 6 tries; Sonnet in none, as fast.
 - ~~Nutrition depth: calories + protein only, or full macros?~~ **Both, your choice (2026-12-26):** full macros, protein alone or no targets ([`FOOD.md`](FOOD.md)). Photo logging is still open.
 - Wearables beyond HealthKit/Google Fit (Garmin, Whoop, Oura)?
 - ~~Should ethnicity be a covariate?~~ **No (2026-12-23).** At the same age and height, American groups differ from the average
