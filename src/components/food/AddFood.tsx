@@ -10,7 +10,7 @@ import { Icon, IconButton } from "../Icon";
 import { Menu, MenuItem, menuButton } from "../Menu";
 import { Page } from "../Page";
 import { RowText, plain } from "../list";
-import { loadFoods, searchFoods } from "../../data/foods";
+import { isOwn, loadFoods, searchFoods } from "../../data/foods";
 import { findPackaged, isBarcode } from "../../data/packaged";
 import { askAbout, readPhoto, type Seen } from "../../data/photo";
 import { MODEL, shrink } from "../../screens/coachModel";
@@ -38,7 +38,6 @@ export function useFoods(): { foods: Food[]; ready: boolean; failed: boolean; re
   return { foods: useMemo(() => [...own, ...built], [own, built]), ready: built.length > 0, failed, retry: () => setTries(tries + 1) };
 }
 const over = (z: number, children: ReactNode) => <div style={{ position: "absolute", inset: 0, zIndex: z }}>{children}</div>;
-const isOwn = (f: Food) => /^(own|off)[._]/.test(f.id); // the ones kept with your data, so yours to correct
 
 // ── Finding it ───────────────────────────────────────────────────────────────
 export function AddFood() {
@@ -351,7 +350,7 @@ function OwnFood({ of, name: first = "", onClose }: { of?: Food; name?: string; 
   const g = numOf(grams), tooMuch = g > 0 && v("protein") + v("carbs") + v("fat") > g * 1.05;
   const ready = !!name.trim() && !tooMuch && (worked > 0 || v("kcal") > 0);
   const save = () => {
-    const size = g > 0 ? g : 100, per = 100 / size;
+    const size = g > 0 ? g : of?.unweighed ? serving : 100, per = 100 / size;
     const per100: Nutrients = { ...(of?.per100), kcal: (v("kcal") || worked) * per, protein: v("protein") * per, carbs: v("carbs") * per, fat: v("fat") * per };
     if (cells.fiber?.trim()) per100.fiber = v("fiber") * per; else delete per100.fiber;
     const food: Food = { id: of?.id ?? uid("own"), name: name.trim(), ...(of?.brand ? { brand: of.brand } : {}), per100, portions: [[of?.portions[0]?.[0] ?? "1 serving", size]], ...(g > 0 ? {} : { unweighed: true }) };

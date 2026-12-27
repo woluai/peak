@@ -13,7 +13,7 @@ import { planItemText } from "../engine/game";
 import { moveItem } from "../engine/weeklyPlan";
 import { Part } from "./coachParts";
 import { MODEL, readAnswer, toModel } from "./coachModel";
-import { MOVE, NO_FILES, askedIn, choiceFor, giveWay, moved, offers, opening, reply, type Choice, type Message } from "./coachReplies";
+import { MOVE, NO_FILES, askedIn, choiceFor, giveWay, moved, offers, opening, reply, toCorrect, type Choice, type Message } from "./coachReplies";
 import { Offer } from "../components/WoluLogin";
 import { whyNot, type Trouble } from "../wolu";
 import type { MethodologyNote } from "../types";
@@ -70,7 +70,7 @@ export function Coach() {
     let text = "";
     try {
       const whole = await s.wolu!.ask(model, !picked, await toModel(sent, data, now, model), (words) => { text += words; tell({ say: readAnswer(text, data, now).say, busy }); });
-      const { say: said, choices = [] } = readAnswer(whole, data, now, [...data.foods, ...await loadFoods().catch(() => [])]);
+      const { say: said, choices = [] } = readAnswer(whole, data, now, [...data.foods, ...await loadFoods().catch(() => [])], files?.length ? [] : toCorrect(sent));
       if (!said.length && !choices.length) throw {};
       // Food to add has its own buttons, and needs the room.
       const adds = said.some((x) => typeof x !== "string" && x.show === "add");

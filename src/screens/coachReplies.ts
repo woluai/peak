@@ -156,6 +156,9 @@ const notSince = (grid: PlanGrid, row: PlanGrid["rows"][number], now: Date): str
 /** Food to add that you then corrected in words gives way, so it can't go in twice. A new photo is another meal. */
 export const giveWay = (chat: Message[]): Message[] => chat.map((m) => ({ ...m, say: m.say.map((x) => (typeof x !== "string" && x.show === "add" ? { ...x, old: true as const } : x)) }));
 
+/** The foods on the cards that would give way to a corrected one. */
+export const toCorrect = (chat: Message[]): Seen[] => chat.flatMap((m) => m.say.flatMap((x) => (typeof x !== "string" && x.show === "add" && !x.old ? x.seen : [])));
+
 /** What it says first: the session you keep missing, or what's holding you back. */
 export function opening(data: PeakData, now: Date): Message {
   const missed = missedLately(data, now), more = offers(data, now, []);

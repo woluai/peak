@@ -3,9 +3,10 @@
 import { expect, test } from "bun:test";
 import { logText, readAnswer, toModel } from "./coachModel";
 import { recomputeAll } from "../engine";
+import { eat, macrosIn } from "../engine/food";
 import { localDayKey } from "../utils/date";
 import { NEW_USER, SAMPLE } from "../views/sample";
-import type { Show } from "./coachReplies";
+import { giveWay, toCorrect, type Message, type Show } from "./coachReplies";
 import { whyNot } from "../wolu";
 
 const NOW = new Date(), DAY = localDayKey(NOW); // the sample is built around today
@@ -71,7 +72,52 @@ test("a correction starts from the foods as they stand", async () => {
   const [, card] = readAnswer(LUNCH, DATA, NOW, []).say as [string, Extract<Show, { show: "add" }>];
   const now = { ...card, seen: [{ ...card.seen[0], amount: { g: 200 } }, { ...card.seen[0], food: { ...card.seen[0].food, name: "Bread" }, off: true }] };
   const sent = await toModel([{ me: true, say: ["Lunch"] }, { say: ["Looks filling.", now] }, { me: true, say: ["More stew"] }], DATA, NOW);
-  expect(sent[2].content).toBe('Looks filling.\n\n{"meal":"lunch","foods":[{"name":"Grandma\'s stew","g":200,"kcal":240,"protein":16,"carbs":20,"fat":10}]}');
+  expect(sent[2].content).toBe('Looks filling.\n\n{"meal":"lunch","foods":[{"name":"Grandma\'s stew","g":200,"kcal":240,"protein":16,"carbs":20,"fat":10,"fiber":3}]}');
+});
+
+// A bottle of 355 mL whose label says 170/30/8/3.5/5, when a shake of 163/33/2.2/2.7 was logged before under much the same name.
+const SHAKE = { id: "own_shake", name: "Meal replacement shake, strawberry", per100: { kcal: 16300 / 355, protein: 3300 / 355, carbs: 220 / 355, fat: 270 / 355 }, portions: [["1 serving", 355] as [string, number]] };
+const LABEL = { name: SHAKE.name, g: 355, kcal: 170, protein: 30, carbs: 8, fat: 3.5, fiber: 5 }, TOLD = { ...LABEL, stated: true, serving: "1 bottle (355 mL)", servings: 1, sodium: 230 };
+const OLD = { ...LABEL, kcal: 163, protein: 33, carbs: 2.2, fat: 2.7, fiber: undefined };
+type Card = Extract<Show, { show: "add" }>;
+const cardIn = (m: Pick<Message, "say">) => m.say.find((x): x is Card => typeof x !== "string" && x.show === "add")!;
+const answer = (food: object, words = "Here it is.", before?: Card["seen"]) => readAnswer(`${words}\n${JSON.stringify({ foods: [food] })}`, DATA, NOW, [SHAKE], before);
+const LABELLED = { kcal: 170, protein: 30, carbs: 8, fat: 3.5 };
+/** What the card shows, and what its Add puts in the log. */
+const holds = ({ seen: [{ food, amount }] }: Card, want: Record<string, number>) => { for (const has of [macrosIn(food.per100, amount.g), eat(food, amount, DAY, "snacks")]) for (const [k, v] of Object.entries(want)) expect(has[k as "kcal"]).toBeCloseTo(v, 6); };
+
+test("a label's numbers are on the card and in the log, not those of a food like it", () => {
+  const card = cardIn(answer(TOLD)), { food, amount } = card.seen[0];
+  holds(card, LABELLED);
+  expect(food.id).not.toBe(SHAKE.id);
+  expect((food.per100.fiber! * amount.g) / 100).toBeCloseTo(5, 6);
+  expect((food.per100.sodium! * amount.g) / 100).toBeCloseTo(230, 6);
+  expect(amount).toEqual({ g: 355, portion: [1, "1 bottle (355 mL)"] });
+  // Without a label the earlier shake still stands in, as before.
+  expect(cardIn(answer(LABEL)).seen[0].food).toBe(SHAKE);
+});
+
+test("a correction changes the card, whether or not it says where the numbers are from", async () => {
+  const first = answer(OLD), chat: Message[] = [{ me: true, say: ["A strawberry shake"] }, first, { me: true, say: ["The label says 170 cal, 30 protein, 8 carbs, 3.5 fat"] }];
+  expect(cardIn(first).seen[0].food).toBe(SHAKE);
+  for (const said of [TOLD, LABEL]) {
+    const next = answer(said, "Corrected.", toCorrect(chat));
+    holds(cardIn(next), LABELLED);
+    // The old one gives way, and what's asked next starts from the label's numbers.
+    const then = [...giveWay(chat), next, { me: true, say: ["It was two bottles"] }];
+    expect(toCorrect(then)).toEqual(cardIn(next).seen);
+    const sent = JSON.parse(String((await toModel(then, DATA, NOW)).at(-2)!.content).split("\n\n")[1]).foods[0];
+    expect(sent).toMatchObject({ ...LABELLED, name: SHAKE.name, stated: true });
+    const twice = Object.fromEntries(Object.entries(sent).map(([k, v]) => [k, typeof v === "number" ? v * 2 : v]));
+    for (const again of [twice, { ...twice, stated: undefined, serving: undefined }]) holds(cardIn(answer(again, "Two.", toCorrect(then))), { kcal: 340, protein: 60, carbs: 16, fat: 7 });
+  }
+});
+
+test("the words never give the food other numbers than its card", () => {
+  const said = (words: string) => answer(TOLD, words).say.filter((x) => typeof x === "string");
+  expect(said("Corrected from the label: 163 kcal, 33 g protein. Look it over.")).toEqual(["Corrected from the label: Look it over."]);
+  expect(said("It has 33 g of protein.")).toEqual([]);
+  for (const fine of ["170 kcal, 30 g protein, 8 g carbs, 3.5 g fat, 5 g fiber per 355 mL.", "That leaves 60 g protein for today.", "Got it, all 355 mL."]) expect(said(fine)).toEqual([fine]);
 });
 
 test("why there's no answer is said plainly", () => {
