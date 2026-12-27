@@ -36,7 +36,7 @@ export function You() {
       <div style={contentPad()}>
         <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 16, padding: "8px 48px 10px 0" }}>
           <span aria-hidden style={{ display: "grid", placeItems: "center", flexShrink: 0, width: 72, height: 72, margin: 5, borderRadius: 36, background: C.overlay, color: C.ink, boxShadow: `0 0 0 3px ${C.ground}, 0 0 0 5px ${overall == null ? C.ghost : rankColor(gradeOf(overall))}`, fontSize: 24, fontWeight: 620 }}>
-            {data.name ? initials(data.name) : <Icon name="person" size={32} />}
+            {s.name ? initials(s.name) : <Icon name="person" size={32} />}
           </span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <Name />
@@ -71,7 +71,7 @@ export function You() {
 function Name() {
   const s = usePeak();
   const [editing, setEditing] = useState(false);
-  const { name } = s.data;
+  const { name } = s;
   if (editing) {
     return (
       <input

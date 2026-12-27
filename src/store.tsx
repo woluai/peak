@@ -275,6 +275,9 @@ export type PeakStore = UIState & {
   // ── The run ──
   recorder: Recorder | null;         // null where Peak can't record one
   wolu: Wolu | null;                 // null where Peak can't sign in
+  who: Who | null | undefined;       // who's signed in to Wolu; undefined until the keychain has answered
+  setWho: (who: Who | null) => void;
+  name: string | undefined;          // what you typed on You, or else the Wolu account's
   activeRun: ActiveRun | null;
   openRun: (plan?: RunPlan) => void;
   beginRun: (run: Omit<ActiveRun, "startedAt">) => void;
@@ -351,6 +354,8 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
   const [activeRun, setActiveRun] = useState<ActiveRun | null>(() => (demo ? demo.run?.active ?? null : loadSyncAt<ActiveRun>(ACTIVE_RUN_KEY)));
   const recorder = useMemo(() => (demo ? held(demo.run?.seen ?? { access: "ok", here: null, rows: [] }) : phone), []);
   const wolu = useMemo(() => (demo ? pretend(demo.who ?? null, demo.usage ?? null) : account), []);
+  const [who, setWho] = useState<Who | null>();
+  useEffect(() => { wolu?.account().catch(() => null).then((w) => setWho((now) => (now === undefined ? w : now))); }, [wolu]);
   const runRef = useRef(activeRun); runRef.current = activeRun;
   const [undo, setUndo] = useState<Undo | null>(null);
   const [failed, setFailed] = useState({ data: false, active: false });
@@ -523,6 +528,9 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
       liveBar: (!!activeSession && !ui.activeOpen) || (!!activeRun && !ui.runOpen),
       recorder,
       wolu,
+      who,
+      setWho,
+      name: data.name ?? who?.name ?? undefined,
       activeRun,
       openRun,
       beginRun: (run) => {
@@ -666,7 +674,8 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
         set({ activeOpen: false });
       },
 
-      setName: (name) => update((d) => ({ ...d, name: name.trim() || undefined })),
+      // The account's own name isn't kept, so it follows the account and goes when you sign out.
+      setName: (name) => update((d) => ({ ...d, name: name.trim() === who?.name ? undefined : name.trim() || undefined })),
       setSettings: (patch) => update((d) => ({ ...d, settings: { ...d.settings, ...patch } })),
       setBar: (exerciseId, kg) => update((d) => ({ ...d, barKg: { ...d.barKg, [exerciseId]: kg } })),
 
@@ -793,7 +802,7 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
         update((d) => ({ ...d, unitSystem: sys }));
       },
     };
-  }, [ui, data, hydrated, derived, activeSession, activeRun, undo, failed]);
+  }, [ui, data, hydrated, derived, who, activeSession, activeRun, undo, failed]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

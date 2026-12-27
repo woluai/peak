@@ -155,17 +155,6 @@ export function WoluLogin({ wolu, onDone, onClose }: { wolu: Wolu; onDone: (who:
   );
 }
 
-/** Who's signed in to Wolu; undefined until the keychain has answered. */
-export function useWho() {
-  const { wolu, settingsOpen } = usePeak(), [who, setWho] = useState<Who | null>();
-  useEffect(() => {
-    let here = true;
-    wolu?.account().catch(() => null).then((w) => { if (here) setWho(w); });
-    return () => { here = false; };
-  }, [wolu, settingsOpen]);
-  return [who, setWho] as const;
-}
-
 /** Turns Wolu on. It says what's sent before anything is, and to whom: this is health data, and Apple asks for the same. */
 export function Offer({ who, lead, onYes }: { who: Who | null; lead: string; onYes: (who: Who) => void }) {
   const { wolu, data } = usePeak(), [open, setOpen] = useState(false);

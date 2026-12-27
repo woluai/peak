@@ -159,12 +159,12 @@ const Face = ({ children, size, ring = 0, style }: { children: ReactNode; size: 
 
 /** Someone you follow. */
 export function PostEntry({ post }: { post: Post }) {
-  const { data } = usePeak();
+  const { data, name } = usePeak();
   const sys = data.unitSystem;
   const [liked, setLiked] = useState(false);
   const { item } = post;
   const likes = post.likes + (liked ? 1 : 0);
-  const faces = [...(liked ? [data.name || "You"] : []), ...post.likedBy].slice(0, 3);
+  const faces = [...(liked ? [name || "You"] : []), ...post.likedBy].slice(0, 3);
   const likers = [...(liked ? ["You"] : []), ...post.likedBy];
   const who = likedLine(likers, likes);
   return (

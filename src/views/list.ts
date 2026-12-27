@@ -274,6 +274,7 @@ export const GROUPS: Group[] = [
       { id: "body", title: "Weight", note: "Optional. It's for goals, and changes no rank.", from: "Continue", demo: on({}, FRESH), steps: ["Start", ...BUILD] },
       { id: "baseline", title: "First tests", note: "Do any, or skip them all.", from: "Skip, on Weight", demo: on({}, FRESH), steps: ["Start", ...BUILD, "Skip"] },
       { id: "you-new", title: "You, before any rank", note: "Three quick tests lead to an overall rank.", from: "Finish the first run", demo: on({ tab: "you" }, NEW_USER) },
+      { id: "you-account", title: "You, signed in", note: "No name typed, so it's the Wolu account's. Tap it to change it.", demo: { ...on({ tab: "you" }, NEW_USER), who: ALEX } },
       { id: "home-new", title: "Home, first day", note: "Nothing kept yet.", demo: on({}, NEW_USER) },
       { id: "train-new", title: "Today, empty", note: "No goal and no week yet.", demo: on({ tab: "today" }, NEW_USER) },
       { id: "coach-new", title: "Coach, empty", note: "Nothing to go on yet, and it says so.", demo: on({ tab: "coach" }, NEW_USER) },

@@ -100,7 +100,7 @@ function Main() {
 /** The Wolu account. Nothing in Peak needs one. */
 function Account({ wolu }: { wolu: Wolu }) {
   const s = usePeak();
-  const [who, setWho] = useState<Who | null>();   // undefined until the keychain has answered
+  const { who, setWho } = s;
   const [usage, setUsage] = useState<Usage | null>(); // undefined while it's being read
   const [open, setOpen] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
@@ -122,7 +122,7 @@ function Account({ wolu }: { wolu: Wolu }) {
     setWhy(null);
     s.setSettings({ coachAsks: false, coachModel: undefined }); // whoever is next says so for themselves
     setListing(undefined);
-    try { await wolu.signOut(); } catch { setWho(who); setWhy("Couldn't sign out. Try again."); }
+    try { await wolu.signOut(); } catch { setWho(who ?? null); setWhy("Couldn't sign out. Try again."); }
   };
   if (who === undefined) return null;
   return (

@@ -16,7 +16,7 @@ import { askAbout, readPhoto, type Seen } from "../../data/photo";
 import { MODEL, shrink } from "../../screens/coachModel";
 import { goesTo } from "../../screens/coachModels";
 import { whyNot, type Trouble, type Who } from "../../wolu";
-import { Offer, useWho } from "../WoluLogin";
+import { Offer } from "../WoluLogin";
 import { MACROS, MEALS, addDays, amountOf, amountText, eat, foodFrom, lastMeal, macrosIn, totals, usuals, type Amount } from "../../engine/food";
 import { keyToDate } from "../../engine/feed";
 import { numOf } from "../../engine/workoutDraft";
@@ -55,7 +55,7 @@ function Finder({ meal }: { meal: MealId }) {
   const [asking, setAsking] = useState<Food | null>(null);      // how much of it
   const [making, setMaking] = useState<Food | "new" | null>(null);
   const [added, setAdded] = useState<Record<string, string>>({}); // food → the entry a tap here made
-  const [who, setWho] = useWho();
+  const { who, setWho } = s;
   const picker = useRef<HTMLInputElement>(null), choose = () => picker.current?.click();
   const photo = (to: string | null) => { if (s.foodPhoto?.startsWith("blob:")) URL.revokeObjectURL(s.foodPhoto); s.set({ foodPhoto: to }); };
   const close = () => s.set({ foodAdd: null });
