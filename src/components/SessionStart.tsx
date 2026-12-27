@@ -8,12 +8,11 @@ import { Menu, MenuItem } from "./Menu";
 import { RowText, plain } from "./list";
 import { Icon, IconButton } from "./Icon";
 import { Page } from "./Page";
-import { BodyLoad } from "./feed/visuals";
+import { ArtTile, artOfRoutine } from "./Art";
 import { fmtShort } from "./feed/format";
 import { BUILTIN_ROUTINES } from "../data/routines";
 import { EXERCISE_BY_ID } from "../data/exercises";
 import { findRoutine } from "../engine/game";
-import { routineMuscles } from "../engine/sessionDetail";
 import { Z_INDEX } from "../constants/ui";
 import type { RoutineDef, RoutineExercise } from "../types";
 
@@ -81,11 +80,11 @@ function Routine({ r }: { r: RoutineDef }) {
   const facts = `${n} exercise${n === 1 ? "" : "s"}${last ? ` · ${fmtShort(last.createdAt)}` : ""}`;
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 64 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 72 }}>
         <button type="button" className="pk-press" aria-label={`${busy ? "" : "Start "}${r.name}, ${facts}`} aria-expanded={busy ? open : undefined}
           onClick={() => (busy ? setOpen(!open) : s.startSession({ routineId: r.id }))}
           style={{ ...plain, flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 14, minHeight: 60 }}>
-          <span aria-hidden><BodyLoad muscles={routineMuscles(r)} w={20} edge={C.ground} /></span>
+          <ArtTile of={artOfRoutine(r)} />
           <RowText title={r.name} sub={facts} />
           {!busy && <span style={{ display: "grid", placeItems: "center", flexShrink: 0, width: 34, height: 34, borderRadius: 17, background: C.fill }}><Icon name="play" size={16} fill /></span>}
         </button>

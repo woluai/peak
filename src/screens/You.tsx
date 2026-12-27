@@ -3,13 +3,13 @@
 // Before any stat has a score, the three quickest tests stand in for the six rows.
 import { useMemo, useState } from "react";
 import { usePeak } from "../store";
-import { SCREEN_STYLE, STICKY_TOP, contentPad } from "./layoutPresets";
+import { STICKY_TOP, contentPad, screenStyle } from "./layoutPresets";
 import { C } from "../theme";
 import { GhostButton, Info, Section, h2Style, inputStyle, nums, proseStyle } from "../components/ui";
 import { R, points, rankColor, testName } from "../components/game";
 import { statTests } from "../components/StatDetail";
 import { MuscleMap } from "../components/BodyStrength";
-import { CoachButton, Icon, initials } from "../components/Icon";
+import { Icon, initials } from "../components/Icon";
 import { ThisWeek } from "../components/History";
 import { BodySection, measured } from "../components/Body";
 import { LinkRow, RowText, plain } from "../components/list";
@@ -32,7 +32,7 @@ export function You() {
   const { overall } = now;
   const next = overall == null ? null : nextGrade(overall);
   return (
-    <div style={SCREEN_STYLE}>
+    <div style={screenStyle(s.liveBar)}>
       <div style={contentPad()}>
         <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 16, padding: "8px 48px 10px 0" }}>
           <span aria-hidden style={{ display: "grid", placeItems: "center", flexShrink: 0, width: 72, height: 72, margin: 5, borderRadius: 36, background: C.overlay, color: C.ink, boxShadow: `0 0 0 3px ${C.ground}, 0 0 0 5px ${overall == null ? C.ghost : rankColor(gradeOf(overall))}`, fontSize: 24, fontWeight: 620 }}>
@@ -45,7 +45,6 @@ export function You() {
             </p>
           </div>
           <div style={{ position: "absolute", top: 0, right: 0 }}>
-            <CoachButton />
             <button type="button" className="pk-press" aria-label="Settings" onClick={() => s.set({ settingsOpen: true })} style={{ ...plain, display: "grid", placeItems: "center", width: 44, height: 44, marginRight: -7, color: C.inkDust }}><Icon name="sliders" /></button>
           </div>
         </div>

@@ -11,8 +11,7 @@
  * BottomNav 50.)
  */
 export const Z_INDEX = {
-  miniBar: 48,         // minimized "resume workout" bar (ActiveSession)
-  coach: 65,           // the coach chat (Coach); under every page it can open
+  miniBar: 51,         // the live bar (ActiveSession, RunScreen); over the tabs, whose fade would dull it
   statDetail: 66,      // one stat's page (StatDetail)
   food: 66,            // average days, and what to aim for (FoodPast, FoodTargets); under the goals they lead to
   goalDetail: 67,      // goal page (GoalDetail); under the rank test its "Test" button opens
@@ -48,3 +47,6 @@ export const MAX_REST = 600, REST_STEP = 15;
 
 /** The shadow under anything that floats: menus, sheets, a lifted row, the undo bar (DESIGN.md). */
 export const FLOATING = "0 1px 2px rgb(0 0 0 / .24), 0 8px 24px rgb(0 0 0 / .32)";
+
+/** How far up from the bottom something sits to be just over the tabs, or over the live bar when that's there too. */
+export const overTabs = (liveBar = false) => `calc(env(safe-area-inset-bottom) + ${liveBar ? 162 : 90}px)`;

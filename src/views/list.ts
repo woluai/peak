@@ -5,6 +5,8 @@ import type { PeakData } from "../types";
 import { CUTTING, EASY_RUN, FOLLOWING, GAINING, NO_FAT, HEAVY_DONE, HEAVY_LIVE, HEVY_BODY, HEVY_FILE, HOLD, LAST_SET, LIFT_LETTER, LIVE, LIVE_START, NEW_LETTER, NEW_USER, NOTHING_MOVED, PUSH_DAY, SAMPLE, UNPLANNED, WENT_UP, km5, reach, todayIs, withTests } from "./sample";
 import { DENIED, WARM, going, recorded } from "./sampleRun";
 import { emptyPeakData } from "../defaults";
+import { trainWeek } from "../engine/today";
+import { planItemText } from "../engine/game";
 import { writeHevy } from "../data/hevy";
 
 /** A step to reach a state the store doesn't hold: a button's text to press, or [selector, value] to fill in. */
@@ -14,12 +16,17 @@ export type Group = { name: string; note: string; views: View[] };
 
 const on = (ui: Partial<UIState> = {}, data: PeakData = SAMPLE, activeSession?: Demo["activeSession"]): Demo => ({ data, ui, activeSession, following: data.sessions.length ? FOLLOWING : [] });
 const PASS = km5(1531), MISS = km5(1565), FIRST = reach(34);
-const result = (r: typeof PASS): Demo => on({ tab: "train", testLeaf: r.leafId, testResultId: r.id }, withTests(SAMPLE, r));
+const result = (r: typeof PASS): Demo => on({ tab: "today", testLeaf: r.leafId, testResultId: r.id }, withTests(SAMPLE, r));
 const strengthSession = SAMPLE.sessions.find((x) => x.title === "Push Day")!.id;
 const runSession = SAMPLE.sessions.find((x) => x.title === "Long run")!.id;
 const RAN = recorded(SAMPLE), MALL = recorded(SAMPLE, true);
 /** The run screen, or what's behind it. */
-const run = (seen: Demo["run"], ui: Partial<UIState> = {}): Demo => ({ ...on({ tab: "train", runOpen: true, ...ui }), run: seen });
+const run = (seen: Demo["run"], ui: Partial<UIState> = {}): Demo => ({ ...on({ tab: "today", runOpen: true, ...ui }), run: seen });
+/** One of today's planned sessions, by the start of its name. */
+const planned = (title: string) => {
+  const day = trainWeek(SAMPLE, new Date()).days.find((d) => d.isToday)!;
+  return { id: day.items.find((x) => planItemText(x, SAMPLE.routines).title.startsWith(title))!.id, day: day.dateKey };
+};
 const FRESH = emptyPeakData();
 const ATE_ALL = SAMPLE.foodLog[SAMPLE.foodLog.length - 7].day; // the last day before today
 const NO_WEIGHT: PeakData = { ...NEW_USER, biometric: { ...NEW_USER.biometric!, build: { ...NEW_USER.biometric!.build, bodyweightKg: null } } };
@@ -27,12 +34,12 @@ const BUILD: Step[] = ["Male", ['input[placeholder="178"]', "178"], ['input[type
 
 export const GROUPS: Group[] = [
   {
-    name: "The four tabs", note: "Home is people, Train is your goal and your week, Food is what you ate, You is your rank and your log. The coach is a chat, top right on all four.",
+    name: "The four tabs", note: "Home is people. Today is training and food, a tile each. The coach is a chat. You is your rank and your log.",
     views: [
       { id: "home", title: "Home", note: "Weeks kept in a row, this week's days, then the people you follow.", demo: on() },
       { id: "home-own", title: "Following nobody", note: "Your own workouts, until you follow someone.", demo: { ...on(), following: [] } },
-      { id: "train", title: "Train", note: "The main goal in real numbers, the week, each of today's sessions with its own Start, and the muscles this week got sets for.", demo: on({ tab: "train" }) },
-      { id: "food", title: "Food", note: "The day against its targets, then each meal.", demo: on({ tab: "food" }) },
+      { id: "train", title: "Today, on Train", note: "The week, the next session with its Start, the day's others, then your goal, your muscles and your last workouts.", demo: on({ tab: "today" }) },
+      { id: "food", title: "Today, on Food", note: "The same seven days as rings, the day against its targets, then each meal.", demo: on({ tab: "today", todayOn: "food" }) },
       { id: "you", title: "You", note: "Your rank, and six stats on one graph, then strong and weak muscles on the body. The dotted line is four weeks ago.", demo: on({ tab: "you" }) },
       { id: "you-workouts", title: "You, workouts", note: "This week beside the last ones, then everything you've logged. A row under the numbers says what it beat and by how much.", from: "Workouts, on You", demo: on({ tab: "you", youTab: "workouts" }) },
       { id: "you-exercises", title: "You, exercises", note: "Every exercise you've done, what you did last time and its rank.", from: "Exercises, on You", demo: on({ tab: "you", youTab: "exercises" }) },
@@ -41,30 +48,38 @@ export const GROUPS: Group[] = [
   {
     name: "Train through the week", note: "The same screen in each of its other states.",
     views: [
-      { id: "train-run", title: "A run day", note: "One planned run, with its own Start.", demo: on({ tab: "train" }, todayIs(SAMPLE, EASY_RUN)) },
-      { id: "train-live", title: "Mid-workout", note: "What to beat ticks itself as sets are logged.", from: "Minimize a workout", demo: on({ tab: "train" }, SAMPLE, LIVE) },
-      { id: "train-done", title: "Finished", note: "A finished session with its tick and its picture. Press it for what moved.", demo: on({ tab: "train" }, WENT_UP) },
-      { id: "train-past", title: "Another day", note: "Tap any day to see what it held. One you missed still has its Start.", from: "Tap a day", demo: on({ tab: "train" }), steps: ["Monday"] },
-      { id: "train-rest", title: "Rest day", note: "Costs nothing and asks for nothing.", demo: on({ tab: "train" }, todayIs(SAMPLE, [])) },
+      { id: "train-run", title: "A run day", note: "One planned run, with its own Start.", demo: on({ tab: "today" }, todayIs(SAMPLE, EASY_RUN)) },
+      { id: "train-live", title: "Mid-workout", note: "The bar goes with you to every tab. Its pale part is the rest that's left.", from: "Minimize a workout", demo: on({ tab: "today" }, SAMPLE, LIVE) },
+      { id: "train-look", title: "Before you start", note: "The first lift drawn, then every exercise with what to beat.", from: "Tap the workout", demo: on({ tab: "today", planOpen: planned("Push Day") }) },
+      { id: "train-look-run", title: "A run, before you start", note: "Repeats drawn as repeats; any other run beside your last few.", from: "Tap the run", demo: on({ tab: "today", planOpen: planned("Intervals") }) },
+      { id: "train-done", title: "Finished", note: "What's left moves up. Press the finished one for what moved.", demo: on({ tab: "today" }, WENT_UP) },
+      { id: "train-past", title: "Another day", note: "Tap any day to see what it held. One you missed still has its Start.", from: "Tap a day", demo: on({ tab: "today" }), steps: ["Monday"] },
+      { id: "train-rest", title: "Rest day", note: "Costs nothing and asks for nothing.", demo: on({ tab: "today" }, todayIs(SAMPLE, [])) },
     ],
   },
   {
-    name: "The coach", note: "A chat. It opens with the one thing it noticed, and every answer comes from your own numbers.",
+    name: "The coach", note: "A chat: messages, quick replies and a box to type in. A message can hold a component, live and pressable, drawn from your own log.",
     views: [
-      { id: "coach", title: "A session you keep missing", note: "Five weeks of the plan, and a way to move it.", from: "The coach, top right", demo: on({ tab: "train", coachOpen: true }) },
-      { id: "coach-move", title: "Moving it", note: "The days with the most room. Undo puts it back.", from: "Try another day", demo: on({ tab: "train", coachOpen: true }), steps: ["Try another day", "Saturday, a rest day"] },
-      { id: "coach-limit", title: "What's holding you back", note: "With nothing missed, it leads with your weakest area.", demo: on({ tab: "you", coachOpen: true }, todayIs(SAMPLE, PUSH_DAY)) },
-      { id: "coach-ask", title: "Asking a question", note: "Only questions it can answer are offered.", from: "Tap a question", demo: on({ tab: "you", coachOpen: true }, todayIs(SAMPLE, PUSH_DAY)), steps: ["Where can I gain"] },
+      { id: "coach", title: "It noticed something", note: "It opens with a session you keep missing.", from: "Coach", demo: on({ tab: "coach" }) },
+      { id: "coach-move", title: "Moving a session", note: "The days with the most room. Undo puts it back.", from: "Try another day", demo: on({ tab: "coach" }), steps: ["Try another day", "Saturday, a rest day"] },
+      { id: "coach-start", title: "Nothing to report", note: "It waits for a question.", demo: on({ tab: "coach" }, todayIs(SAMPLE, PUSH_DAY)) },
+      { id: "coach-ask", title: "A few questions", note: "Tapped or typed, the answer is the same.", from: "Tap a question", demo: on({ tab: "coach" }, todayIs(SAMPLE, PUSH_DAY)), steps: ["What's on today?", "How's my food today?"] },
+      { id: "coach-goals", title: "Its goals", note: "The first as its line to the target, the rest as bars.", demo: on({ tab: "coach" }, todayIs(SAMPLE, PUSH_DAY)), steps: ["How are my goals going?"] },
+      { id: "coach-limit", title: "One score", note: "Its history, the next rank, and a way to test again.", demo: on({ tab: "coach" }, todayIs(SAMPLE, PUSH_DAY)), steps: ["What's holding me back?"] },
+      { id: "coach-tests", title: "Several scores", note: "The three lowest.", demo: on({ tab: "coach" }), steps: [["textarea", "where can I gain the most?"], "Send"] },
+      { id: "coach-new-tests", title: "Tests not taken", note: "A name and its button.", demo: on({ tab: "coach" }), steps: [["textarea", "what should I test next?"], "Send"] },
+      { id: "coach-plan", title: "The plan", note: "Every session over five weeks.", demo: on({ tab: "coach" }), steps: [["textarea", "am I keeping to the plan?"], "Send"] },
+      { id: "coach-live", title: "Mid-workout", note: "The live bar sits under the box.", demo: on({ tab: "coach" }, SAMPLE, LIVE) },
     ],
   },
   {
     name: "One stat", note: "A rank turned into a goal: what the next one takes, in real numbers for your build.",
     views: [
-      { id: "stat-stamina", title: "Stamina", note: "The line toward the next rank with a date from your real pace, then what every rank takes.", from: "Tap a stat on You", demo: on({ tab: "train", statOpen: "stamina" }) },
-      { id: "stat-strength", title: "Strength", note: "The same page plus every lift's rank, then the body: a map you can replay and every muscle by score.", from: "Tap Strength on You", demo: on({ tab: "train", statOpen: "strength" }) },
+      { id: "stat-stamina", title: "Stamina", note: "The line toward the next rank with a date from your real pace, then what every rank takes.", from: "Tap a stat on You", demo: on({ tab: "today", statOpen: "stamina" }) },
+      { id: "stat-strength", title: "Strength", note: "The same page plus every lift's rank, then the body: a map you can replay and every muscle by score.", from: "Tap Strength on You", demo: on({ tab: "today", statOpen: "strength" }) },
       { id: "stat-muscle", title: "Strength, one muscle", note: "The same page, opened at the muscle you tapped.", from: "Tap a muscle on You", demo: on({ tab: "you", statOpen: "strength", statMuscles: true, selMuscle: "quads" }) },
-      { id: "stat-mobility", title: "Not tested yet", note: "No rank, but the targets are already there.", from: "Tap a stat without a rank", demo: on({ tab: "train", statOpen: "mobility" }) },
-      { id: "recovery", title: "Recovery", note: "How fresh each muscle is, from what you logged.", from: "Recovery, on You", demo: on({ tab: "train", recoveryOpen: true }) },
+      { id: "stat-mobility", title: "Not tested yet", note: "No rank, but the targets are already there.", from: "Tap a stat without a rank", demo: on({ tab: "today", statOpen: "mobility" }) },
+      { id: "recovery", title: "Recovery", note: "How fresh each muscle is, from what you logged.", from: "Recovery, on You", demo: on({ tab: "today", recoveryOpen: true }) },
     ],
   },
   {
@@ -81,10 +96,10 @@ export const GROUPS: Group[] = [
   {
     name: "Rank tests", note: "Training brings you to the line; a test settles it. A miss costs nothing.",
     views: [
-      { id: "test-before", title: "Before a test", note: "The result to beat, where you stand and how to do it.", from: "Take the test, on a stat", demo: on({ tab: "train", testLeaf: "aerobic.5k" }) },
-      { id: "test-early", title: "Too early", note: "More than three points short, so it says when it opens.", from: "Test, in the coach or a goal", demo: on({ tab: "train", testLeaf: "strength.bench_1rm" }) },
-      { id: "test-new", title: "First time", note: "Nothing to pass or miss; any result gives a rank.", from: "Take the first test", demo: on({ tab: "train", testLeaf: "mobility.spine" }) },
-      { id: "result", title: "Enter a result", note: "Reps, a clock, a distance or a load, depending on the test.", from: "Enter your result", demo: on({ tab: "train", testLeaf: "aerobic.5k", benchOpen: true, benchLeaf: "aerobic.5k" }) },
+      { id: "test-before", title: "Before a test", note: "The result to beat, where you stand and how to do it.", from: "Take the test, on a stat", demo: on({ tab: "today", testLeaf: "aerobic.5k" }) },
+      { id: "test-early", title: "Too early", note: "More than three points short, so it says when it opens.", from: "Test, in the coach or a goal", demo: on({ tab: "today", testLeaf: "strength.bench_1rm" }) },
+      { id: "test-new", title: "First time", note: "Nothing to pass or miss; any result gives a rank.", from: "Take the first test", demo: on({ tab: "today", testLeaf: "mobility.spine" }) },
+      { id: "result", title: "Enter a result", note: "Reps, a clock, a distance or a load, depending on the test.", from: "Enter your result", demo: on({ tab: "today", testLeaf: "aerobic.5k", benchOpen: true, benchLeaf: "aerobic.5k" }) },
       { id: "test-letter", title: "A new rank", note: "The one big moment in the app. Tap to go on.", from: "Pass a test", demo: result(PASS) },
       { id: "test-passed", title: "Passed", note: "The change, the margin, and what the next rank takes.", from: "Tap the letter", demo: result(PASS), steps: ["5\u00a0km test passed"] },
       { id: "test-missed", title: "Missed", note: "How far short, and the points it still earned.", from: "Miss a test", demo: result(MISS) },
@@ -94,7 +109,7 @@ export const GROUPS: Group[] = [
   {
     name: "Working out", note: "From choosing a workout to seeing what it did.",
     views: [
-      { id: "start", title: "Start a workout", note: "The ones you did last, then your routines by folder. Ready-made ones open below.", from: "Workout, on Train", demo: on({ tab: "train", startOpen: true }) },
+      { id: "start", title: "Start a workout", note: "The ones you did last, then your routines by folder. Ready-made ones open below.", from: "Pick another, on Train", demo: on({ tab: "today", startOpen: true }) },
       { id: "live-start", title: "Workout, first set", note: "A card for each exercise: the muscles it works, one goal, and last time's sets.", from: "Start, on Train", demo: on({ activeOpen: true }, SAMPLE, LIVE_START) },
       { id: "live", title: "Workout, resting", note: "Two sets in: a goal met, and the one rest timer pinned to the bottom.", from: "Tick a set", demo: on({ activeOpen: true }, SAMPLE, LIVE) },
       { id: "live-sets", title: "Warm-ups, supersets and drop sets", note: "The number of a set opens its kinds. A superset's cards touch, and it rests once both are done.", from: "Tap a set's number", demo: on({ activeOpen: true }, SAMPLE, HEAVY_LIVE) },
@@ -135,7 +150,7 @@ export const GROUPS: Group[] = [
   {
     name: "Logging and history", note: "Adding what you did, and looking back at it.",
     views: [
-      { id: "log-gym", title: "Log a gym session", note: "For a workout you didn't track live.", from: "Log a past workout, on Train", demo: on({ logOpen: true }) },
+      { id: "log-gym", title: "Log a gym session", note: "For a workout you didn't track live.", from: "+ by Past workouts, on Train", demo: on({ logOpen: true }) },
       { id: "log-run", title: "Log a run", note: "Opens filled in from the plan.", from: "Log it, on Train", demo: on({ logOpen: true, logPreset: { type: "Cardio", title: "Easy run" } }) },
       { id: "session", title: "A gym session", note: "The muscles it loaded, which open their own page, what it beat and every set.", from: "Tap a session on You", demo: on({ sessionDetailId: strengthSession }) },
       { id: "session-sets", title: "Every kind of set", note: "Warm-ups, a superset, a drop set and a hold, with your notes where you wrote them.", demo: on({ sessionDetailId: HEAVY_DONE.lastId }, HEAVY_DONE) },
@@ -149,10 +164,10 @@ export const GROUPS: Group[] = [
       { id: "library-none", title: "Nothing by that name", note: "The search becomes the name of your own exercise.", demo: on({ tab: "you", youTab: "exercises", libraryOpen: true }), steps: [['input[placeholder="Search"]', "Viking press"]] },
       { id: "exercise-form", title: "Your own exercise", note: "How a set is written down decides which columns it gets in a workout.", from: "New exercise, in any list of exercises", demo: on({ tab: "you", youTab: "exercises", libraryOpen: true }), steps: ["New exercise"] },
       { id: "history", title: "Your training", note: "A bar for each week, a calendar, and this week's muscles.", from: "This week, on You", demo: on({ tab: "you", youTab: "workouts", historyOpen: true }) },
-      { id: "muscles", title: "Muscles worked", note: "The sets each muscle got this week, the weeks before it, and where the sets went.", from: "Muscles this week, on Train", demo: on({ tab: "train", muscles: { by: "week" } }) },
-      { id: "muscles-one", title: "One muscle", note: "Its sets, the exercises they came from, and how the last six weeks compare.", from: "Tap a muscle", demo: on({ tab: "train", muscles: { by: "week" } }), steps: ["Quads"] },
+      { id: "muscles", title: "Muscles worked", note: "The sets each muscle got this week, the weeks before it, and where the sets went.", from: "Muscles this week, on Train", demo: on({ tab: "today", muscles: { by: "week" } }) },
+      { id: "muscles-one", title: "One muscle", note: "Its sets, the exercises they came from, and how the last six weeks compare.", from: "Tap a muscle", demo: on({ tab: "today", muscles: { by: "week" } }), steps: ["Quads"] },
       { id: "muscles-workout", title: "One workout's muscles", note: "Step back through your workouts with the arrows.", from: "The body on a gym session", demo: on({ sessionDetailId: strengthSession, muscles: { by: "workout", id: strengthSession } }) },
-      { id: "muscles-month", title: "A month's muscles", note: "The same page, a month at a time.", from: "Month, on Muscles worked", demo: on({ tab: "train", muscles: { by: "month" } }) },
+      { id: "muscles-month", title: "A month's muscles", note: "The same page, a month at a time.", from: "Month, on Muscles worked", demo: on({ tab: "today", muscles: { by: "month" } }) },
       { id: "measures", title: "Weight and measurements", note: "One line for each thing you measure.", from: "Weight and measurements, on You", demo: on({ tab: "you", youTab: "workouts", bodyOpen: true }) },
       { id: "measures-add", title: "Add measurements", note: "Last time's numbers are in grey. A blank box is something you didn't measure.", from: "Add measurements", demo: on({ tab: "you", youTab: "workouts", bodyOpen: true }), steps: ["Add measurements", "More"] },
       { id: "exercise-runs", title: "Runs like this one", note: "Only runs of about the same distance, so the pace means something.", from: "All, under a run's recent runs", demo: on({ exDetail: { kind: "cardio", sessionId: runSession, cardioId: SAMPLE.sessions.find((x) => x.id === runSession)!.cardio![0].id } }) },
@@ -161,16 +176,16 @@ export const GROUPS: Group[] = [
   {
     name: "Planning", note: "Goals, the week and the routines in it.",
     views: [
-      { id: "goal", title: "One goal", note: "Where you are, your results with the target drawn across, and when you'll likely get there.", from: "Tap a goal on Train", demo: on({ tab: "train", goalDetailId: SAMPLE.goals[0].id }) },
-      { id: "goal-new", title: "New goal", note: "Pick what to get better at and how far.", from: "New goal, on Train", demo: on({ tab: "train", goalOpen: "strength" }), steps: ["Back squat", ['input[placeholder="100"]', "120"]] },
-      { id: "week", title: "Edit your week", note: "Any number of sessions a day. Drag one to another day, or tap it.", from: "Edit your week, on Train", demo: on({ tab: "train", planEditorOpen: true }) },
-      { id: "week-move", title: "Move without dragging", note: "The same move by tapping, and a run's name and distance.", from: "Tap a session in the week", demo: on({ tab: "train", planEditorOpen: true }), steps: ["Intervals, Friday"] },
-      { id: "week-add", title: "Add to a day", note: "Pick more than one day to add it to each.", from: "Tap a day in the week", demo: on({ tab: "train", planEditorOpen: true }), steps: ["Add to Monday"] },
-      { id: "week-add-run", title: "Add a run", note: "Runs you already do are one tap away.", from: "Run, in Add to a day", demo: on({ tab: "train", planEditorOpen: true }), steps: ["Add to Monday", "Run"] },
-      { id: "week-clash", title: "Undo and a clash", note: "Working the same muscles two days running is pointed out on the day.", demo: on({ tab: "train", planEditorOpen: true }), steps: ["Add to Wednesday", "Lower Body"] },
-      { id: "week-new", title: "An empty week", note: "Templates come first until there's something in it.", from: "Plan your week, on Train", demo: on({ tab: "train", planEditorOpen: true }, NEW_USER) },
-      { id: "routine", title: "Build a routine", note: "The same cards as a workout, with the reps you're aiming for.", from: "Edit, in a routine's menu", demo: on({ tab: "train", routineEditorOpen: true, routineEditId: "r.heavy" }) },
-      { id: "routine-new", title: "A new routine", note: "It names itself after what it works until you do.", from: "New routine, on Start a workout", demo: on({ tab: "train", routineEditorOpen: true }) },
+      { id: "goal", title: "One goal", note: "Where you are, your results with the target drawn across, and when you'll likely get there.", from: "Tap a goal on Train", demo: on({ tab: "today", goalDetailId: SAMPLE.goals[0].id }) },
+      { id: "goal-new", title: "New goal", note: "Pick what to get better at and how far.", from: "New goal, on Train", demo: on({ tab: "today", goalOpen: "strength" }), steps: ["Back squat", ['input[placeholder="100"]', "120"]] },
+      { id: "week", title: "Edit your week", note: "Any number of sessions a day. Drag one to another day, or tap it.", from: "Edit your week, on Train", demo: on({ tab: "today", planEditorOpen: true }) },
+      { id: "week-move", title: "Move without dragging", note: "The same move by tapping, and a run's name and distance.", from: "Tap a session in the week", demo: on({ tab: "today", planEditorOpen: true }), steps: ["Intervals, Friday"] },
+      { id: "week-add", title: "Add to a day", note: "Pick more than one day to add it to each.", from: "Tap a day in the week", demo: on({ tab: "today", planEditorOpen: true }), steps: ["Add to Monday"] },
+      { id: "week-add-run", title: "Add a run", note: "Runs you already do are one tap away.", from: "Run, in Add to a day", demo: on({ tab: "today", planEditorOpen: true }), steps: ["Add to Monday", "Run"] },
+      { id: "week-clash", title: "Undo and a clash", note: "Working the same muscles two days running is pointed out on the day.", demo: on({ tab: "today", planEditorOpen: true }), steps: ["Add to Wednesday", "Lower Body"] },
+      { id: "week-new", title: "An empty week", note: "Templates come first until there's something in it.", from: "Plan your week, on Train", demo: on({ tab: "today", planEditorOpen: true }, NEW_USER) },
+      { id: "routine", title: "Build a routine", note: "The same cards as a workout, with the reps you're aiming for.", from: "Edit, in a routine's menu", demo: on({ tab: "today", routineEditorOpen: true, routineEditId: "r.heavy" }) },
+      { id: "routine-new", title: "A new routine", note: "It names itself after what it works until you do.", from: "New routine, on Start a workout", demo: on({ tab: "today", routineEditorOpen: true }) },
     ],
   },
   {
@@ -178,8 +193,8 @@ export const GROUPS: Group[] = [
     views: [
       { id: "body-you", title: "On You", note: "At the foot of your stats: what you weigh beside what's healthy for you, and your goals.", demo: on({ tab: "you" }, GAINING) },
       { id: "body-you-no-fat", title: "Without body fat", note: "Muscle can't be told from fat, so it shows what's usual at your height instead.", demo: on({ tab: "you" }, NO_FAT) },
-      { id: "body-goal", title: "A weight goal", note: "Your line since you set it and a date from your own pace.", from: "Tap the goal, on Train or You", demo: on({ tab: "train", goalDetailId: GAINING.goals[0].id }, GAINING) },
-      { id: "body-goal-train", title: "Leading Train", note: "A weight goal can be the one the page opens on. One that's meant to come down is drawn coming down.", demo: on({ tab: "train" }, CUTTING) },
+      { id: "body-goal", title: "A weight goal", note: "Your line since you set it and a date from your own pace.", from: "Tap the goal, on Train or You", demo: on({ tab: "today", goalDetailId: GAINING.goals[0].id }, GAINING) },
+      { id: "body-goal-train", title: "Leading Train", note: "A weight goal can be the one the page opens on. One that's meant to come down is drawn coming down.", demo: on({ tab: "today" }, CUTTING) },
       { id: "body-goal-new", title: "Setting one", note: "What's healthy for you, how much there is to lose or gain, and how long that takes.", from: "Set a goal, on You", demo: on({ tab: "you", goalOpen: "body_composition" }), steps: [['input[aria-label="Goal, kg"]', "74"]] },
       { id: "body-goal-fat", title: "A body fat goal", note: "The same, with the weight it comes to.", from: "Body fat, on a new goal", demo: on({ tab: "you", goalOpen: "body_composition" }), steps: ["Body fat", ['input[aria-label="Goal, %"]', "14"]] },
       { id: "body-goal-low", title: "Too low", note: "It won't aim for a weight that's underweight, and says when one is under what's healthy.", demo: on({ tab: "you", goalOpen: "body_composition" }), steps: [['input[aria-label="Goal, kg"]', "55"]] },
@@ -189,19 +204,19 @@ export const GROUPS: Group[] = [
   {
     name: "Food", note: "Five thousand built-in foods, packaged ones when you ask for them, and your own.",
     views: [
-      { id: "food-yesterday", title: "A whole day", note: "The arrows go back a day at a time. Going over isn't marked.", from: "Day before, on Food", demo: on({ tab: "food", foodDay: ATE_ALL }) },
-      { id: "food-add", title: "Add food", note: "What this meal usually has, as you last had it. One tap adds.", from: "Add food, or + beside a meal", demo: on({ tab: "food", foodAdd: "dinner" }) },
-      { id: "food-search", title: "Search", note: "Foods you've had come first, then plain ones.", demo: on({ tab: "food", foodAdd: "dinner" }), steps: [['input[aria-label="Search foods"]', "chicken"], "Add Chicken breast, grilled"] },
-      { id: "food-amount", title: "How much", note: "A cup, a slice, grams or ounces.", from: "Tap a food", demo: on({ tab: "food", foodAdd: "dinner" }), steps: ["Fish, salmon"] },
-      { id: "food-edit", title: "Change it", note: "Its amount or its meal, or take it off.", from: "Tap a food on the day", demo: on({ tab: "food", foodEdit: SAMPLE.foodLog[SAMPLE.foodLog.length - 1].id }) },
-      { id: "food-new", title: "Your own food", note: "What the packet says for one serving. Calories are worked out when left blank.", from: "+, on Add food", demo: on({ tab: "food", foodAdd: "dinner" }), steps: ["New food", ['input[aria-label="Name"]', "Chili"]] },
-      { id: "food-past", title: "Averages and vitamins", note: "An average day, and what's short in it first.", from: "Averages and vitamins, on Food", demo: on({ tab: "food", foodPast: true }) },
-      { id: "food-targets", title: "Targets", note: "From your body, your goal and your log, or your own numbers.", from: "Targets, on Food", demo: on({ tab: "food", foodTargets: true }) },
-      { id: "food-cutting", title: "Losing weight", note: "The goal's pace comes off what you burn.", demo: on({ tab: "food", foodTargets: true }, CUTTING) },
-      { id: "food-protein", title: "Protein only", note: "No calories on the day.", demo: on({ tab: "food" }, { ...SAMPLE, foodPlan: { track: "protein", activity: 1 } }) },
-      { id: "food-none", title: "No targets", note: "Just what you ate.", demo: on({ tab: "food" }, { ...SAMPLE, foodPlan: { track: "none", activity: 1 } }) },
-      { id: "food-new-user", title: "First day", note: "Nothing eaten yet.", demo: on({ tab: "food" }, NEW_USER) },
-      { id: "food-no-weight", title: "No weight yet", note: "Targets need one.", demo: on({ tab: "food" }, NO_WEIGHT) },
+      { id: "food-yesterday", title: "A whole day", note: "Tap a day; the arrow goes back a week. Going over isn't marked.", from: "Tap a day, on Food", demo: on({ tab: "today", todayOn: "food", foodDay: ATE_ALL }) },
+      { id: "food-add", title: "Add food", note: "What this meal usually has, as you last had it. One tap adds.", from: "Add food, or + beside a meal", demo: on({ tab: "today", todayOn: "food", foodAdd: "dinner" }) },
+      { id: "food-search", title: "Search", note: "Foods you've had come first, then plain ones.", demo: on({ tab: "today", todayOn: "food", foodAdd: "dinner" }), steps: [['input[aria-label="Search foods"]', "chicken"], "Add Chicken breast, grilled"] },
+      { id: "food-amount", title: "How much", note: "A cup, a slice, grams or ounces.", from: "Tap a food", demo: on({ tab: "today", todayOn: "food", foodAdd: "dinner" }), steps: ["Fish, salmon"] },
+      { id: "food-edit", title: "Change it", note: "Its amount or its meal, or take it off.", from: "Tap a meal, then a food", demo: on({ tab: "today", todayOn: "food", foodEdit: SAMPLE.foodLog[SAMPLE.foodLog.length - 1].id }) },
+      { id: "food-new", title: "Your own food", note: "What the packet says for one serving. Calories are worked out when left blank.", from: "+, on Add food", demo: on({ tab: "today", todayOn: "food", foodAdd: "dinner" }), steps: ["New food", ['input[aria-label="Name"]', "Chili"]] },
+      { id: "food-past", title: "Averages and vitamins", note: "An average day, and what's short in it first.", from: "Averages and vitamins, on Food", demo: on({ tab: "today", todayOn: "food", foodPast: true }) },
+      { id: "food-targets", title: "Targets", note: "From your body, your goal and your log, or your own numbers.", from: "Targets, on Food", demo: on({ tab: "today", todayOn: "food", foodTargets: true }) },
+      { id: "food-cutting", title: "Losing weight", note: "The goal's pace comes off what you burn.", demo: on({ tab: "today", todayOn: "food", foodTargets: true }, CUTTING) },
+      { id: "food-protein", title: "Protein only", note: "No calories on the day.", demo: on({ tab: "today", todayOn: "food" }, { ...SAMPLE, foodPlan: { track: "protein", activity: 1 } }) },
+      { id: "food-none", title: "No targets", note: "Just what you ate.", demo: on({ tab: "today", todayOn: "food" }, { ...SAMPLE, foodPlan: { track: "none", activity: 1 } }) },
+      { id: "food-new-user", title: "First day", note: "Nothing eaten yet.", demo: on({ tab: "today", todayOn: "food" }, NEW_USER) },
+      { id: "food-no-weight", title: "No weight yet", note: "Targets need one.", demo: on({ tab: "today", todayOn: "food" }, NO_WEIGHT) },
     ],
   },
   {
@@ -225,8 +240,8 @@ export const GROUPS: Group[] = [
       { id: "baseline", title: "First tests", note: "Do any, or skip them all.", from: "Skip, on Weight", demo: on({}, FRESH), steps: ["Start", ...BUILD, "Skip"] },
       { id: "you-new", title: "You, before any rank", note: "Three quick tests lead to an overall rank.", from: "Finish the first run", demo: on({ tab: "you" }, NEW_USER) },
       { id: "home-new", title: "Home, first day", note: "Nothing kept yet.", demo: on({}, NEW_USER) },
-      { id: "train-new", title: "Train, empty", note: "No goal and no week yet.", demo: on({ tab: "train" }, NEW_USER) },
-      { id: "coach-new", title: "Coach, empty", note: "Nothing to go on yet, and it says so.", demo: on({ coachOpen: true }, NEW_USER) },
+      { id: "train-new", title: "Today, empty", note: "No goal and no week yet.", demo: on({ tab: "today" }, NEW_USER) },
+      { id: "coach-new", title: "Coach, empty", note: "Nothing to go on yet, and it says so.", demo: on({ tab: "coach" }, NEW_USER) },
     ],
   },
 ];

@@ -132,7 +132,7 @@ Kept whatever the budget: names for screen readers, warnings before anything is 
 | A page | 35 words | 1 | 4 |
 | Mid-workout or mid-run | 15 words | 0 | 4 |
 
-Exercise names, axis labels and what you wrote yourself are data, so a list may run over. `views.html?view=home,train` draws screens side by side, and `&whole` draws each to its end. Why these rules: `reports/What people like in training apps.md`.
+Exercise names, axis labels and what you wrote yourself are data, so a list may run over. `views.html?view=train,food` draws screens side by side, and `&whole` draws each to its end. Why these rules: `reports/What people like in training apps.md`.
 
 ## Look
 
@@ -146,7 +146,7 @@ Flat dark teal, soft white text, one warm coral. A good game for adults: colourf
 - **Easy teal** is easy effort, and earlier efforts beside the latest. Green, amber and red only appear as a small dot beside a word. Red is for errors and removing things, never a missed day.
 - Workout types and goals get an icon and a word, never their own colour.
 - Flat: no gradients (a post's picture fades at its foot, a replay's map fades under its figures, the page fades under the tab bar), glow, halo or scenery. A shadow only under what floats: `0 1px 2px rgb(0 0 0 / .24), 0 8px 24px rgb(0 0 0 / .32)`.
-- Corners: 8px bars, 12px buttons, cells and rows, 14px selected areas, 20px posts and exercise cards, 24px the top of a sheet. A panel behind a picture has none and runs to both edges.
+- Corners: 8px bars, 12px buttons, cells and rows, 14px selected areas, 20px cards and the live bar, 24px the top of a sheet. A panel behind a picture has none and runs to both edges.
 
 ### Type
 Archivo for everything (OFL, in `src/fonts/`), with tabular lining figures.
@@ -165,9 +165,9 @@ Archivo for everything (OFL, in `src/fonts/`), with tabular lining figures.
 - A unit is smaller and quieter than its value: "13.2 km", "5:12 /km". Durations are for people: "1 h 20". A load reads the way it was typed.
 
 ### Layout
-- 24px at the sides, a 4px base. 32–40px of space separates groups, never a card, a box or a rule. Two things are cards: a post, and an exercise in a workout. A hairline only where an edge must exist.
-- One lead element, then a single column. No grids of equal tiles.
-- Anything you press is at least 44px to the finger. An icon alone is for back, close, add, edit, info, search and ⋯; anything else has its word.
+- 24px at the sides, a 4px base. 32–40px of space separates groups, never a box or a rule. Four things are cards: a post, an exercise in a workout, a group on Today, and the exercises on a planned workout's page. On Today a card is 12px from the edges, its rows are parted by a hairline, and there's never a card inside a card. A hairline only where an edge must exist.
+- One lead element, then a single column. No grids of equal tiles; the two on Today are its switch.
+- Anything you press is at least 44px to the finger. An icon alone is for back, close, add, edit, info, search, send and ⋯; anything else has its word.
 
 ## Parts
 
@@ -181,14 +181,18 @@ Archivo for everything (OFL, in `src/fonts/`), with tabular lining figures.
 - **Stepper** for a small exact count. Never a slider for a number someone already knows.
 - **Chip** only for a real choice or filter. Nothing that only informs has a filled shape.
 - **Undo bar:** the only bar that comes and goes. "Set removed · Undo", 6 s, one at a time. Act and offer Undo rather than asking first.
-- **Tabs:** Home, Train, Food, You. The coach's head sits top right on all four and stays put while the page scrolls; wide eyes and a dot mean it noticed something. A live workout or run takes the whole screen; minimized, it's a bar above the tabs.
+- **Tabs:** Home, Today, Coach, You. Today is two rings, the week's sessions in coral around the day's food in pale teal. The coach is its own face; wide eyes and a dot mean it noticed something. You is your initials.
+- **Live bar** (`MiniBar`): a workout or run minimized, over the tabs on every one. Pale, with the next exercise, the set, and one clock. While you rest the pale part empties as the time runs out.
 
 ## Screens
 
 - **Home:** weeks kept in a row on a coral peak, this week as discs, then the people you follow, or your own workouts until you follow someone.
-- **Train:** the main goal as a line to its target, the week as seven columns of discs (coral done, teal planned, dash rest), then the chosen day's sessions, each a picture with its own Start. Today's first Start is on the first screen. Two quiet buttons start anything else. Then the muscles this week's sets went to, in small.
-- **Food:** the day as a ring split into protein, carbs and fat, then four meals, each with its own +. A food is its name, how much, and one number. Going over a target looks the same as reaching it: no red, no warning. Someone tracking protein alone sees no calories on the day.
+- **Today:** the week, then two tiles that are always there, Train and Food, each a drawing with where it stands. The tile that's on has a white outline and decides what the days show and what's below. No heading: the tab names it.
+- **Today, on Train:** the days as discs (coral done, teal planned, dash rest). The next session is a large card, its lift drawn, with the one Start; the day's others are rows under it. Then the main goal as a line to its target, the muscles this week's sets went to, and the last few workouts.
+- **Before you start:** press a planned session. The lift moving, then every exercise with what to beat; a run shows its repeats or your last few.
+- **Today, on Food:** the days as rings, as full as each day was. The day as a ring split into protein, carbs and fat, then one card of four meals, each with its own +. Pressing a meal opens its foods. A food is its name, how much, and one number. Going over a target looks the same as reaching it: no red, no warning. Someone tracking protein alone sees no calories on the day.
 - **Add food:** what this meal usually has, as you last had it, before anything is typed. + adds it in place and turns to ✓; the row itself opens how much. Looking outside the phone is its own button and says where it goes.
+- **Coach:** a chat and nothing else. Its messages are on the left on the panel colour, yours on the right on the lighter disc. A message is words, components, or both in any order. A component is a card as wide as the chat, the same drawing the app uses elsewhere, live and pressable; the words beside it say what it means and never repeat its numbers. One or two to an answer, and none when a sentence does. Up to a few quick replies in one row above the box, never the same as a button on a card, and a round coral Send. Where a number came from is a sheet, one tap away.
 - **You:** the spider graph and six rows, the body, what you weigh. Your workouts and exercises are the other two tabs.
 - **A stat:** letter and score, the line toward the next rank, what each rank takes.
 - **A goal:** where you are at 64px with what's left across from it, the line to the target, when. A weight or body fat goal has no letter or rank colour and no word that judges; under the healthy range or too low, it says so.
@@ -215,6 +219,7 @@ Archivo for everything (OFL, in `src/fonts/`), with tabular lining figures.
 - **Muscle close-up** (`MuscleDisc`): the body cropped to what an exercise works, 44px and round, always beside its name.
 - **Wheel** (`Rose`): how a whole divides. A petal for each part, its area the share, the biggest reaching the circle.
 - **Record** (`BestMark`): a small coral arrow, timer or route beside the number. Never a star.
+- **Drawings** (`ArtTile`, `Figure`, `MealArt`): a workout is its first lift that has a drawing, held still; a run is a runner; without one, the muscle close-up. A meal is an outline until there's something in it, then its food is coral. Always beside a name. `src/views/stills.ts` makes the lifts from the figure below.
 - **Lift figure:** a line drawing doing the lift, its muscles filled with coral by how hard they work. No face, no contours, equipment dimmer than the body. Drag turns it, starts paused under reduced motion.
 - **Maps:** quiet teal streets, the route in coral, credits in a corner. Satellite only on a replay and only once asked for.
 - **Coach's head:** flat peach, two tall eyes, a green band. Its colours mean the coach and nothing else.

@@ -210,10 +210,10 @@ export const isMet = (o: Objective, sets: SetLike[]): boolean =>
 const MAX_OBJECTIVES = 3; // a short list to finish, however long the routine
 /** "One more rep, then more weight" only makes sense for reps, and not where weight is help. */
 const canProgress = (exerciseId: string) => logKindOf(EXERCISE_BY_ID[exerciseId]) === "reps" && !EXERCISE_BY_ID[exerciseId]?.assisted;
-export const objectivesFor = (routine: RoutineDef, prior: Session[], sys: UnitSystem): Objective[] =>
+export const objectivesFor = (routine: RoutineDef, prior: Session[], sys: UnitSystem, most = MAX_OBJECTIVES): Objective[] =>
   routine.exercises
     .filter((e, i, all) => canProgress(e.exerciseId) && all.findIndex((x) => x.exerciseId === e.exerciseId) === i)
-    .slice(0, MAX_OBJECTIVES)
+    .slice(0, most)
     .map((e) => objectiveFor(e.exerciseId, prior, { sets: e.sets, low: e.repLow, high: e.repHigh }, sys));
 
 export const findRoutine = (id: string | undefined, own: RoutineDef[]): RoutineDef | null =>

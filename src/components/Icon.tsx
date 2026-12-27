@@ -1,6 +1,5 @@
-// Peak — the line icons (24 grid, 1.5 stroke), a bare icon you can press, and the coach button that sits top right.
+// Peak — the line icons (24 grid, 1.5 stroke), a bare icon you can press, and the coach's head.
 import type { CSSProperties, MouseEvent } from "react";
-import { usePeak } from "../store";
 import { C } from "../theme";
 import type { WorkoutType } from "../types";
 
@@ -83,21 +82,5 @@ export function CoachHead({ eyes = "ready", size = 34 }: { eyes?: keyof typeof E
         <path fill="#3FA28F" stroke="#3FA28F" strokeWidth={18} strokeLinejoin="round" d="M231 326Q400 358 569 326C586 352 595 380 598 398Q400 432 202 398C205 380 214 352 231 326Z" />
       </g>
     </svg>
-  );
-}
-
-/** The way to the coach, top right on every tab. Wide eyes and a dot mean the coach noticed something. */
-export function CoachButton() {
-  const s = usePeak();
-  return (
-    <button
-      className="pk-press"
-      onClick={() => s.set({ coachOpen: true, coachSeen: true })}
-      aria-label={s.coachNews ? "Coach, one new message" : "Coach"}
-      style={{ position: "relative", width: 44, height: 44, margin: "0 -7px 0 0", padding: 0, flexShrink: 0, display: "grid", placeItems: "center", border: "none", background: "none", color: C.ink, cursor: "pointer" }}
-    >
-      <CoachHead eyes={s.coachNews ? "noticed" : "ready"} />
-      {s.coachNews && <span style={{ position: "absolute", top: 3, right: 2, width: 12, height: 12, boxSizing: "border-box", border: `2px solid ${C.ground}`, borderRadius: 6, background: C.action }} />}
-    </button>
   );
 }

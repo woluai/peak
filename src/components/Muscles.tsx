@@ -4,8 +4,8 @@
 import { useMemo, useRef, useState } from "react";
 import { usePeak } from "../store";
 import { C } from "../theme";
-import { Chip, Info, Section, labelStyle, nums, panelStyle, proseStyle } from "./ui";
-import { Icon, IconButton } from "./Icon";
+import { Chip, Info, Section, cardStyle, labelStyle, nums, panelStyle, proseStyle } from "./ui";
+import { IconButton } from "./Icon";
 import { Page } from "./Page";
 import { LinkRow, plain } from "./list";
 import { Figures } from "./SessionDetail";
@@ -41,17 +41,17 @@ export function MusclesThisWeek() {
   const lead = now!.work.length ? now! : last; // on a Monday, last week still says more
   if (!lead?.work.length) return null;
   return (
-    <Section name={lead === now ? "Muscles this week" : "Muscles last week"} top={32}>
-      <button type="button" aria-label="Muscles worked" onClick={() => s.set({ muscles: { by: "week", id: lead.start } })} style={{ ...plain, ...panelStyle, display: "flex", alignItems: "center", gap: 24, width: "calc(100% + 48px)" }}>
+    <Section name={lead === now ? "Muscles this week" : "Muscles last week"} top={26} inset>
+      <button type="button" aria-label="Muscles worked" onClick={() => s.set({ muscles: { by: "week", id: lead.start } })} style={{ ...plain, ...cardStyle, display: "flex", alignItems: "center", gap: 20, width: "100%", padding: "16px 20px" }}>
         <BodyLoad muscles={lead.work} w={62} />
-        <span style={{ ...nums, flex: 1, minWidth: 0, fontSize: 16, lineHeight: "28px" }}>
-          {lead.work.slice(0, 4).map((m) => (
-            <span key={m.group} style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
-              <span>{m.label}</span><span style={{ color: C.inkDust }}>{setsText(m.sets)}</span>
+        <span style={{ ...nums, flex: 1, minWidth: 0, display: "grid", gap: 7, fontSize: 14, lineHeight: "20px" }}>
+          {lead.work.slice(0, 4).map((m, _, all) => (
+            <span key={m.group}>
+              <span style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span>{m.label}</span><span style={{ fontWeight: 600 }}>{setsText(m.sets)}</span></span>
+              <span style={{ display: "block", height: 5, borderRadius: 3, background: C.hair }}><span style={{ display: "block", width: `${(m.sets / all[0].sets) * 100}%`, height: 5, borderRadius: 3, background: C.accent }} /></span>
             </span>
           ))}
         </span>
-        <span style={{ marginLeft: -12, marginRight: -8, color: C.ghost }}><Icon name="right" size={20} /></span>
       </button>
     </Section>
   );

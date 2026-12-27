@@ -1,419 +1,84 @@
-// Peak — the COACH: a chat opened from the top right of every tab. It opens with the one
-// thing it noticed, then answers the questions it can back with your own numbers. Every
-// line comes from the rules in engine/ (limiter, week grid, projections); there is no AI
-// behind it yet, so there is no free-text box to pretend otherwise.
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+// Peak — the COACH tab: a chat. Messages, a few quick replies, a box to type in. What it says is in coachReplies.ts,
+// and the components a message can hold are in coachParts.tsx.
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { usePeak } from "../store";
-import { C, heat, radius } from "../theme";
-import {
-  Row, GhostButton, PrimaryButton, SourceTag, FullScreenOverlay,
-  nums, heroNum, panelStyle, unitStyle, labelStyle,
-} from "../components/ui";
-import { R, toNext, weeksText } from "../components/game";
-import { Icon, WORKOUT_ICON } from "../components/Icon";
-import { NavBar } from "../components/Page";
-import { Z_INDEX } from "../constants/ui";
-import { LEAF_BY_ID, DIM_META, isLeafEnabled } from "../data/capabilityTree";
-import { BENCHMARK_BY_LEAF } from "../data/benchmarks";
-import { computeHeadline } from "../engine/rollup";
-import { missedLately, planGrid, type PlanGrid } from "../engine/weeklyPlan";
-import { gradeOf, nextGrade, planItemText, toNextRank } from "../engine/game";
-import { findLimiter, testedLeaves, type Limiter, type PlanDay, type ScoreDot } from "../engine/limiter";
-import { localDayKey } from "../utils/date";
-import type { LeafScore, Projection, MethodologyNote, WeeklyPlanItem } from "../types";
-
-/** "9 points to B, 4 to 9 weeks". */
-function whenNext(score: number, p: Projection): string {
-  if (!nextGrade(score) || p.state !== "ok") return toNext(score);
-  const [low, high] = [Math.max(1, Math.round(p.etaWeeks.low)), Math.max(1, Math.round(p.etaWeeks.high))];
-  return `${toNext(score)}, ${low > 104 ? "over two years" : weeksText([low, high])}`;
-}
-
-// The seed data cites spec sections ("§5.4"); drop those from anything shown.
-const noRefs = (t: string) =>
-  t.replace(/\s*\(§[\d.]*\d\)|,\s*§[\d.]*\d|§[\d.]*\d\s*/g, "");
-
-type Topic = "limit" | "plan" | "gain" | "untested" | "scores";
-const ASK: Record<Topic, string> = {
-  limit: "What's holding me back?",
-  plan: "Am I keeping to the plan?",
-  gain: "Where can I gain the most?",
-  untested: "What should I test next?",
-  scores: "How are my scores made?",
-};
+import { C, radius } from "../theme";
+import { GhostButton, Sheet, SourceTag, TextBox, h2Style } from "../components/ui";
+import { Icon } from "../components/Icon";
+import { ANIMATIONS, overTabs } from "../constants/ui";
+import { planItemText } from "../engine/game";
+import { moveItem } from "../engine/weeklyPlan";
+import { Part } from "./coachParts";
+import { choiceFor, moved, opening, reply, type Choice, type Message } from "./coachReplies";
+import type { MethodologyNote } from "../types";
 
 export function Coach() {
   const s = usePeak();
-  return s.coachOpen ? <Chat /> : null;
-}
-
-const say: CSSProperties = { margin: 0, fontSize: 17, lineHeight: "25px", color: C.ink, textWrap: "pretty" };
-const lead: CSSProperties = { margin: "0 0 18px", fontSize: 20, lineHeight: "26px", fontWeight: 600, letterSpacing: "-0.015em", color: C.ink, textWrap: "balance" };
-const Me = ({ children }: { children: ReactNode }) => (
-  <p style={{ width: "fit-content", maxWidth: 280, margin: "28px 0 20px auto", padding: "10px 16px", borderRadius: 18, background: C.overlay, color: C.ink, fontSize: 16, lineHeight: "24px" }}>{children}</p>
-);
-
-function Chat() {
-  const s = usePeak();
-  const { data } = s;
-  const now = new Date();
   // What it noticed is settled when the chat opens, so answering doesn't rewrite the conversation above.
-  const [missed] = useState(() => missedLately(data, now));
-  const [asked, setAsked] = useState<Topic[]>([]);
-  const end = useRef<HTMLDivElement>(null);
-  const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  useEffect(() => { if (asked.length) end.current?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" }); }, [asked.length]);
+  const [first] = useState(() => opening(s.data, new Date()));
+  const [text, setText] = useState("");
+  const [sources, setSources] = useState(false);
+  const chat = s.coachChat.length ? s.coachChat : [first];
+  const last = chat[chat.length - 1];
+  const log = useRef<HTMLDivElement>(null);
+  // A new answer is read from its question down; a short one leaves the chat at its end.
+  useEffect(() => {
+    const box = log.current!, asked = [...box.querySelectorAll("[data-me]")].pop();
+    if (asked) box.scrollTop += asked.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
+  }, [chat.length, s.liveBar]);
 
-  const limiter = findLimiter(data, now);
-  const can: Record<Topic, boolean> = {
-    limit: !!missed && limiter.kind !== "none",
-    plan: !missed && !!planGrid(data, now),
-    gain: testedLeaves(data).length > 1,
-    untested: untestedLeaves(data).length > 0,
-    scores: s.derived.methodology.length > 0,
+  const say = (mine: string, back: Message) => s.set({ coachChat: [...chat, { me: true, say: [mine] }, back] });
+  const pick = ({ label, do: act }: Choice) => {
+    if (!act) return say(label, reply(label, s.data, new Date(), chat));
+    if ("sources" in act) return setSources(true);
+    if ("week" in act) return s.openPlanEditor();
+    if ("start" in act) { s.set({ tab: "today", todayOn: "train" }); return s.startItem(act.start); }
+    const days = s.data.weeklyPlan?.days ?? [], from = days.findIndex((d) => d.some((x) => x.id === act.move));
+    if (from < 0) return say(label, { say: ["That session isn't in your plan any more."] });
+    s.saveWeeklyPlan(moveItem(days, act.move, act.to));
+    say(label, moved(planItemText(days[from].find((x) => x.id === act.move)!, s.data.routines).title, act.move, from, act.to));
   };
-  const left = (Object.keys(ASK) as Topic[]).filter((t) => can[t] && !asked.includes(t));
+  const send = (e?: FormEvent) => {
+    e?.preventDefault();
+    const mine = text.trim();
+    if (!mine) return;
+    setText("");
+    pick(choiceFor(mine, last) ?? { label: mine });
+  };
 
   return (
-    <FullScreenOverlay z={Z_INDEX.coach}>
-      <NavBar title="Coach" onBack={() => s.set({ coachOpen: false })} />
-      <div role="log" aria-label="Coach" tabIndex={0} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "12px 24px 28px", outlineOffset: -2 }}>
-        {missed ? <Missed found={missed} now={now} /> : <LimiterAnswer limiter={limiter} opening />}
-        {asked.map((t, i) => (
-          <div key={t} ref={i === asked.length - 1 ? end : undefined}>
-            <Me>{ASK[t]}</Me>
-            {t === "limit" ? <LimiterAnswer limiter={limiter} /> : t === "plan" ? <PlanAnswer now={now} /> : t === "gain" ? <GainAnswer /> : t === "untested" ? <UntestedAnswer /> : <ScoresAnswer />}
-          </div>
-        ))}
+    <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", padding: `58px 0 ${overTabs(s.liveBar)}`, animation: `scrIn ${ANIMATIONS.screenIn}` }}>
+      <h1 style={{ ...h2Style, flexShrink: 0, padding: "2px 24px 8px" }}>Coach</h1>
+      <div ref={log} role="log" aria-label="Messages" tabIndex={0} style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", padding: "8px 16px 12px", outlineOffset: -2 }}>
+        {chat.map((m, i) => m.say.map((x, j) => {
+          const gap = !i && !j ? 0 : m.me ? 16 : 8;
+          return typeof x === "string"
+            ? <p key={`${i}.${j}`} data-me={m.me} style={{ flexShrink: 0, alignSelf: m.me ? "flex-end" : "flex-start", maxWidth: "82%", margin: `${gap}px 0 0`, padding: "10px 16px", borderRadius: radius.card, background: m.me ? C.overlay2 : C.panel, color: C.ink, fontSize: 16, lineHeight: "24px", whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{x}</p>
+            : <div key={`${i}.${j}`} style={{ flexShrink: 0, marginTop: gap }}><Part {...x} /></div>;
+        }))}
       </div>
-      {left.length > 0 && (
-        <div role="group" aria-label="Ask your coach" style={{ flexShrink: 0, display: "flex", gap: 8, overflowX: "auto", padding: "12px 24px max(28px, env(safe-area-inset-bottom))" }}>
-          {left.map((t) => <GhostButton key={t} style={{ flexShrink: 0, height: 44, borderRadius: radius.lg }} onClick={() => setAsked([...asked, t])}>{ASK[t]}</GhostButton>)}
+      {!!last.choices?.length && (
+        <div key={chat.length} role="group" aria-label="Quick replies" style={{ flexShrink: 0, display: "flex", gap: 8, overflowX: "auto", padding: "4px 16px 12px" }}>
+          {last.choices.map((c) => <GhostButton key={c.label} style={{ flexShrink: 0, height: 44 }} onClick={() => pick(c)}>{c.label}</GhostButton>)}
         </div>
       )}
-    </FullScreenOverlay>
-  );
-}
-
-// ── A session you keep missing ───────────────────────────────────────────────
-const LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-
-function Missed({ found: { row, grid }, now }: { found: { row: PlanGrid["rows"][number]; grid: PlanGrid }; now: Date }) {
-  const s = usePeak();
-  const { title } = planItemText(row.item, s.data.routines);
-  const name = title.toLowerCase();
-  const today = (now.getDay() + 6) % 7;
-  const [step, setStep] = useState<"open" | "move" | { to: number; was: WeeklyPlanItem[][] }>("open");
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (step !== "open") end.current?.scrollIntoView({ block: "end" }); }, [step]);
-  const days = s.data.weeklyPlan?.days ?? [];
-  // The rest of this week first, then days with the least on them.
-  const free = days.map((d, i) => ({ i, load: d.length, soon: i >= today })).filter((d) => d.i !== row.day)
-    .sort((a, b) => a.load - b.load || Number(b.soon) - Number(a.soon) || a.i - b.i).slice(0, 3).sort((a, b) => a.i - b.i);
-  const move = (to: number) => {
-    setStep({ to, was: days });
-    s.saveWeeklyPlan(days.map((d, i) => (i === row.day ? d.filter((x) => x.id !== row.item.id) : i === to ? [...d, row.item] : d)));
-  };
-  return (
-    <>
-      <h2 style={lead}>You've missed your last two {/s$/.test(name) ? name : `${name}s`}.</h2>
-      <WeekGrid grid={grid} focus={row.item.id} />
-      <p style={{ ...say, marginTop: 18 }}>Not since {shortDate(localDayKey(lastDone(grid, row) ?? grid.weeks[0].start))}. Is {LONG[row.day]} the wrong day for it?</p>
-      {step === "open" && (
-        <div style={{ marginTop: 18 }}>
-          {row.day === today && !s.activeSession && <PrimaryButton onClick={() => { s.set({ coachOpen: false }); s.startItem(row.item); }}>{row.item.type === "Gym" ? "Start it now" : "Log it now"}</PrimaryButton>}
-          <GhostButton style={{ width: "100%", height: 48, marginTop: 10 }} onClick={() => setStep("move")}>Try another day</GhostButton>
-        </div>
+      <form onSubmit={send} style={{ flexShrink: 0, display: "flex", alignItems: "flex-end", gap: 8, padding: "0 16px 8px" }}>
+        <TextBox value={text} onChange={setText} placeholder="Message" aria-label="Message your coach" enterKeyHint="send" maxLength={500}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
+          style={{ flex: 1, minWidth: 0, maxHeight: 120, overflowY: "auto", borderRadius: 22, padding: "10px 16px" }} />
+        <button type="submit" className="pk-press" aria-label="Send" disabled={!text.trim()} style={{ display: "grid", placeItems: "center", flexShrink: 0, width: 44, height: 44, padding: 0, border: "none", borderRadius: 22, background: text.trim() ? C.action : C.fill, color: text.trim() ? C.onAction : C.inkWorn, cursor: text.trim() ? "pointer" : "default" }}><Icon name="up" size={22} stroke={2} /></button>
+      </form>
+      {sources && (
+        <Sheet title="Sources" onClose={() => setSources(false)}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>{s.derived.methodology.map((n) => <Methodology key={n.distributionId} note={n} />)}</div>
+        </Sheet>
       )}
-      {step !== "open" && <Me>Try another day</Me>}
-      {step === "move" && (
-        <>
-          <p style={say}>These days have the most room.</p>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
-            {free.map((d) => <GhostButton key={d.i} style={{ height: 44 }} onClick={() => move(d.i)}>{LONG[d.i]}{d.load ? "" : ", a rest day"}</GhostButton>)}
-          </div>
-        </>
-      )}
-      {typeof step === "object" && (
-        <>
-          <p style={say}>Done. {title} is on {LONG[step.to]}s now.</p>
-          <GhostButton style={{ marginTop: 14 }} onClick={() => { s.saveWeeklyPlan(step.was); setStep("open"); }}>Undo</GhostButton>
-        </>
-      )}
-      <div ref={end} />
-    </>
-  );
-}
-
-const lastDone = (grid: PlanGrid, row: PlanGrid["rows"][number]): Date | null => {
-  for (let i = row.cells.length - 1; i >= 0; i--) {
-    if (row.cells[i] !== "done") continue;
-    const d = new Date(grid.weeks[i].start);
-    d.setDate(d.getDate() + row.day);
-    return d;
-  }
-  return null;
-};
-
-/** Every planned session, week by week: filled is done, an open ring is missed, its icon is still to come. */
-function WeekGrid({ grid, focus }: { grid: PlanGrid; focus?: string }) {
-  const { routines } = usePeak().data;
-  const col = `minmax(84px, 1fr) repeat(${grid.weeks.length}, 48px)`;
-  return (
-    <div style={{ ...panelStyle, ...nums, position: "relative", padding: "14px 18px 14px 24px" }}>
-      <span aria-hidden style={{ position: "absolute", top: 8, bottom: 8, right: 18, width: 48, borderRadius: radius.lg, background: C.overlay }} />
-      <div style={{ position: "relative", display: "grid", gridTemplateColumns: col, alignItems: "center", fontSize: 13, color: C.inkDust }}>
-        <span />
-        {grid.weeks.map((w) => <span key={+w.start} style={{ textAlign: "center", lineHeight: "20px", color: w.now ? C.ink : C.inkDust, fontWeight: w.now ? 600 : 430 }}>{w.now ? "Now" : shortDate(localDayKey(w.start))}</span>)}
-        {grid.rows.map(({ item, cells }) => {
-          const on = !focus || focus === item.id;
-          return [
-            <span key={item.id} style={{ fontSize: 15, lineHeight: "20px", color: on ? C.ink : C.inkDust, fontWeight: focus === item.id ? 600 : 430 }}>{planItemText(item, routines).title}</span>,
-            ...cells.map((c, i) => (
-              <span key={`${item.id}${i}`} role="img" aria-label={c === "todo" ? "still to come" : c === "none" ? "before your plan" : c} style={{ display: "grid", placeItems: "center", height: 42 }}>
-                {c === "none" ? <span style={{ width: 8, height: 1.25, background: C.ghost }} /> : (
-                  <span style={{ display: "grid", placeItems: "center", width: 30, height: 30, boxSizing: "border-box", borderRadius: 15, background: c === "done" ? (on ? C.accent : C.easy) : c === "todo" ? C.overlay2 : "none", border: c === "missed" ? `1.5px solid ${C.ghost}` : "none", color: c === "todo" ? C.accent : on ? C.onAction : C.ink }}>
-                    {c === "done" ? <Icon name="check" size={17} stroke={2.2} /> : c === "todo" ? <Icon name={WORKOUT_ICON[item.type]} size={17} /> : null}
-                  </span>
-                )}
-              </span>
-            )),
-          ];
-        })}
-      </div>
     </div>
   );
 }
 
-// ── Answers ──────────────────────────────────────────────────────────────────
-function PlanAnswer({ now }: { now: Date }) {
-  const grid = planGrid(usePeak().data, now)!;
-  const past = grid.rows.flatMap((r) => r.cells).filter((c) => c === "done" || c === "missed");
-  const done = past.filter((c) => c === "done").length;
-  return (
-    <>
-      <p style={{ ...say, marginBottom: 18 }}>{!past.length ? "Too early to say." : done === past.length ? `Yes, all ${done} sessions.` : `${done / past.length >= 0.75 ? "Mostly." : "Not lately."} ${done} of the last ${past.length} sessions.`}</p>
-      <WeekGrid grid={grid} />
-    </>
-  );
-}
-
-function GainAnswer() {
-  const s = usePeak();
-  const weakest = testedLeaves(s.data).slice(0, 3);
-  return (
-    <>
-      <p style={{ ...say, marginBottom: 20 }}>Your lowest scores have the most room.</p>
-      <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
-        {weakest.map((ls) => <Opportunity key={ls.leafId} ls={ls} onRetest={BENCHMARK_BY_LEAF[ls.leafId] ? () => s.openTest(ls.leafId) : undefined} />)}
-      </div>
-    </>
-  );
-}
-
-/** High-value tests with a protocol that haven't been taken. */
-const untestedLeaves = (data: ReturnType<typeof usePeak>["data"]) =>
-  Object.keys(BENCHMARK_BY_LEAF).filter((id) => {
-    const leaf = LEAF_BY_ID[id];
-    return leaf && !leaf.deferred && isLeafEnabled(id) && data.leafScores[id]?.percentileRaw == null;
-  });
-
-function UntestedAnswer() {
-  const s = usePeak();
-  const all = untestedLeaves(s.data);
-  return (
-    <>
-      <p style={{ ...say, marginBottom: 10 }}>One result is enough for a rank.</p>
-      {all.slice(0, 5).map((id) => (
-        <Row key={id} style={{ minHeight: 50 }}>
-          <span style={{ flex: 1, minWidth: 0 }}>{LEAF_BY_ID[id].label}<span style={{ display: "block", fontSize: 14, lineHeight: "18px", color: C.inkDust }}>{DIM_META[LEAF_BY_ID[id].dimension].label}</span></span>
-          <GhostButton onClick={() => s.openTest(id)}>Test</GhostButton>
-        </Row>
-      ))}
-    </>
-  );
-}
-
-function ScoresAnswer() {
-  const { methodology } = usePeak().derived;
-  return (
-    <>
-      <p style={{ ...say, marginBottom: 20 }}>Your lifts are ranked against people who train, of your sex, height and age. Everything else is placed among everyone of your sex, height and age. These are the sources.</p>
-      <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>{methodology.map((n) => <Methodology key={n.distributionId} note={n} />)}</div>
-    </>
-  );
-}
-
-function LimiterAnswer({ limiter, opening }: { limiter: Limiter; opening?: boolean }) {
-  const s = usePeak();
-  if (limiter.kind === "none") {
-    return (
-      <>
-        <h2 style={lead}>I don't know you yet.</h2>
-        <p style={say}>Log a workout or take a test first.</p>
-      </>
-    );
-  }
-  const proj = limiter.kind === "weakest" ? toNextRank(s.data.leafScores[limiter.leafId]) : null;
-  return (
-    <>
-      {opening ? <h2 style={lead}>{verdictOf(limiter)}.</h2> : <p style={{ ...say, marginBottom: 18 }}>{verdictOf(limiter)}.</p>}
-      <LimiterPanel limiter={limiter} proj={proj} testedDimensions={computeHeadline(s.data.leafScores, s.data.eligibility).headline.testedDimensions} />
-    </>
-  );
-}
-
-// ── Limiter ──────────────────────────────────────────────────────────────────
-const shortDate = (at: string) =>
-  new Date(at.length === 10 ? `${at}T00:00` : at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-
-/** "Quads are", "Bench press 1RM is". */
-const be = (label: string) => (/[^s]s$/i.test(label) ? "are" : "is");
-
-function verdictOf(l: Exclude<Limiter, { kind: "none" }>): string {
-  switch (l.kind) {
-    case "adherence": return "Missed sessions are slowing you down";
-    case "coverage": return "I need one or two more tests";
-    case "weakest": return `${l.label} ${be(l.label)} your fastest way up`;
-  }
-}
-
-function LimiterPanel({ limiter: l, proj, testedDimensions }: {
-  limiter: Exclude<Limiter, { kind: "none" }>;
-  proj: Projection | null;
-  testedDimensions: number;
-}) {
-  let value: ReactNode, unit: ReactNode, chart: ReactNode, todo: string, when = "";
-
-  if (l.kind === "adherence") {
-    const full = l.weeks.length - 1;
-    value = <><span style={heroNum(44)}>{Math.round(l.rate * 100)}</span><span style={unitStyle}>%</span></>;
-    unit = `of planned sessions, last ${full === 1 ? "week" : `${full} weeks`}`;
-    chart = <DayColumns days={l.days} />;
-    todo = l.rate < 0.5 ? "Plan fewer days, and keep them." : "Keep every planned day this week.";
-  } else if (l.kind === "coverage") {
-    const left = Math.max(1, l.needed - l.tested);
-    value = <><span style={heroNum(44)}>{l.tested}</span><span style={unitStyle}>&nbsp;of {l.needed}</span></>;
-    unit = "tests done";
-    chart = (
-      <div style={{ display: "flex", gap: 6 }} aria-hidden>
-        {Array.from({ length: l.needed }, (_, i) => <span key={i} style={square(i < l.tested ? "done" : "missed", 32)} />)}
-      </div>
-    );
-    // The Peak Score also needs two different areas (engine MIN_HEADLINE_DIMENSIONS).
-    const area = testedDimensions === 1 ? ", in a different area" : "";
-    todo = `${left === 1 ? "One more test" : `${left} more tests`}${area} and you get an overall rank.`;
-  } else {
-    value = <><span style={heroNum(44)}>{l.score}</span><span style={unitStyle}>&nbsp;/ 100</span></>;
-    unit = <>rank <R g={gradeOf(l.score)} />, your lowest</>;
-    when = whenNext(l.score, proj!);
-    chart = <ScoreChart dots={l.history} />;
-    todo = "Train it for three or four weeks, then test again.";
-  }
-
-  return (
-    <>
-      <div style={panelStyle}>
-        <div>{value}</div>
-        <div style={{ fontSize: 15, color: C.inkDust, marginTop: 4 }}>{unit}</div>
-        <div style={{ marginTop: 20 }}>{chart}</div>
-        {when && <div style={{ ...labelStyle, ...nums, marginTop: 10 }}>{when}</div>}
-      </div>
-      <p style={{ ...say, marginTop: 18 }}>{todo}</p>
-    </>
-  );
-}
-
-/** Done is solid, missed or still to come is a ghost outline, today gets a coral ring. */
-function square(state: "done" | "missed" | "today", size: number): CSSProperties {
-  return {
-    width: size, height: size, borderRadius: radius.sm, boxSizing: "border-box", flexShrink: 0,
-    background: state === "done" ? C.ink : "transparent",
-    border: state === "done" ? "none" : `1px solid ${state === "today" ? C.accent : C.ghost}`,
-  };
-}
-
-/** 28 daily columns, a wider gap before each Monday. Rest days stay empty. */
-function DayColumns({ days }: { days: PlanDay[] }) {
-  const today = localDayKey();
-  const done = days.filter((d) => d.done).length;
-  const planned = days.filter((d) => d.planned).length;
-  return (
-    <div role="img" aria-label={`${done} of ${planned} planned days done in the last 28 days`}>
-      <div style={{ display: "flex", gap: 3, height: 88 }}>
-        {days.map((d, i) => {
-          const isToday = d.date === today;
-          return (
-            <span
-              key={d.date}
-              style={{
-                flex: 1, minWidth: 0, borderRadius: 2, boxSizing: "border-box",
-                marginLeft: i > 0 && new Date(`${d.date}T00:00`).getDay() === 1 ? 4 : 0,
-                background: d.done ? C.ink : "transparent",
-                border: isToday ? `1px solid ${C.accent}` : d.planned && !d.done ? `1px solid ${C.ghost}` : "none",
-              }}
-            />
-          );
-        })}
-      </div>
-      <div style={{ ...labelStyle, ...nums, display: "flex", justifyContent: "space-between", marginTop: 6 }}>
-        <span>{days.length > 0 && shortDate(days[0].date)}</span>
-        <span style={{ color: C.accent }}>Today</span>
-      </div>
-    </div>
-  );
-}
-
-/** Score history: dots and a line, the latest in coral, the next tier as a ghost target. */
-function ScoreChart({ dots }: { dots: ScoreDot[] }) {
-  const W = 318, H = 96, PAD = 6;
-  const scores = dots.map((d) => d.score);
-  const last = scores[scores.length - 1] ?? 0;
-  const next = nextGrade(last);
-  const target = next?.from ?? 100;
-  const lo = Math.max(0, Math.min(...scores, target) - 8);
-  const hi = Math.min(100, Math.max(...scores, target) + 4);
-  const t0 = Date.parse(dots[0]?.at ?? "");
-  const span = Date.parse(dots[dots.length - 1]?.at ?? "") - t0;
-  const x = (at: string) => (span > 0 ? PAD + ((Date.parse(at) - t0) / span) * (W - 2 * PAD) : W - PAD);
-  const y = (v: number) => PAD + 14 + (1 - (v - lo) / (hi - lo || 1)) * (H - 2 * PAD - 14);
-  const label = next ? `${next.g} starts at ${target}` : "The top, 100";
-  return (
-    <div>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`Score history ${scores.join(", ")}. ${label}.`} style={{ display: "block", overflow: "visible" }}>
-        <line x1={0} x2={W} y1={y(target)} y2={y(target)} stroke={C.ghost} strokeDasharray="3 3" />
-        <text x={0} y={y(target) - 5} fill={C.inkDust} fontSize={13}>{label}</text>
-        <polyline points={dots.map((d) => `${x(d.at)},${y(d.score)}`).join(" ")} fill="none" stroke={C.accent} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
-        {dots.map((d, i) => (
-          <circle key={d.at} cx={x(d.at)} cy={y(d.score)} r={i === dots.length - 1 ? 5.5 : 3.5} fill={i === dots.length - 1 ? "#fff" : C.accent} />
-        ))}
-      </svg>
-      <div style={{ ...labelStyle, ...nums, display: "flex", justifyContent: "space-between", marginTop: 6 }}>
-        <span>{dots.length > 1 && shortDate(dots[0].at)}</span>
-        <span>{dots.length > 0 && shortDate(dots[dots.length - 1].at)}</span>
-      </div>
-    </div>
-  );
-}
-
-function Opportunity({ ls, onRetest }: { ls: LeafScore; onRetest?: () => void }) {
-  const score = Math.round((ls.peakScore ?? 0) * 100);
-  const leaf = LEAF_BY_ID[ls.leafId];
-  return (
-    <div>
-      <div style={{ ...nums, display: "flex", alignItems: "baseline", gap: 10 }}>
-        <R g={gradeOf(score)} style={{ fontSize: 17 }} />
-        <span style={{ flex: 1, fontSize: 16, fontWeight: 600, color: C.ink }}>{leaf?.label ?? ls.leafId}</span>
-        <span style={{ fontSize: 19, fontWeight: 600, color: C.ink }}>{score}</span>
-      </div>
-      <div style={{ height: 6, margin: "10px 0 8px", borderRadius: 3, background: C.hair }}><div style={{ width: `${score}%`, height: 6, borderRadius: 3, background: heat(score) }} /></div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 36, ...nums, fontSize: 14, lineHeight: "19px", color: C.inkDust }}>
-        <span>{whenNext(score, toNextRank(ls))}</span>
-        {onRetest && <GhostButton style={{ flexShrink: 0 }} onClick={onRetest}>Re-test</GhostButton>}
-      </div>
-    </div>
-  );
-}
+// The seed data cites spec sections ("§5.4"); drop those from anything shown.
+const noRefs = (t: string) => t.replace(/\s*\(§[\d.]*\d\)|,\s*§[\d.]*\d|§[\d.]*\d\s*/g, "");
 
 function Methodology({ note }: { note: MethodologyNote }) {
   const line = { fontSize: 15, lineHeight: "22px", margin: "6px 0 0" } as const;
@@ -424,9 +89,7 @@ function Methodology({ note }: { note: MethodologyNote }) {
         {noRefs(note.dataSourceLabel)} <SourceTag provenance={note.provenance} />
       </div>
       {note.coldStartNote && <p style={{ ...line, color: C.caution }}>{noRefs(note.coldStartNote)}</p>}
-      {note.assumptions.map((a, i) => (
-        <p key={i} style={{ ...line, color: C.inkDust }}>{noRefs(a)}</p>
-      ))}
+      {note.assumptions.map((a, i) => <p key={i} style={{ ...line, color: C.inkDust }}>{noRefs(a)}</p>)}
     </div>
   );
 }

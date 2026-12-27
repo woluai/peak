@@ -1,10 +1,10 @@
 // Peak — HOME tab: your streak of weeks and this week's days, then the people you follow, or your own
 // workouts until you follow someone.
 import { usePeak } from "../store";
-import { SCREEN_STYLE, STICKY_TOP, contentPad } from "./layoutPresets";
+import { contentPad, screenStyle } from "./layoutPresets";
 import { C } from "../theme";
 import { GhostButton, nums } from "../components/ui";
-import { CoachButton, IconDisc, WORKOUT_ICON } from "../components/Icon";
+import { IconDisc, WORKOUT_ICON } from "../components/Icon";
 import { FeedList, PostEntry } from "../components/feed/FeedList";
 import { computeWeekStatus, weekStreak, type WeekDayStatus } from "../engine";
 import { planItemText } from "../engine/game";
@@ -17,19 +17,15 @@ export function Home() {
   const week = computeWeekStatus(data.weeklyPlan, data.sessions, now);
   const weeks = weekStreak(data, now);
   return (
-    <div style={SCREEN_STYLE}>
+    <div style={screenStyle(s.liveBar)}>
       <div style={contentPad()}>
         <h1 style={{ position: "absolute", width: 1, height: 1, margin: 0, overflow: "hidden", clipPath: "inset(50%)" }}>Home</h1>
-        <div style={{ position: "sticky", top: STICKY_TOP, zIndex: 3, height: 44, marginBottom: -44, display: "flex", justifyContent: "flex-end", pointerEvents: "none" }}>
-          <div style={{ pointerEvents: "auto" }}><CoachButton /></div>
-        </div>
 
-        {/* The right padding is the coach's room. */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 43px 0 0" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 0 0" }}>
           <Peak weeks={weeks} />
           <div style={{ flex: 1, minWidth: 0, display: "grid", gridTemplateColumns: "repeat(7, 1fr)" }}>
             {week.days.map((d) => {
-              // One icon a day, the lifting first; Train shows the rest of a full day.
+              // One icon a day, the lifting first; Today shows the rest of a full day.
               const logged = data.sessions.filter((x) => x.localDay === d.dateKey);
               const did = logged.find((x) => x.type === "Gym") ?? logged[0];
               const item = d.items.find((x) => x.type === "Gym") ?? d.items[0];
@@ -62,7 +58,7 @@ function Peak({ weeks }: { weeks: number }) {
   );
 }
 
-/** The day's letter over its disc, as on Train's week: coral done, teal planned, a dash for rest. */
+/** The day's letter over its disc, as on Today's week: coral done, teal planned, a dash for rest. */
 function Day({ d, type, title }: { d: WeekDayStatus; type?: WorkoutType; title?: string }) {
   const done = d.done || d.loggedSession;
   return (

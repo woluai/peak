@@ -1,7 +1,7 @@
 // Peak — the live workout: a full screen while you train, or a bar above the tabs when it's minimized.
 // It keeps running either way, and through a reload.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { usePeak, type ActiveSession as Session, type LiveExercise, type LiveSet } from "../store";
 import { C, radius } from "../theme";
 import { GhostButton, PrimaryButton, TitleInput, heroNum, labelStyle, nums } from "./ui";
@@ -16,7 +16,9 @@ import { afterSet, doneSets, hintsFor, lastTime, markName, secOf, setMarks, tall
 import { EXERCISE_BY_ID } from "../data/exercises";
 import { logKindOf } from "../data/exerciseCatalog";
 import { fmtClock } from "../units";
-import { Z_INDEX } from "../constants/ui";
+import { MuscleDisc } from "../viz/BodyMap";
+import { oneLine } from "./list";
+import { FLOATING, Z_INDEX, overTabs } from "../constants/ui";
 
 const OVER_MS = 5000;       // how long "Rest over" stays
 const WARMUP_REST = 60;     // at most, between warm-up sets
@@ -25,14 +27,14 @@ const MORE_REST = 30;
 const secondsTo = (at: number, now: number) => Math.max(0, Math.ceil((at - now) / 1000));
 const secondsSince = (iso: string, now: number) => Math.max(0, Math.floor((now - Date.parse(iso)) / 1000));
 
-/** What to do next, from the set ticked last: "Bench Press, set 3". */
-function nextUp(a: Session): string {
+/** What to do next, from the set ticked last: Bench Press, and "set 3". */
+function nextUp(a: Session): { name: string; set?: string; exerciseId?: string } {
   const from = a.exercises.find((e) => e.id === a.last?.exId) ?? a.exercises[0];
-  if (!from) return "Add an exercise";
+  if (!from) return { name: "Add an exercise" };
   const { next } = afterSet(a.exercises, from.id);
-  if (!next) return "All sets done";
+  if (!next) return { name: "All sets done" };
   const mark = setMarks(next.sets)[next.sets.findIndex((st) => !st.done)];
-  return `${EXERCISE_BY_ID[next.exerciseId]?.name ?? next.exerciseId}, ${markName(mark).replace(" ", "\u00a0")}`;
+  return { name: EXERCISE_BY_ID[next.exerciseId]?.name ?? next.exerciseId, set: markName(mark).replace(" ", "\u00a0"), exerciseId: next.exerciseId };
 }
 
 export function ActiveSession() {
@@ -126,7 +128,7 @@ function Live({ a }: { a: Session }) {
       </div>
 
       {resting
-        ? <RestBar ends={a.restEndsAt!} total={a.restSec ?? data.settings.restSec} next={nextUp(a)} onChange={(restEndsAt, restSec) => s.editActive((x) => ({ ...x, restEndsAt, restSec: restSec ?? x.restSec }))} />
+        ? <RestBar ends={a.restEndsAt!} total={a.restSec ?? data.settings.restSec} next={[nextUp(a).name, nextUp(a).set].filter(Boolean).join(", ")} onChange={(restEndsAt, restSec) => s.editActive((x) => ({ ...x, restEndsAt, restSec: restSec ?? x.restSec }))} />
         : <div style={{ flexShrink: 0, padding: "12px 24px max(30px, env(safe-area-inset-bottom))" }}>{finish}</div>}
 
       {a.timing && <EffortTimer a={a} onStop={stopped} />}
@@ -175,23 +177,28 @@ export function MiniSessionBar() {
   const show = !!a && !s.activeOpen;
   const now = useNow(show, 500);
   if (!show) return null;
-  const { done } = tally(a.exercises, s.data.unitSystem, null, true);
   const left = a.restEndsAt != null ? secondsTo(a.restEndsAt, now) : null;
-  return <MiniBar title={a.title || "Workout in progress"} onClick={() => s.set({ activeOpen: true })}
-    line={`${left == null ? fmtClock(secondsSince(a.startedAt, now)) : left ? `Rest ${fmtClock(left)}` : "Rest over"} · ${done} set${done === 1 ? "" : "s"} done`} />;
+  const { name, set, exerciseId } = nextUp(a);
+  const title = a.title || "Workout";
+  return <MiniBar name={name} line={set ? `${set[0].toUpperCase()}${set.slice(1)} next` : title} full={left == null ? 1 : left / Math.max(1, a.restSec ?? s.data.settings.restSec)}
+    clock={fmtClock(left ?? secondsSince(a.startedAt, now))} picture={<MuscleDisc ex={exerciseId ? EXERCISE_BY_ID[exerciseId] : undefined} />}
+    label={`Resume ${title}`} onClick={() => s.set({ activeOpen: true })} />;
 }
 
-export function MiniBar({ title, line, action = "Resume", onClick }: { title: string; line: string; action?: string; onClick: () => void }) {
+/** What's still running, over the tabs. The pale part is the rest that's left. */
+export function MiniBar({ name, line, clock, picture, full = 1, label, onClick }: { name: string; line: string; clock: string; picture: ReactNode; full?: number; label: string; onClick: () => void }) {
   return (
-    <button className="pk-press" onClick={onClick} style={{
-      position: "absolute", left: 12, right: 12, bottom: "calc(env(safe-area-inset-bottom) + 84px)", zIndex: Z_INDEX.miniBar, display: "flex", alignItems: "center", gap: 12, padding: "10px 14px",
-      borderRadius: radius.lg, border: "none", background: C.overlay, boxShadow: "0 12px 32px -12px rgba(0,0,0,0.7)", cursor: "pointer", textAlign: "left",
+    <button type="button" className="pk-press" aria-label={label} onClick={onClick} style={{
+      position: "absolute", left: 12, right: 12, bottom: overTabs(), zIndex: Z_INDEX.miniBar, display: "flex", alignItems: "center", gap: 12, height: 64, padding: "0 18px 0 10px",
+      border: "none", borderRadius: radius.card, overflow: "hidden", background: C.inkDust, color: C.ground, boxShadow: FLOATING, textAlign: "left", cursor: "pointer",
     }}>
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: "block", fontSize: 15, fontWeight: 600, color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</span>
-        <span style={{ ...nums, display: "block", fontSize: 14, lineHeight: "19px", color: C.inkDust }}>{line}</span>
+      <span aria-hidden className="pk-drain" style={{ position: "absolute", inset: 0, background: C.focus, transformOrigin: "left", transform: `scaleX(${Math.min(1, full)})`, transition: "transform .5s linear" }} />
+      <span aria-hidden style={{ position: "relative", flexShrink: 0 }}>{picture}</span>
+      <span style={{ position: "relative", flex: 1, minWidth: 0 }}>
+        <span style={{ ...oneLine, fontSize: 16, lineHeight: "20px", fontWeight: 600 }}>{name}</span>
+        <span style={{ ...nums, ...oneLine, fontSize: 14, lineHeight: "18px", color: C.field }}>{line}</span>
       </span>
-      <span style={{ fontSize: 15, fontWeight: 600, color: C.ink, flexShrink: 0 }}>{action}</span>
+      <span style={{ ...heroNum(26), position: "relative", flexShrink: 0, color: C.ground }}>{clock}</span>
     </button>
   );
 }

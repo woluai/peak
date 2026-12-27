@@ -13,16 +13,15 @@ retired: the current visual system is [`DESIGN.md`](DESIGN.md) (flat dark teal, 
 
 ## Features
 
-Four tabs, plus a coach you open from the top right of each:
+Four tabs:
 
 - **Home**: your streak of weeks, this week's days, and the people you follow (your own workouts until
   accounts exist).
-- **Train**: start a workout, log a past one, and your routines. With a goal and a weekly plan, the week by day
-  and each session with its own Start; neither is needed to log.
-- **Food**: what you ate today against your targets, meal by meal.
+- **Today**: two tiles, always in sight. **Train** has the week by day, the next session with its Start, your goal and your
+  last workouts; neither a plan nor a goal is needed to log. **Food** has what you ate against your targets, meal by meal.
+- **Coach**: a chat built on rules and your own numbers. A message can hold live components as well as words: a day's sessions, a day's food, goals, test scores and the plan's last five weeks (`src/screens/coachParts.tsx`). No model is called yet ([`docs/LATER.md`](docs/LATER.md)).
 - **You**: your rank, six stats on a spider graph, recovery, your weight and body fat with your goals for them, everything
   you've logged, your measurements, and settings.
-- **Coach**: a chat built on rules and your own numbers. No model is called yet ([`docs/LATER.md`](docs/LATER.md)).
 
 ### Logging
 
@@ -165,7 +164,7 @@ apps/peak/
 │   ├── types.ts, defaults.ts  # the stored document, and what a new user starts with
 │   ├── units.ts               # kg/lb, km/mi, durations
 │   ├── theme.ts, styles.css   # colour and type tokens; frame, responsive rules, keyframes
-│   ├── screens/               # Home, Train, Food, You, Coach, Onboarding
+│   ├── screens/               # Home, Today (Train, Food), Coach, You, Onboarding
 │   ├── components/            # pages and sheets; workout/ is the exercise card shared by live, past and routine
 │   ├── engine/                # everything worked out from the log: records, history, volume, ranks, plans, food
 │   ├── data/                  # exercises, muscles, benchmarks, foods, Hevy's CSV in and out, migrations

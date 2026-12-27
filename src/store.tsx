@@ -57,17 +57,20 @@ import type {
 import type { ExerciseDetailSpec } from "./engine/exerciseDetail";
 import { missedLately } from "./engine/weeklyPlan";
 import type { Post } from "./engine/feed";
+import type { Message } from "./screens/coachReplies";
 
 export type { LiveExercise, LiveSet, LogCardioInput, LogEntryInput, LogSetInput } from "./engine/workoutDraft";
 
 // ── Ephemeral view state (not persisted) ─────────────────────────────────────
-export type Tab = "home" | "train" | "food" | "you";
+export type Tab = "home" | "today" | "coach" | "you";
 
 export type UIState = {
   tab: Tab;
   youTab: "stats" | "workouts" | "exercises";
-  coachOpen: boolean;                // the coach chat
+  todayOn: "train" | "food";         // which of its two tiles the Today tab is on
+  planOpen: { id: string; day: string } | null;  // a planned session and its date, looked over before it starts (null = closed)
   coachSeen: boolean;                // opened since the app started, so no dot
+  coachChat: Message[];              // what's been said since then; empty until you say something
   selDimension: DimensionId | null;
   selLeaf: LeafId | null;
   selMuscle: string | null;          // SVG muscle key, for the body map
@@ -103,7 +106,7 @@ export type UIState = {
   muscles: { by: "workout" | "week" | "month"; id?: string } | null;  // the sets each muscle got, opened at one of them (null = closed)
   bodyOpen: boolean;                 // body weight and measurements over time
   measureOpen: boolean;              // the form to add some, over whatever asked for it
-  foodDay: string | null;            // the day the food tab is on; null is today, whichever day that is
+  foodDay: string | null;            // the day Food is on; null is today, whichever day that is
   foodAdd: MealId | null;            // adding to this meal (null = closed)
   foodEdit: string | null;           // the logged food whose amount is open
   foodPast: boolean;                 // average days, and their vitamins
@@ -117,8 +120,10 @@ export type UIState = {
 const INITIAL_UI: UIState = {
   tab: "home",
   youTab: "stats",
-  coachOpen: false,
+  todayOn: "train",
+  planOpen: null,
   coachSeen: false,
+  coachChat: [],
   selDimension: null,
   selLeaf: null,
   selMuscle: null,
@@ -228,6 +233,7 @@ export type PeakStore = UIState & {
   coachNews: boolean;                // the coach noticed something you haven't opened yet
   following: Post[];                 // people you follow; empty until accounts exist
   activeSession: ActiveSession | null;
+  liveBar: boolean;                  // a workout or a run is going, minimized to a bar above the tabs
   undo: Undo | null;                 // the last change that can be taken back
   undoLast: () => void;
   clearUndo: () => void;
@@ -451,7 +457,7 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
         return { ...d, sessions: newestFirst([{ ...session, award }, ...d.sessions]) };
       });
       // What it moved is news today; an older one just opens.
-      set({ logOpen: false, logPreset: null, ...(localDay === localDayKey() ? { tab: "train", finishedId: id } : { sessionDetailId: id }) });
+      set({ logOpen: false, logPreset: null, ...(localDay === localDayKey() ? { tab: "today", todayOn: "train", finishedId: id } : { sessionDetailId: id }) });
     };
 
     const startSession: PeakStore["startSession"] = (opts) => {
@@ -494,9 +500,10 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
       data,
       hydrated,
       derived,
-      coachNews: !ui.coachSeen && !!missedLately(data, new Date()),
+      coachNews: !ui.coachSeen && ui.tab !== "coach" && !!missedLately(data, new Date()),
       following: demo?.following ?? [],
       activeSession,
+      liveBar: (!!activeSession && !ui.activeOpen) || (!!activeRun && !ui.runOpen),
       recorder,
       activeRun,
       openRun,
@@ -533,7 +540,7 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
       offerUndo: (text, back) => setUndo({ text, back }),
       saveFailed: failed.data || failed.active,
       set,
-      go: (tab) => set({ tab }),
+      go: (tab) => set(tab === "coach" ? { tab, coachSeen: true } : { tab }),
       selectDimension: (id) => set({ selDimension: id }),
       selectLeaf: (id) => set({ selLeaf: id }),
       selectMuscle: (id) => set({ selMuscle: id }),

@@ -7,13 +7,16 @@ import type { CSSProperties } from "react";
 import { ANIMATIONS } from "../constants/ui";
 
 /** The scrolling screen shell: fixed top offset + bottom nav clearance + enter anim. */
-export const SCREEN_STYLE: CSSProperties = {
+const SCREEN_STYLE: CSSProperties = {
   position: "absolute",
   inset: 0,
   overflowY: "auto",
-  padding: "58px 0 104px",
+  padding: "58px 0 112px",
   animation: `scrIn ${ANIMATIONS.screenIn}`,
 };
+
+/** The same, with room at the end for the live bar. */
+export const screenStyle = (liveBar: boolean): CSSProperties => (liveBar ? { ...SCREEN_STYLE, paddingBottom: 184 } : SCREEN_STYLE);
 
 /** Horizontal content gutter: 24px page padding (DESIGN.md → Layout); Onboarding uses 22. */
 export const contentPad = (x = 24): CSSProperties => ({ padding: `0 ${x}px` });

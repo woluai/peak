@@ -3,11 +3,11 @@ import { StatusBar } from "./components/StatusBar";
 import { BottomNav } from "./components/BottomNav";
 import { Onboarding } from "./screens/Onboarding";
 import { Home } from "./screens/Home";
-import { Train } from "./screens/Train";
-import { Food } from "./screens/Food";
+import { Today } from "./screens/Today";
 import { You } from "./screens/You";
 import { Coach } from "./screens/Coach";
 import { BenchmarkSheet, GoalSheet } from "./components/Sheets";
+import { PlannedPage } from "./components/PlannedPage";
 import { StartWorkout } from "./components/SessionStart";
 import { Library } from "./components/ExercisePickerModal";
 import { History } from "./components/History";
@@ -32,7 +32,7 @@ import { AddFood, EditFood } from "./components/food/AddFood";
 import { FoodPast } from "./components/food/FoodPast";
 import { FoodTargets } from "./components/food/FoodTargets";
 import { UndoBar } from "./components/list";
-import { Z_INDEX } from "./constants/ui";
+import { Z_INDEX, overTabs } from "./constants/ui";
 
 function Screens() {
   const { tab, data } = usePeak();
@@ -40,10 +40,10 @@ function Screens() {
   switch (tab) {
     case "home":
       return <Home />;
-    case "train":
-      return <Train />;
-    case "food":
-      return <Food />;
+    case "today":
+      return <Today />;
+    case "coach":
+      return <Coach />;
     case "you":
       return <You />;
   }
@@ -71,7 +71,7 @@ export function Screen() {
       <MiniSessionBar />
       <MiniRunBar />
       <BottomNav />
-      <Coach />
+      <PlannedPage />
       <ActiveSession />
       <RunScreen />
       <SessionDetail />
@@ -94,7 +94,7 @@ export function Screen() {
 /** Over everything: a way to take back the last change, and a warning when nothing can be saved. */
 function Bars() {
   const s = usePeak();
-  const bottom = (s.activeSession && !s.activeOpen) || (s.activeRun && !s.runOpen) ? 152 : 104;
+  const bottom = overTabs(s.liveBar);
   if (s.saveFailed && s.undo) return <UndoBar text={`${s.undo.text}, but not saved: storage here is full.`} onUndo={s.undoLast} bottom={bottom} z={Z_INDEX.modal} />;
   if (s.saveFailed && !s.settingsOpen) return <UndoBar text="Not saved: storage is full" action="Back up" onUndo={() => s.set({ settingsOpen: true })} bottom={bottom} z={Z_INDEX.modal} />;
   return <UndoBar key={s.undo?.text} text={s.undo?.text ?? null} onUndo={s.undoLast} onGone={s.clearUndo} bottom={bottom} z={Z_INDEX.modal} />;

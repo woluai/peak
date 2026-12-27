@@ -1,98 +1,79 @@
-// Peak — TRAIN tab: the main goal and how it's going, this week by day, and each of the
-// chosen day's sessions with its own Start. A day can hold several.
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { usePeak, type ActiveSession } from "../store";
-import { SCREEN_STYLE, STICKY_TOP, contentPad } from "./layoutPresets";
+// Peak — Today, on Train: the chosen day's sessions with the next one large, the main goal and how it's going,
+// the muscles this week got sets for, and the workouts before it.
+import { useMemo, type ReactNode } from "react";
+import { usePeak } from "../store";
 import { C, radius } from "../theme";
-import { GhostButton, PrimaryButton, Section, h2Style, heroNum, nums, panelStyle, proseStyle } from "../components/ui";
-import { Check, goalName, objectiveText, points, testGap, testValue, weeksText } from "../components/game";
-import { CoachButton, Icon, IconButton, IconDisc, WORKOUT_ICON, type IconName } from "../components/Icon";
-import { EllipsisMenu } from "../components/Menu";
-import { Picture } from "../components/feed/FeedList";
+import { GhostButton, PrimaryButton, Section, cardStyle, h2Style, heroNum, nums } from "../components/ui";
+import { goalName, points, testGap, testValue, weeksText } from "../components/game";
+import { Icon, IconButton, IconDisc, WORKOUT_ICON, type IconName } from "../components/Icon";
+import { ArtTile, Figure, artOfSession, hasFigure } from "../components/Art";
+import { LinkRow, RowText, plain } from "../components/list";
 import { BodyLoad } from "../components/feed/visuals";
 import { MusclesThisWeek } from "../components/Muscles";
-import { count, figKm, figMin, figPace, joinFig } from "../components/feed/format";
-import { computeWeekStatus, matchItems, type WeekDayStatus } from "../engine";
-import { activityNoun, routineMuscles } from "../engine/sessionDetail";
-import { doneSets } from "../engine/workoutDraft";
-import { buildFeed, sessionMinutes, type SessionItem } from "../engine/feed";
+import { usePlanned } from "../components/PlannedPage";
+import { count, figKm, figMin, fmtShort, heroOf, joinFig } from "../components/feed/format";
+import type { Day, Planned } from "../engine/today";
+import { buildFeed, keyToDate, sessionMinutes, type SessionItem } from "../engine/feed";
+import { addDays } from "../engine/food";
 import { aboutWhen, bodyMeasureOf, goalCourse, goalLadder, type GoalCourse, type GoalLadder } from "../engine/goalLadder";
-import { findRoutine, isMet, objectivesFor, planFacts, planItemText } from "../engine/game";
-import { EXERCISE_BY_ID } from "../data/exercises";
-import type { GoalV3, Session, UnitSystem, WeeklyPlanItem } from "../types";
+import { localDayKey } from "../utils/date";
+import type { GoalV3, Session, UnitSystem } from "../types";
 
-const dayName = (key: string) => new Date(`${key}T00:00`).toLocaleDateString("en-US", { weekday: "long" });
+const PAST = 4; // workouts listed; the rest are on You
 
-export function Train() {
-  const s = usePeak();
-  const { data } = s;
-  const now = new Date();
-  const week = computeWeekStatus(data.weeklyPlan, data.sessions, now);
-  const [picked, setPicked] = useState<number | null>(null); // null = today, so it moves on at midnight
+export function Train({ day, hasPlan }: { day: Day; hasPlan: boolean }) {
+  const s = usePeak(), { data } = s;
+  const now = new Date(), today = localDayKey(now);
   const [lead, ...others] = data.goals.filter((g) => g.state !== "achieved");
+  const feed = useFeed();
 
-  const days = week.days.map((d) => sessionsOf(d, data.sessions, !!data.weeklyPlan?.completions.includes(d.dateKey)));
-  const planned = days.flatMap((d) => d.items);
-  const day = week.days[picked ?? week.todayIndex];
-  const shown = days[picked ?? week.todayIndex];
-  const tickable = !day.isRest && !day.loggedSession && (day.isPast || day.isToday);
+  const busy = !!(s.activeSession || s.activeRun);
+  const isLive = (x: Planned) => (x.item.routineId ? s.activeSession?.routineId === x.item.routineId : !!x.item.title && (s.activeSession ?? s.activeRun)?.title === x.item.title);
+  const waiting = day.planned.filter((x) => !x.done);
+  // The one that's running, else the lifting: it's what most people open this for.
+  const next = waiting.find(isLive) ?? waiting.find((x) => x.item.type === "Gym") ?? waiting[0];
+  const rest = day.planned.filter((x) => x !== next);
+  const past = data.sessions.filter((x) => x.localDay !== day.dateKey && x.localDay <= today).slice(0, PAST);
+
   const start = () => s.set({ startOpen: true });
   const logPast = () => s.set({ logOpen: true, logPreset: day.isPast ? { type: "Gym", title: "", day: day.dateKey } : null });
-  const run: Quiet[] = s.recorder && !s.activeSession && !s.activeRun ? [["run", "Run", "Record a run", () => s.openRun()]] : [];
-  const past: Quiet = ["plus", "Past workout", "Log a past workout", logPast];
-  const done = planned.filter((x) => x.done).length;
+  const run: Quiet[] = s.recorder ? [["run", "Run", "Record a run", () => s.openRun()]] : [];
+  const older: Quiet = ["plus", "Past workout", "Log a past workout", logPast];
 
   return (
-    <div style={SCREEN_STYLE}>
-      <div style={contentPad()}>
-        <TopBar title={lead ? goalName(lead, data.unitSystem) : "Train"} onTitle={lead && (() => s.set({ goalDetailId: lead.id }))} />
-        {lead && <LeadGoal goal={lead} now={now} />}
+    <>
+      <div aria-live="polite" style={{ display: "grid", gap: 10 }}>
+        {next && <UpNext key={next.item.id} planned={next} day={day} onOther={day.isToday && !busy ? start : undefined} />}
+        <SessionsCard planned={rest} day={day} feed={feed} />
+        {hasPlan && !day.planned.length && !day.extra.length && <div style={{ ...cardStyle, padding: "18px 20px", fontWeight: 600 }}>Rest day</div>}
+      </div>
 
-        {week.hasPlan ? (
+      {hasPlan
+        ? day.isToday && !busy && !next && <QuietPair top={10} items={[...run, ["gym", "Workout", "Start a workout", start], ...(run.length ? [] : [older])]} />
+        : (
           <>
-            <Section name="This week" top={30} aside={<>
-              <span role="img" aria-label={`${done} of ${planned.length} done`}>{done} of {planned.length}</span>
-              <IconButton name="edit" size={20} label="Edit your week" onClick={() => s.openPlanEditor()} />
-              <EllipsisMenu label="Week options" actions={[
-                ...(tickable ? [{ label: day.done ? "Undo done" : "Did this elsewhere", onClick: () => s.toggleDayDone(day.dateKey) }] : []),
-                { label: "Log a past workout", onClick: logPast },
-              ]} />
-            </>}>
-              <div style={weekRow}>
-                {week.days.map((d, i) => <DayButton key={d.dateKey} d={d} got={days[i]} on={d === day} onClick={() => setPicked(i)} />)}
-              </div>
-            </Section>
-
-            <div aria-live="polite">
-              {shown.items.map((x) => <PlannedSession key={x.item.id} {...x} day={day} first={x === shown.items.find((y) => !y.done)} />)}
-              {shown.extra.map((x) => <DoneSession key={x.id} session={x} title={x.title} />)}
-              {!shown.items.length && !shown.extra.length && <p style={{ ...proseStyle, marginTop: 20 }}>Rest day</p>}
-            </div>
-
-            <QuietPair top={24} items={[...run, ["gym", "Workout", "Start a workout", start], ...(run.length ? [] : [past])]} />
-          </>
-        ) : (
-          <>
-            <PrimaryButton style={{ marginTop: lead ? 24 : 12 }} onClick={start}>Start workout</PrimaryButton>
-            <QuietPair top={8} items={[...run, past]} />
-            <div style={{ ...weekRow, marginTop: 36, marginBottom: 12 }}>
-              {week.days.map((d, i) => <DayButton key={d.dateKey} d={d} got={days[i]} />)}
-            </div>
-            <GhostButton style={{ width: "100%", height: 48 }} onClick={() => s.openPlanEditor()}>Plan your week</GhostButton>
+            {!busy && <PrimaryButton style={{ marginTop: day.extra.length ? 10 : 0 }} onClick={start}>Start workout</PrimaryButton>}
+            <QuietPair top={8} items={[...(busy ? [] : run), older]} />
+            <GhostButton style={{ width: "100%", height: 48, marginTop: 8 }} onClick={() => s.openPlanEditor()}>Plan your week</GhostButton>
           </>
         )}
 
-        <MusclesThisWeek />
+      {lead && <div style={{ marginTop: 10 }}><LeadGoal goal={lead} now={now} /></div>}
+      <MusclesThisWeek />
 
-        <Section name="Goals" top={32} aside={<IconButton name="plus" label="New goal" onClick={() => s.set({ goalOpen: "strength" })} />}>
-          {others.map((g) => <GoalRow key={g.id} goal={g} now={now} />)}
+      {past.length > 0 && (
+        <Section name="Past workouts" top={26} inset aside={<IconButton name="plus" label="Log a past workout" onClick={logPast} />}>
+          <div style={cardStyle}>{past.map((x, i) => <PastRow key={x.id} session={x} item={feed.get(x.id)} today={today} line={i > 0} />)}</div>
         </Section>
-      </div>
-    </div>
+      )}
+
+      <Section name={lead ? "More goals" : "Goals"} top={26} inset aside={<IconButton name="plus" label="New goal" onClick={() => s.set({ goalOpen: "strength" })} />}>
+        {others.length > 0 && <div style={cardStyle}>{others.map((g, i) => <GoalRow key={g.id} goal={g} now={now} line={i > 0} />)}</div>}
+      </Section>
+      {hasPlan && <div style={{ marginTop: 8, padding: "0 10px" }}><LinkRow onClick={() => s.openPlanEditor()}>Edit your week</LinkRow></div>}
+    </>
   );
 }
-
-const weekRow: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", margin: "-4px -10px 0" };
 
 type Quiet = [icon: IconName, word: string, label: string, onClick: () => void];
 /** The ways to start or log something that today's sessions don't cover. */
@@ -106,18 +87,118 @@ const QuietPair = ({ items, top }: { items: Quiet[]; top: number }) => (
   </div>
 );
 
-/** The bar that stays at the top while the page scrolls. */
-export function TopBar({ title, onTitle, children }: { title: string; onTitle?: () => void; children?: ReactNode }) {
+// ── Sessions ────────────────────────────────────────────────────────────────
+type Feed = Map<string, SessionItem>;
+export function useFeed(): Feed {
+  const { data } = usePeak();
+  return useMemo(() => new Map(buildFeed(data, new Date()).flatMap((x) => (x.kind === "session" ? [[x.id, x] as const] : []))), [data]);
+}
+
+/** Sessions of a day as rows: planned ones with their Start, finished ones ticked. The coach's chat shows it too. */
+export const SessionsCard = ({ planned, day, feed }: { planned: Planned[]; day: Day; feed: Feed }) => (planned.length + day.extra.length > 0 ? (
+  <div style={cardStyle}>
+    {planned.map((x, i) => (x.session
+      ? <DoneRow key={x.item.id} session={x.session} item={feed.get(x.session.id)} title={x.item.title} line={i > 0} />
+      : <PlannedRow key={x.item.id} planned={x} day={day} line={i > 0} />))}
+    {day.extra.map((x, i) => <DoneRow key={x.id} session={x} item={feed.get(x.id)} title={x.title} line={planned.length + i > 0} />)}
+  </div>
+) : null);
+
+/** The session to do next: what it is, and one button. Pressing the rest of it shows what's in it. */
+function UpNext({ planned, day, onOther }: { planned: Planned; day: Day; onOther?: () => void }) {
+  const s = usePeak();
+  const { title, facts, art, muscles, word, go } = usePlanned(planned, day);
   return (
-    <div style={{ position: "sticky", top: STICKY_TOP, zIndex: 2, display: "flex", alignItems: "center", gap: 12, margin: "0 -24px", padding: "2px 24px 4px", background: C.ground }}>
-      <h1 style={{ ...h2Style, flex: 1, minWidth: 0 }}>
-        {onTitle ? <button onClick={onTitle} style={{ font: "inherit", letterSpacing: "inherit", color: "inherit", padding: 0, border: "none", background: "none", textAlign: "left", cursor: "pointer" }}>{title}</button> : title}
-      </h1>
-      {children}
-      <CoachButton />
-    </div>
+    <section style={{ ...cardStyle, padding: "0 16px" }}>
+      <button type="button" className="pk-press" aria-label={`${title}${facts ? `, ${facts}` : ""}. See what's in it`} onClick={() => s.set({ planOpen: { id: planned.item.id, day: day.dateKey } })}
+        style={{ ...plain, position: "relative", display: "block", width: "100%", height: 164, padding: "20px 0 0 4px" }}>
+        <span aria-hidden style={{ position: "absolute", right: 0, top: 10, width: 188, height: 148, display: "flex", alignItems: "center", justifyContent: "flex-end" }}>
+          {hasFigure(art) ? <Figure of={art} style={{ width: 188, height: 148, objectPosition: "right center" }} /> : muscles.length ? <BodyLoad muscles={muscles} w={72} /> : <IconDisc name={WORKOUT_ICON[art.type]} size={104} />}
+        </span>
+        <span style={{ position: "relative", display: "block", maxWidth: 164 }}>
+          <span style={{ ...h2Style, display: "block" }}>{title}</span>
+          <span style={{ ...nums, display: "block", marginTop: 2, fontSize: 15, lineHeight: "20px", color: C.inkDust }}>{facts.split(" · ").map((x) => <span key={x} style={{ display: "block" }}>{x}</span>)}</span>
+        </span>
+      </button>
+      {go && (day.isToday ? <PrimaryButton onClick={go}>{word}</PrimaryButton> : <GhostButton style={{ width: "100%", height: 48 }} onClick={go}>{word}</GhostButton>)}
+      {onOther
+        ? <button type="button" className="pk-press" onClick={onOther} style={{ ...plain, display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", height: 52, padding: "0 4px", fontSize: 15, fontWeight: 560 }}>Pick another<span style={{ color: C.inkWorn }}><Icon name="right" size={20} /></span></button>
+        : go && <div style={{ height: 16 }} />}
+    </section>
   );
 }
+
+/** One workout in a card's list: its drawing, two lines, and what's at the end of it. */
+const WorkoutRow = ({ art, title, sub, end, line, label, onClick }: { art: ReactNode; title: string; sub: ReactNode; end?: ReactNode; line: boolean; label?: string; onClick: () => void }) => (
+  <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 12, paddingRight: 16 }}>
+    {line && <span aria-hidden style={{ position: "absolute", top: 0, left: 82, right: 0, height: 1, background: C.hair }} />}
+    <button type="button" className="pk-press" aria-label={label} onClick={onClick} style={{ ...plain, flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 14, padding: "10px 0 10px 12px" }}>
+      {art}<RowText title={title} sub={sub} />
+    </button>
+    {end}
+  </div>
+);
+
+function PlannedRow({ planned, day, line }: { planned: Planned; day: Day; line: boolean }) {
+  const s = usePeak();
+  const { title, facts, art, word, go } = usePlanned(planned, day);
+  return <WorkoutRow art={<ArtTile of={art} />} title={title} sub={planned.done ? "Marked done" : facts} line={line} onClick={() => s.set({ planOpen: { id: planned.item.id, day: day.dateKey } })}
+    end={planned.done ? <DoneDisc /> : go && <GhostButton style={{ height: 40, padding: "0 16px" }} onClick={go}>{word}</GhostButton>} />;
+}
+
+const DoneDisc = () => <span role="img" aria-label="Done" style={{ flexShrink: 0 }}><IconDisc name="check" size={30} done /></span>;
+
+const factsOf = (session: Session, item: SessionItem | undefined, sys: UnitSystem): string => {
+  const minutes = sessionMinutes(session), { totalSets = 0, totalDistanceKm = 0 } = item?.summary ?? {};
+  return [minutes > 0 && joinFig(figMin(minutes)), totalSets > 0 && count(totalSets, "set"), totalDistanceKm > 0 && joinFig(figKm(totalDistanceKm, sys))].filter(Boolean).join(" · ") || "Logged";
+};
+
+/** A finished session: pressing it opens what it moved. */
+function DoneRow({ session, item, title, line }: { session: Session; item?: SessionItem; title: string; line: boolean }) {
+  const s = usePeak(), facts = factsOf(session, item, s.data.unitSystem);
+  return <WorkoutRow art={<ArtTile of={artOfSession(session)} />} title={title} sub={facts} line={line} label={`${title}, done, ${facts}. See what moved`} end={<DoneDisc />} onClick={() => s.set({ finishedId: session.id })} />;
+}
+
+/** An earlier one, with its best set or its distance. The arrow means that beat something. */
+function PastRow({ session, item, today, line }: { session: Session; item?: SessionItem; today: string; line: boolean }) {
+  const s = usePeak(), sys = s.data.unitSystem;
+  const minutes = sessionMinutes(session), hero = item && heroOf(item, sys);
+  const day = session.localDay, when = day === today ? "Today" : day === addDays(today, -1) ? "Yesterday" : day > addDays(today, -7) ? dayName(day) : fmtShort(keyToDate(day));
+  return <WorkoutRow art={<ArtTile of={artOfSession(session)} />} title={session.title} sub={[when, minutes > 0 && joinFig(figMin(minutes))].filter(Boolean).join(" · ")} line={line} onClick={() => s.set({ sessionDetailId: session.id })}
+    end={hero && (
+      <span style={{ ...nums, display: "flex", alignItems: "center", gap: 4, flexShrink: 0, fontSize: 14 }}>
+        {item.best && <span role="img" aria-label="A best" style={{ color: C.accent }}><Icon name="up" size={16} stroke={1.9} /></span>}{joinFig(hero.fig)}
+      </span>
+    )} />;
+}
+
+// ── The week ────────────────────────────────────────────────────────────────
+export const dayName = (key: string) => keyToDate(key).toLocaleDateString("en-US", { weekday: "long" });
+
+/** Each day's sessions as discs: coral done, teal planned, a dash for rest. */
+export const TrainWeek = ({ days, on, onPick }: { days: Day[]; on: Day; onPick: (i: number) => void }) => (
+  <>{days.map((d, i) => {
+    const all = [...d.planned.map((x) => ({ id: x.item.id, type: x.item.type, title: x.item.title, done: x.done })), ...d.extra.map((x) => ({ id: x.id, type: x.type, title: x.title, done: true }))];
+    const few = all.length > 2 ? all.slice(0, 1) : all, size = all.length > 1 ? 22 : 36;
+    return (
+      <DayColumn key={d.dateKey} letter={d.dayLetter} today={d.isToday} on={d === on} onClick={() => onPick(i)}
+        label={`${dayName(d.dateKey)}${d.isToday ? ", today" : ""}: ${all.map((x) => `${x.title}${x.done ? ", done" : ""}`).join("; ") || "rest"}`}>
+        {few.map((x) => <IconDisc key={x.id} name={WORKOUT_ICON[x.type]} size={size} done={x.done} on={d === on} />)}
+        {all.length > 2 && <span style={{ ...nums, fontSize: 13, fontWeight: 600 }}>+{all.length - 1}</span>}
+        {!all.length && <span style={{ width: 8, height: 1.25, background: C.ghost }} />}
+      </DayColumn>
+    );
+  })}</>
+);
+
+/** One day of the strip at the top, on either tile. */
+export const DayColumn = ({ letter, today, on, disabled, label, onClick, children }: { letter: string; today: boolean; on: boolean; disabled?: boolean; label: string; onClick: () => void; children: ReactNode }) => (
+  <button type="button" onClick={onClick} disabled={disabled} aria-pressed={on} aria-label={label}
+    style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, minWidth: 0, padding: "6px 0", border: "none", borderRadius: radius.lg, background: on ? C.field : "none", color: today || on ? C.ink : C.inkDust, cursor: disabled ? "default" : "pointer" }}>
+    <span style={{ fontSize: 13, lineHeight: "18px", fontWeight: today ? 700 : 430 }}>{letter}</span>
+    <span style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 2, height: 36 }}>{children}</span>
+  </button>
+);
 
 /** "late Mar", "mid-Dec". */
 const shortWhen = (w: NonNullable<GoalLadder["window"]>) => aboutWhen(w).replace(/([A-Z][a-z]{2})[a-z]*$/, "$1");
@@ -126,18 +207,19 @@ const shortWhen = (w: NonNullable<GoalLadder["window"]>) => aboutWhen(w).replace
 const toGo = (...x: Parameters<typeof testGap>) => `${testGap(...x).replace(/^(\d+:\d+) min$/, "$1")} to go`;
 
 // ── The goal ────────────────────────────────────────────────────────────────
-function LeadGoal({ goal, now }: { goal: GoalV3; now: Date }) {
+export function LeadGoal({ goal, now }: { goal: GoalV3; now: Date }) {
   const s = usePeak(), sys = s.data.unitSystem;
   const ladder = goalLadder(goal, s.data, now);
   const course = useMemo(() => goalCourse(goal, s.data), [goal, s.data]);
   const body = bodyMeasureOf(goal);
   const under = course ? (course.progress < 1 ? toGo(course.leafId, course.current, course.target, sys) : "Reached") : body ? "Add a weigh-in" : ladder.target != null ? `Going for ${ladder.target} / 100` : null;
   return (
-    <button onClick={() => s.set({ goalDetailId: goal.id })} aria-label={`${goalName(goal, sys)}, open the goal`} style={{ display: "block", width: "calc(100% + 48px)", margin: "10px -24px 0", padding: 0, border: "none", background: "none", color: C.ink, textAlign: "left", cursor: "pointer" }}>
+    <button type="button" className="pk-press" onClick={() => s.set({ goalDetailId: goal.id })} aria-label={`${goalName(goal, sys)}, open the goal`} style={{ ...plain, ...cardStyle, display: "block", width: "100%" }}>
+      <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "14px 14px 0 22px", fontSize: 16, lineHeight: "24px", fontWeight: 600 }}>{goalName(goal, sys)}<span style={{ color: C.inkWorn }}><Icon name="right" size={20} /></span></span>
       {course && course.points.length > 1
         ? <Course course={course} ladder={ladder} now={now} sys={sys} />
         : (
-          <span style={{ ...panelStyle, display: "block", margin: 0 }}>
+          <span style={{ display: "block", padding: "8px 22px 16px" }}>
             <span style={{ ...heroNum(34), display: "block", lineHeight: "42px" }}>{course ? testValue(course.leafId, course.current, sys) : ladder.current != null ? `${ladder.current} / 100` : body ? "Not measured" : "Not tested"}</span>
             {under && <span style={{ ...nums, fontSize: 15, color: C.inkDust }}>{under}</span>}
           </span>
@@ -178,7 +260,7 @@ function Course({ course: { leafId, points, current, target }, ladder, now, sys 
     : null;
   const said = `${testValue(leafId, current, sys)} now, going for ${goal}${ladder.window ? `, likely ${aboutWhen(ladder.window)}` : when ? `, ${when.toLowerCase()}${ladder.healthy && ladder.status !== "no_trend" && ladder.status !== "too_far" ? " at a healthy pace" : ""}` : ""}`;
   return (
-    <svg viewBox={`0 0 ${W} 204`} width="100%" role="img" aria-label={said} style={{ display: "block", ...nums }}>
+    <svg viewBox={`0 16 ${W} 188`} width="100%" role="img" aria-label={said} style={{ display: "block", ...nums }}>
       <rect width={W} height={204} fill={C.panel} />
       {band && <rect x={RIGHT - band / 2} y={falls ? 92 : TOP} width={band} height={BASE - (falls ? 92 : TOP)} fill={C.overlay} />}
       <path d={`M${line}L${xLast} ${BASE}L${x(t0)} ${BASE}Z`} fill={C.overlay} />
@@ -206,7 +288,7 @@ function Course({ course: { leafId, points, current, target }, ladder, now, sys 
   );
 }
 
-function GoalRow({ goal, now }: { goal: GoalV3; now: Date }) {
+export function GoalRow({ goal, now, line: ruled }: { goal: GoalV3; now: Date; line: boolean }) {
   const s = usePeak();
   const sys = s.data.unitSystem;
   const ladder = goalLadder(goal, s.data, now);
@@ -218,7 +300,7 @@ function GoalRow({ goal, now }: { goal: GoalV3; now: Date }) {
     : !course && ladder.current == null ? (bodyMeasureOf(goal) ? "Not measured" : "Not tested")
     : [course ? toGo(course.leafId, course.current, course.target, sys) : ladder.target != null && `${points(ladder.target - ladder.current!)} to go`, when].filter(Boolean).join(" · ");
   return (
-    <button className="pk-press" onClick={() => s.set({ goalDetailId: goal.id })} style={{ display: "block", width: "100%", padding: "6px 0 12px", border: "none", background: "none", color: C.ink, textAlign: "left", cursor: "pointer" }}>
+    <button className="pk-press" onClick={() => s.set({ goalDetailId: goal.id })} style={{ display: "block", width: "100%", padding: "12px 20px 14px", border: "none", borderTop: ruled ? `1px solid ${C.hair}` : "none", background: "none", color: C.ink, textAlign: "left", cursor: "pointer" }}>
       <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
         <span style={{ fontSize: 16, fontWeight: 560 }}>{goalName(goal, sys)}</span>
         <span style={{ ...nums, fontSize: 19, fontWeight: 600 }}>{value}</span>
@@ -228,172 +310,5 @@ function GoalRow({ goal, now }: { goal: GoalV3; now: Date }) {
       </span>
       <span style={{ ...nums, fontSize: 15, color: C.inkDust }}>{line}</span>
     </button>
-  );
-}
-
-// ── The week ────────────────────────────────────────────────────────────────
-type Got = { items: { item: WeeklyPlanItem; session: Session | null; done: boolean }[]; extra: Session[] };
-/** What a day asked for beside what was logged on it, plus anything extra. */
-function sessionsOf(d: WeekDayStatus, all: Session[], ticked: boolean): Got {
-  const logged = all.filter((x) => x.localDay === d.dateKey).reverse(); // oldest first
-  const hits = matchItems(d.items, logged);
-  return {
-    items: d.items.map((item, i) => ({ item, session: hits[i], done: !!hits[i] || ticked })),
-    extra: logged.filter((x) => !hits.includes(x)),
-  };
-}
-
-/** A day's column. Without a week to look into it is only a picture. */
-function DayButton({ d, got, on, onClick }: { d: WeekDayStatus; got: Got; on?: boolean; onClick?: () => void }) {
-  const said = [...got.items.map((x) => `${x.item.title}${x.done ? ", done" : ""}`), ...got.extra.map((x) => `${x.title}, done`)].join("; ") || "rest";
-  const Tag = onClick ? "button" : "div";
-  return (
-    <Tag
-      onClick={onClick}
-      role={onClick ? undefined : "img"}
-      aria-pressed={on}
-      aria-label={`${dayName(d.dateKey)} ${Number(d.dateKey.slice(8))}: ${said}`}
-      style={{ ...nums, display: "flex", flexDirection: "column", alignItems: "center", minHeight: onClick ? 112 : undefined, padding: "8px 0", borderRadius: radius.lg, border: "none", background: on ? C.field : "none", color: d.isToday || on ? C.ink : C.inkDust, cursor: onClick ? "pointer" : undefined }}
-    >
-      <span style={{ fontSize: 13, lineHeight: "18px", fontWeight: 430 }}>{d.dayLetter}</span>
-      <span style={{ marginBottom: 8, fontSize: 15, lineHeight: "20px", fontWeight: d.isToday ? 700 : 560 }}>{Number(d.dateKey.slice(8))}</span>
-      <span style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-        {got.items.map((x) => <IconDisc key={x.item.id} name={WORKOUT_ICON[x.item.type]} done={x.done} on={on} />)}
-        {got.extra.map((x) => <IconDisc key={x.id} name={WORKOUT_ICON[x.type]} done />)}
-        {said === "rest" && <span style={{ width: 8, height: 1.25, marginTop: 17, background: C.ghost }} />}
-      </span>
-    </Tag>
-  );
-}
-
-// ── One session ─────────────────────────────────────────────────────────────
-const SessionHead = ({ title, sub, children }: { title: string; sub: ReactNode; children?: ReactNode }) => (
-  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 22 }}>
-    <div style={{ minWidth: 0 }}>
-      <h2 style={{ margin: 0, fontSize: 20, lineHeight: "26px", fontWeight: 600, letterSpacing: "-0.01em", color: C.ink }}>{title}</h2>
-      <div style={{ ...nums, fontSize: 15, lineHeight: "22px", color: C.inkDust }}>{sub}</div>
-    </div>
-    {children}
-  </div>
-);
-
-function PlannedSession({ item, session, done, day, first }: Got["items"][number] & { day: WeekDayStatus; first: boolean }) {
-  const s = usePeak();
-  const { data } = s;
-  const { title, detail } = planItemText(item, data.routines);
-  if (session) return <DoneSession session={session} title={title} />;
-
-  const running = !!s.activeRun && s.activeRun.title === title;
-  const records = item.type === "Cardio" && !!s.recorder && /^(run|walk)$/.test(activityNoun(title));
-  const live = s.activeSession && (item.routineId ? s.activeSession.routineId === item.routineId : s.activeSession.title === title) ? s.activeSession : null;
-  const usual = usualMinutes(data.sessions, item, title);
-  const sub = [planFacts(detail), !/min|\bh\b/.test(detail ?? "") && usual && joinFig(figMin(usual))].filter(Boolean).join(" · ");
-  const word = live || running ? "Resume" : item.type === "Gym" || records ? "Start" : "Log it";
-  // A day you missed can still be started; the ones to come wait their turn.
-  const go = () => s.startItem(item, day.isPast ? day.dateKey : undefined);
-  const button = done || !(day.isToday || day.isPast) || (s.activeSession && !live) || (s.activeRun && !running) ? null : (
-    first && day.isToday
-      ? <PrimaryButton inline onClick={go}>{word}</PrimaryButton>
-      : <GhostButton style={{ height: 40, padding: "0 18px" }} onClick={go}>{word}</GhostButton>
-  );
-  return (
-    <section>
-      <SessionHead title={title} sub={done ? "Marked done" : sub}>{done ? <DoneDisc /> : button}</SessionHead>
-      {item.type === "Gym" ? <LiftPicture item={item} live={live} /> : <RunPicture title={title} detail={detail} day={day} />}
-    </section>
-  );
-}
-
-const usualMinutes = (sessions: Session[], item: WeeklyPlanItem, title: string): number | null => {
-  const same = sessions.filter((x) => (item.routineId ? x.programId === item.routineId : x.title === title)).slice(0, 5).map(sessionMinutes).filter((m) => m > 0);
-  return same.length ? Math.round(same.reduce((a, b) => a + b, 0) / same.length) : null;
-};
-
-const picture: CSSProperties = { ...panelStyle, marginTop: 14 };
-
-/** What to beat in a routine, ticking itself off as sets are logged, beside the muscles it loads. */
-function LiftPicture({ item, live }: { item: WeeklyPlanItem; live: ActiveSession | null }) {
-  const { data } = usePeak();
-  const sys = data.unitSystem;
-  const routine = findRoutine(item.routineId, data.routines);
-  if (!routine) return null;
-  const goals = objectivesFor(routine, data.sessions, sys);
-  const more = routine.exercises.length - goals.length;
-  return (
-    <div style={{ ...picture, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 18 }}>
-      <ul aria-label="To beat" style={{ ...nums, flex: 1, minWidth: 0, margin: 0, padding: 0, listStyle: "none" }}>
-        {goals.map((o) => (
-          <li key={o.exerciseId} style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 44 }}>
-            {live && <Check on={isMet(o, doneSets(live.exercises, o.exerciseId, sys))} size={20} />}
-            <span style={{ minWidth: 0 }}>
-              <span style={{ display: "block", fontSize: 14, lineHeight: "19px", fontWeight: 560, color: C.ink }}>{EXERCISE_BY_ID[o.exerciseId]?.name ?? o.exerciseId}</span>
-              <span style={{ display: "block", fontSize: 13, lineHeight: "17px", color: C.inkDust }}>{objectiveText(o, sys)}</span>
-            </span>
-          </li>
-        ))}
-        {more > 0 && <li aria-label={`${more} more`} style={{ marginTop: 4, fontSize: 13, lineHeight: "18px", color: C.inkDust }}>+{more}</li>}
-      </ul>
-      <BodyLoad muscles={routineMuscles(routine)} w={58} />
-    </div>
-  );
-}
-
-/** Repeats drawn as repeats. Any other run shows your last few of the same kind, with the
- *  planned distance as an outline when the plan names one. */
-function RunPicture({ title, detail, day }: { title: string; detail?: string; day: WeekDayStatus }) {
-  const { data } = usePeak();
-  const reps = /(\d+)\s*[×x]\s*(\d+\s*(?:km|mi|min|m|s)\b)/i.exec(detail ?? "");
-  if (reps && Number(reps[1]) <= 20) {
-    const n = Number(reps[1]);
-    return (
-      <div role="img" aria-label={`${n} times ${reps[2]}, easy in between`} style={picture}>
-        <div style={{ display: "flex", alignItems: "flex-end", gap: 4, height: 84 }}>
-          {Array.from({ length: n }, (_, i) => [
-            i > 0 && <span key={`e${i}`} style={{ flex: 1, height: 18, borderRadius: 3, background: C.easy }} />,
-            <span key={i} style={{ flex: 2, height: "100%", borderRadius: 4, background: C.accent }} />,
-          ])}
-        </div>
-      </div>
-    );
-  }
-  const sys = data.unitSystem;
-  const runs = data.sessions
-    .filter((x) => x.title.toLowerCase() === title.toLowerCase() && x.cardio?.[0]?.distance && x.localDay < day.dateKey)
-    .slice(0, 5).reverse()
-    .map((x) => ({ id: x.id, at: x.createdAt, km: x.cardio![0].distance!.value, min: x.cardio![0].duration.value }));
-  if (!runs.length) return null;
-  const goal = Number(/([\d.]+)\s*km/i.exec(detail ?? "")?.[1]) || null;
-  const max = Math.max(...runs.map((r) => r.km), goal ?? 0);
-  const col = (key: string, top: string, low: string, h: number, next?: boolean) => (
-    <div key={key} style={{ ...nums, flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, fontSize: 13, lineHeight: "18px", color: next ? C.ink : C.inkDust, fontWeight: next ? 600 : 430 }}>
-      {top}
-      <div style={{ width: "100%", height: Math.max(6, h * 84), borderRadius: 4, boxSizing: "border-box", background: next ? "none" : C.easy, border: next ? `2px dashed ${C.accent}` : "none" }} />
-      {low}
-    </div>
-  );
-  return (
-    <div style={{ ...picture, display: "flex", alignItems: "flex-end", gap: 8 }}>
-      {runs.map((r) => col(r.id, figKm(r.km, sys).value, joinFig(figPace((r.min * 60) / r.km, sys)).split("\u00a0")[0], r.km / max))}
-      {goal && col("goal", figKm(goal, sys).value, day.isToday ? "Today" : day.dayShort, goal / max, true)}
-    </div>
-  );
-}
-
-const DoneDisc = () => <span role="img" aria-label="Done"><IconDisc name="check" done /></span>;
-
-/** A finished session: what it took and what you did. Pressing it opens the result. */
-function DoneSession({ session, title }: { session: Session; title: string }) {
-  const s = usePeak();
-  const { data } = s;
-  const item = useMemo(() => buildFeed(data, new Date()).find((x): x is SessionItem => x.kind === "session" && x.id === session.id)!, [data, session.id]);
-  const minutes = sessionMinutes(session);
-  const facts = [minutes > 0 && joinFig(figMin(minutes)), item.summary.totalSets > 0 && count(item.summary.totalSets, "set"), item.summary.totalDistanceKm > 0 && joinFig(figKm(item.summary.totalDistanceKm, data.unitSystem))].filter(Boolean).join(" · ") || "Logged";
-  return (
-    <section onClick={() => s.set({ finishedId: session.id })} style={{ cursor: "pointer" }}>
-      <SessionHead title={title} sub={facts}>
-        <button type="button" className="pk-press" aria-label={`${title}, done, ${facts}. See what moved`} style={{ display: "flex", padding: 0, border: "none", borderRadius: 17, background: "none", cursor: "pointer" }}><IconDisc name="check" done /></button>
-      </SessionHead>
-      <div style={{ marginTop: 14 }}><Picture item={item} sys={data.unitSystem} /></div>
-    </section>
   );
 }

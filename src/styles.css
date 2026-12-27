@@ -197,6 +197,7 @@ input[type="number"] {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .pk-drain { transition: none !important; }
   .pk-reveal-letter,
   .pk-reveal-text,
   .pk-reveal-more,

@@ -436,11 +436,14 @@ export function Dot({ color, size = 6 }: { color: string; size?: number }) {
   return <span style={{ width: size, height: size, borderRadius: size / 2, background: color, display: "inline-block", flexShrink: 0 }} />;
 }
 
-/** A group: its name, and beside it one short fact or one icon to press. Set apart by space, not a card. */
-export function Section({ name, aside, top = 40, children }: { name: ReactNode; aside?: ReactNode; top?: number; children: ReactNode }) {
+/** The surface of a card on Today: a workout, the meals, a goal. Rows inside it are parted by a hairline, never by more cards. */
+export const cardStyle: CSSProperties = { borderRadius: radius.card, background: C.panel, overflow: "hidden" };
+
+/** A group: its name, and beside it one short fact or one icon to press. `inset` lines the name up with what's inside a card under it. */
+export function Section({ name, aside, top = 40, inset, children }: { name: ReactNode; aside?: ReactNode; top?: number; inset?: boolean; children: ReactNode }) {
   return (
     <section style={{ marginTop: top }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 14 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: inset ? 10 : 14, padding: inset ? "0 10px" : undefined }}>
         <h2 style={{ margin: 0, fontSize: 16, lineHeight: "24px", fontWeight: 600, color: C.ink }}>{name}</h2>
         {aside != null && <span style={{ ...nums, display: "flex", alignItems: "center", gap: 18, fontSize: 14, color: C.inkWorn }}>{aside}</span>}
       </div>

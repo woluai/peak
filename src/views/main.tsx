@@ -23,8 +23,8 @@ function perform(root: HTMLElement, step: Step) {
     [...[...root.querySelectorAll('[role="dialog"]')].reverse(), root].flatMap((el) => [...el.querySelectorAll("button")]).find(label)?.click();
     return;
   }
-  const input = root.querySelector<HTMLInputElement>(step[0]);
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, step[1]);
+  const input = root.querySelector<HTMLInputElement | HTMLTextAreaElement>(step[0]);
+  Object.getOwnPropertyDescriptor((input instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement).prototype, "value")!.set!.call(input, step[1]);
   input?.dispatchEvent(new Event("input", { bubbles: true }));
 }
 

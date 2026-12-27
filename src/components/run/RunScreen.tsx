@@ -6,7 +6,7 @@ import { usePeak, type ActiveRun, type RunPlan } from "../../store";
 import { C, radius } from "../../theme";
 import { GhostButton, PrimaryButton, Sheet, heroNum, labelStyle, nums, proseStyle, unitStyle } from "../ui";
 import { Choice, Menu, MenuItem } from "../Menu";
-import { Icon } from "../Icon";
+import { Icon, IconDisc } from "../Icon";
 import { MiniBar } from "../ActiveSession";
 import { figFar, figMin, figPace, joinFig, type Figure } from "../feed/format";
 import { LEAD_MS } from "../workout/EffortTimer";
@@ -248,5 +248,7 @@ export function MiniRunBar() {
   const show = !!s.activeRun && !s.runOpen;
   const { m, sec, paused, seen } = useLive(show);
   if (!show) return null;
-  return <MiniBar title={s.activeRun!.title || cap(s.activeRun!.activity)} line={!seen ? "\u00a0" : `${joinFig(figFar(m, s.data.unitSystem))} · ${fmtClock(sec)}${paused ? " · paused" : ""}`} action={paused ? "Resume" : "Open"} onClick={() => s.openRun()} />;
+  const title = s.activeRun!.title || cap(s.activeRun!.activity);
+  return <MiniBar name={title} line={!seen ? "\u00a0" : `${joinFig(figFar(m, s.data.unitSystem))}${paused ? " · paused" : ""}`} clock={seen ? fmtClock(sec) : ""}
+    picture={<IconDisc name="run" size={44} />} label={`${paused ? "Resume" : "Open"} ${title}`} onClick={() => s.openRun()} />;
 }

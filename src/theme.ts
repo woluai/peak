@@ -56,8 +56,8 @@ export const C = {
 export const sans = "'Archivo', -apple-system, system-ui, sans-serif";
 export const mono = sans;
 
-// Corners: 8 cells, 12 buttons and rows, 14 selected areas, 24 sheets.
-export const radius = { sm: 8, md: 12, lg: 14, xl: 14, xxl: 24, pill: 30 } as const;
+// Corners: 8 cells, 12 buttons and rows, 14 selected areas, 20 cards, 24 sheets.
+export const radius = { sm: 8, md: 12, lg: 14, xl: 14, card: 20, xxl: 24, pill: 30 } as const;
 
 // Nothing glows. These stay callable so old call sites compile, but draw nothing.
 export const glow = {
