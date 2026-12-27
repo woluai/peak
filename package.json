@@ -13,6 +13,7 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
+    "icons": "sh scripts/icons.sh",
     "ios:init": "tauri ios init --ci && cp src-tauri/icons/ios/* src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/",
     "ios:dev": "tauri ios dev",
     "android:init": "tauri android init",

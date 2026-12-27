@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="1024" height="1024">
+  <!-- The climb: Windows and Linux. On iPhone the corners are filled with the same teal and iOS rounds them. -->
+  <rect width="512" height="512" rx="115" fill="#0B212D"/>
+  <g><mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#fff"/><path d="M104 362L256 154" stroke="#000" stroke-width="124" stroke-linecap="round"/>
+    </mask>
+    <g fill="none" stroke-width="84" stroke-linecap="round">
+      <g mask="url(#gap)"><path stroke="#F1F6F5" d="M256 154L408 362"/></g>
+      <path stroke="#FA8D64" d="M104 362L256 154"/>
+    </g></g>
+</svg>
