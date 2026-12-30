@@ -696,7 +696,7 @@ export type Food = {
   per100: Nutrients;                      // in 100 g
   portions: [label: string, g: number][]; // the usual one first
   plain?: boolean;                        // a staple, first in a search
-  unweighed?: boolean;                    // nobody said what a serving weighs, so it's written down as 100 g and grams aren't offered
+  unweighed?: boolean;                    // nobody said what a serving weighs, so its g only stand in (100, or its mL) and grams aren't offered
 };
 
 /** One food, eaten. What was in it is kept with it, so correcting a food never rewrites the past. */

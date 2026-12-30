@@ -26,6 +26,9 @@ let list: Promise<Food[]> | undefined;
 export const loadFoods = (): Promise<Food[]> =>
   (list ??= import("./foods.txt?raw").then((m) => parseFoods(m.default)).catch((e) => { list = undefined; throw e; }));
 
+/** The ones kept with your data, so yours to correct: made by you or from a photo, or a packaged one. */
+export const isOwn = (f: Food): boolean => /^(own|off)[._]/.test(f.id);
+
 // ── Search ───────────────────────────────────────────────────────────────────
 const words = (s: string): string[] => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[a-z0-9%]+/g) ?? [];
 const single = (w: string): string => (w.length > 3 ? w.replace(/([^s])s$/, "$1") : w); // "eggs" finds "egg"

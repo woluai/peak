@@ -26,6 +26,28 @@ test("a name that matches isn't enough when the numbers are another food's", () 
   expect(fried.food.per100.kcal).toBe(350);
 });
 
+test("a label's numbers stay as they are, for a photo too, and its product keeps its name", () => {
+  const label = { name: "Rice, white, cooked", g: 200, kcal: 280, protein: 6, carbs: 60, fat: 1, fiber: 1, stated: true, serving: "1 pouch (100 g)", servings: 2, iron: 2, vitC: -1, sodium: 9e9 };
+  const [{ food, amount, stated }] = read([label])!;
+  expect(stated).toBe(true);
+  expect(food).toMatchObject({ name: label.name, portions: [["1 pouch (100 g)", 100]] });
+  expect(food.per100).toEqual({ kcal: 140, protein: 3, carbs: 30, fat: 0.5, fiber: 0.5, iron: 1 }); // nothing filled in from the list's rice
+  expect(food.unweighed).toBeUndefined();
+  expect(eat(food, amount, "2026-12-26", "dinner")).toMatchObject({ g: 200, portion: [2, "1 pouch (100 g)"], kcal: 280, protein: 6, carbs: 60, fat: 1 });
+  // The same packet another day is the same food.
+  expect(readPhoto(JSON.stringify({ foods: [label] }), [food])![0].food).toBe(food);
+  expect(read([label, label])!.map((x) => x.amount)).toEqual([{ g: 400, portion: [4, "1 pouch (100 g)"] }]);
+});
+
+test("a drink measured in mL offers no grams, and one of your foods only stands in for the same product", () => {
+  const drink = { name: "Core Power Elite, strawberry", g: 414, kcal: 230, protein: 42, carbs: 9, fat: 3.5, stated: true, serving: "1 bottle (414 mL)", servings: 1 };
+  const [{ food }] = read([drink])!;
+  expect(food.unweighed).toBe(true);
+  const guess = (name: string) => readPhoto(JSON.stringify({ foods: [{ ...drink, name, stated: false }] }), [food])![0].food;
+  expect(guess("Core Power, strawberry")).not.toBe(food);
+  expect(guess("Core Power Elite strawberry")).toBe(food);
+});
+
 test("what can't be right is left out, and the same food twice is one row", () => {
   expect(read([{ ...STEW, g: 0 }, { ...STEW, g: 5000 }, { ...STEW, kcal: 9000 }, { ...STEW, protein: 500 }, { ...STEW, fat: undefined }, { ...STEW, name: " " }, null, 3])).toEqual([]);
   expect(read([RICE, RICE])!.map((x) => x.amount.g)).toEqual([400]);

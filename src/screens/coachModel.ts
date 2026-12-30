@@ -5,7 +5,8 @@ import { setsLine } from "../components/feed/format";
 import type { Attached } from "../components/Composer";
 import { DIM_META, LEAF_BY_ID } from "../data/capabilityTree";
 import { EXERCISE_BY_ID } from "../data/exercises";
-import { FORM, HOW, readPhoto } from "../data/photo";
+import { NUTRIENTS } from "../data/foods";
+import { FORM, HOW, readPhoto, type Seen } from "../data/photo";
 import { computeRecovery, liftRanks } from "../engine";
 import { addDays, MEALS, amountText, macrosIn, mealAt, targetsOf, totals } from "../engine/food";
 import { STATS, gradeOf, planItemText, standing, testStanding } from "../engine/game";
@@ -55,9 +56,9 @@ Food to add
 This is for food they ate or are about to eat: they say so, or they send a photo of food without a word. A photo can be of anything. When it isn't food, or they only ask something about the food, answer them as usual, without JSON.
 To estimate it for their log, write one short sentence, then this JSON on its own line, and nothing after it:
 {"meal":"breakfast"|"lunch"|"dinner"|"snacks",${FORM}}
-Peak shows it as a card with the amounts and the sum, where they correct it and add it to today. So don't repeat its numbers, and never say it's logged. If they also asked something, answer that in the sentence.
+Peak shows it as a card with the amounts and the sum, where they correct it and add it to today. So don't write calories or nutrients in the sentence, from a label or in a correction either, and never say it's logged or that the card is right now. If they also asked something, answer that in the sentence.
 - Leave "meal" out unless they said which one.
-- What they say about the food counts for more than how it looks. When they correct an estimate or add to it, send the whole JSON again: the new card takes the old one's place, so it needs everything in it.
+- What they say about the food counts for more than how it looks. When they correct an estimate or add to it, send the whole JSON again: the new card takes the old one's place, so it needs everything in it. Change the numbers in it to what they or the label said; a different product gets its own name and its own numbers, not the old card's.
 - Food that's already under "Food today" in the log has been added. Don't send it again; to change it, they tap it under Today, Food.
 ${HOW}
 - If no photo reached you or you can't open it, say so, without JSON. Never guess at what's in one.
@@ -120,9 +121,11 @@ type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { u
 export type ModelMessage = { role: "system" | "user" | "assistant"; content: string | Part[] };
 
 /** Food to add goes back as it came, with what they corrected, so "it was two slices" has something to go on. */
-const foodsOf = ({ seen, meal }: Extract<Show, { show: "add" }>): string => JSON.stringify({ meal, foods: seen.filter((x) => !x.off).map(({ food, amount: { g } }) => {
-  const has = macrosIn(food.per100, g);
-  return { name: food.name, g: Math.round(g), kcal: Math.round(has.kcal), protein: Math.round(has.protein), carbs: Math.round(has.carbs), fat: Math.round(has.fat) };
+const foodsOf = ({ seen, meal }: Extract<Show, { show: "add" }>): string => JSON.stringify({ meal, foods: seen.filter((x) => !x.off).map(({ food, amount: { g, portion }, stated }) => {
+  const tenth = (v: number) => Math.round(v * 10) / 10;
+  // All of a label goes back, or the next card would lose what isn't in the usual five.
+  const has = NUTRIENTS.slice(0, stated ? undefined : 5).flatMap(([id]) => (food.per100[id] == null ? [] : [[id, stated ? Math.round(food.per100[id]! * g) / 100 : tenth((food.per100[id]! * g) / 100)]]));
+  return { name: food.name, g: tenth(g), ...Object.fromEntries(has), ...(stated && { stated, ...(portion && { serving: portion[1], servings: Math.round(portion[0] * 100) / 100 }) }) };
 }) });
 const tagOf = (x: Show): string => x.show === "add" ? foodsOf(x) : `[${[x.show, ..."ids" in x ? x.ids : "day" in x ? [x.day] : x.item ? [x.item] : []].join(" ")}]`;
 const spoken = (m: Message): string => m.say.map((x) => (typeof x === "string" ? x : tagOf(x))).join("\n\n");
@@ -179,10 +182,27 @@ const DAY = /^\d{4}-\d\d-\d\d$/;
 /** Where food to add starts, or the ``` some put before it. */
 const FOODS = /(?:```\w*\s*)?\{|```\w*\s*$/;
 
+const QUOTED = /(\d[\d,]*(?:\.\d+)?)\s*(?:(k?cal(?:orie)?s?)\b|g(?:rams?)?\s+(?:of\s+)?(protein|carb|fat|fib))|\b(protein|carb(?:ohydrate)?s?|fat|fib(?:er|re)|calories)\s*(?:is|:|of)?\s*(\d[\d,]*(?:\.\d+)?)/gi;
+/** The words beside food to add, without a sentence that gives it other calories or macros than its card: the card is what gets
+ *  logged. A sentence about the day or a target is left alone, as are numbers for the amount, one portion, 100 g or the sum. */
+function agreeing(words: string, seen: Seen[]): string {
+  const rows = seen.flatMap(({ food: { per100, portions }, amount }) => [amount.g, 100, ...portions.map((p) => p[1])].map((g) => ({ ...macrosIn(per100, g), fiber: per100.fiber == null ? null : (per100.fiber * g) / 100 })));
+  rows.push({ ...totals(seen.map(({ food, amount }) => macrosIn(food.per100, amount.g))), fiber: null });
+  const wrong = (sentence: string) => !/\b(left|today|day|daily|target|goal|remaining|so far)\b/i.test(sentence) && [...sentence.matchAll(QUOTED)].some(([, before, kcal, of, named, after]) => {
+    const what = (kcal ?? of ?? named)?.toLowerCase(), said = Number((before ?? after)?.replace(/,/g, ""));
+    if (!what) return false;
+    const id = /cal/.test(what) ? "kcal" : what.startsWith("fib") ? "fiber" : what.startsWith("carb") ? "carbs" : what === "fat" ? "fat" : "protein";
+    const has = rows.flatMap((r) => (r[id] == null ? [] : [r[id]]));
+    return has.length > 0 && !has.some((v) => Math.abs(v - said) <= (id === "kcal" ? 1 : 0.5));
+  });
+  return words.replace(/[^\n]+?(?:[.!?:](?=\s|$)|\n|$)\s*/g, (sentence) => (wrong(sentence) ? "" : sentence));
+}
+
 /** Its answer as words and components, also while it's still being written. A tag for something that isn't there is dropped.
- *  `foods` is every food there is, given once the answer is whole: until then food to add is kept out of sight. */
-export function readAnswer(all: string, data: PeakData, now: Date, foods?: Food[]): Pick<Message, "say" | "choices"> {
-  const at = all.search(FOODS), json = at < 0 ? "" : all.slice(at), seen = foods && json.includes("{") ? readPhoto(json, foods) : null;
+ *  `foods` is every food there is, given once the answer is whole: until then food to add is kept out of sight. `before` is
+ *  what's on the card it may be correcting. */
+export function readAnswer(all: string, data: PeakData, now: Date, foods?: Food[], before?: Seen[]): Pick<Message, "say" | "choices"> {
+  const at = all.search(FOODS), json = at < 0 ? "" : all.slice(at), seen = foods && json.includes("{") ? readPhoto(json, foods, before) : null;
   const text = at < 0 ? all : all.slice(0, at) + (seen ? `\n\n${json.slice(json.lastIndexOf("}") + 1).replace(/^\s*```/, "")}` : "");
   const say: Message["say"] = [], choices: Choice[] = [];
   const days = data.weeklyPlan?.days ?? [];
@@ -201,7 +221,7 @@ export function readAnswer(all: string, data: PeakData, now: Date, foods?: Food[
     if (i % 3 === 0) {
       // Markdown shows up now and then whatever it's told.
       const words = x.replace(/\*\*|^#+ +/gm, "").replace(/^[ \t]*[-*•] +/gm, "• ").split(/\n\s*\n/).map((p) => p.trim());
-      say.push(...words.filter((p) => /[\p{L}\p{N}]/u.test(p)));
+      say.push(...(seen?.length ? words.map((p) => agreeing(p, seen).trim()) : words).filter((p) => /[\p{L}\p{N}]/u.test(p)));
     } else if (i % 3 === 1) {
       const args = all[i + 1].split(/[\s,]+/).filter(Boolean);
       if (x !== "move") { const part = show(x, args); if (part) say.push(part); return; }
