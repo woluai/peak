@@ -1,0 +1,580 @@
+{
+  "app_id": "peak",
+  "endpoint_url": null,
+  "actions": {
+    "overview": {
+      "spec": {
+        "id": "overview",
+        "description": "The person's training at a glance: weekly plan, goals, food targets, latest body measurement, and when Peak last copied its data.",
+        "effect": "read",
+        "params": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "created_at_ms": 0,
+      "updated_at_ms": 0
+    },
+    "workouts": {
+      "spec": {
+        "id": "workouts",
+        "description": "Workouts logged from one day to another, newest first, with every set. Weights carry their unit.",
+        "effect": "read",
+        "params": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "description": "The person's own calendar day, YYYY-MM-DD"
+            },
+            "to": {
+              "type": "string",
+              "description": "The last day. Leave out for one day."
+            }
+          },
+          "required": [
+            "from"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "created_at_ms": 0,
+      "updated_at_ms": 0
+    },
+    "food": {
+      "spec": {
+        "id": "food",
+        "description": "Food logged from one day to another, with each day's totals.",
+        "effect": "read",
+        "params": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "description": "The person's own calendar day, YYYY-MM-DD"
+            },
+            "to": {
+              "type": "string",
+              "description": "The last day. Leave out for one day."
+            }
+          },
+          "required": [
+            "from"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "created_at_ms": 0,
+      "updated_at_ms": 0
+    },
+    "measurements": {
+      "spec": {
+        "id": "measurements",
+        "description": "Body measurements from one day to another, newest first: weight in kg, fat in percent, the rest in cm.",
+        "effect": "read",
+        "params": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "description": "The person's own calendar day, YYYY-MM-DD"
+            },
+            "to": {
+              "type": "string",
+              "description": "The last day. Leave out for one day."
+            }
+          },
+          "required": [
+            "from"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "created_at_ms": 0,
+      "updated_at_ms": 0
+    },
+    "logFood": {
+      "spec": {
+        "id": "logFood",
+        "description": "Log what the person ate on a day. Estimate the amounts when they aren't given, and say that you did.",
+        "effect": "edit",
+        "params": {
+          "type": "object",
+          "properties": {
+            "day": {
+              "type": "string",
+              "description": "The person's own calendar day, YYYY-MM-DD"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "meal": {
+                    "type": "string",
+                    "enum": [
+                      "breakfast",
+                      "lunch",
+                      "dinner",
+                      "snacks"
+                    ]
+                  },
+                  "kcal": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 20000
+                  },
+                  "protein": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2000,
+                    "description": "grams"
+                  },
+                  "carbs": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2000,
+                    "description": "grams"
+                  },
+                  "fat": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 2000,
+                    "description": "grams"
+                  },
+                  "g": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 20000,
+                    "description": "What it weighed in grams. Leave out when not known."
+                  }
+                },
+                "required": [
+                  "name",
+                  "meal",
+                  "kcal",
+                  "protein",
+                  "carbs",
+                  "fat"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 50
+            }
+          },
+          "required": [
+            "day",
+            "items"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "created_at_ms": 0,
+      "updated_at_ms": 0
+    },
+    "updateFood": {
+      "spec": {
+        "id": "updateFood",
+        "description": "Change a food that is already logged. Get its id from `food`.",
+        "effect": "edit",
+        "params": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "day": {
+              "type": "string",
+              "description": "The person's own calendar day, YYYY-MM-DD"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "meal": {
+              "type": "string",
+              "enum": [
+                "breakfast",
+                "lunch",
+                "dinner",
+                "snacks"
+              ]
+            },
+            "kcal": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 20000
+            },
+            "protein": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2000,
+              "description": "grams"
+            },
+            "carbs": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2000,
+              "description": "grams"
+            },
+            "fat": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2000,
+              "description": "grams"
+            },
+            "g": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 20000,
+              "description": "What it weighed in grams. Leave out when not known."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "created_at_ms": 0,
+      "updated_at_ms": 0
+    },
+    "logMeasurement": {
+      "spec": {
+        "id": "logMeasurement",
+        "description": "Log body measurements: weight in kg, fat in percent, the rest in cm. Convert first.",
+        "effect": "edit",
+        "params": {
+          "type": "object",
+          "properties": {
+            "day": {
+              "type": "string",
+              "description": "The person's own calendar day, YYYY-MM-DD"
+            },
+            "values": {
+              "type": "object",
+              "properties": {
+                "weight": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 700
+                },
+                "fat": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 100
+                },
+                "neck": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 700
+                },
+                "shoulders": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 700
+                },
+                "chest": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 700
+                },
+                "armLeft": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 700
+                },
+                "armRight": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 700
+                },
+                "forearmLeft": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 700
+                },
+                "forearmRight": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 700
+                },
+                "waist": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 700
+                },
+                "abdomen": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 700
+                },
+                "hips": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 700
+                },
+                "thighLeft": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 700
+                },
+                "thighRight": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 700
+                },
+                "calfLeft": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 700
+                },
+                "calfRight": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 700
+                }
+              },
+              "additionalProperties": false,
+              "minProperties": 1
+            }
+          },
+          "required": [
+            "day",
+            "values"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "created_at_ms": 0,
+      "updated_at_ms": 0
+    },
+    "setPlanDay": {
+      "spec": {
+        "id": "setPlanDay",
+        "description": "Set what the weekly plan has on ONE day. An empty list makes it a rest day. For more than one day use setWeek, once.",
+        "effect": "edit",
+        "params": {
+          "type": "object",
+          "properties": {
+            "day": {
+              "type": "string",
+              "enum": [
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday",
+                "Saturday",
+                "Sunday"
+              ]
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "Gym",
+                      "Cardio",
+                      "Sport",
+                      "Mobility"
+                    ]
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Such as \"Push Day\" or \"Run · 5K\""
+                  },
+                  "detail": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "Such as \"Tempo · 28 min\""
+                  },
+                  "routineId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Keep it when moving an item that has one"
+                  }
+                },
+                "required": [
+                  "type",
+                  "title"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 8
+            }
+          },
+          "required": [
+            "day",
+            "items"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "created_at_ms": 0,
+      "updated_at_ms": 0
+    },
+    "setWeek": {
+      "spec": {
+        "id": "setWeek",
+        "description": "Rewrite the weekly training plan. Name the days to change: an empty list makes one a rest day, and a day left out stays as it is.",
+        "effect": "major",
+        "params": {
+          "type": "object",
+          "properties": {
+            "days": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "day": {
+                    "type": "string",
+                    "enum": [
+                      "Monday",
+                      "Tuesday",
+                      "Wednesday",
+                      "Thursday",
+                      "Friday",
+                      "Saturday",
+                      "Sunday"
+                    ]
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "Gym",
+                            "Cardio",
+                            "Sport",
+                            "Mobility"
+                          ]
+                        },
+                        "title": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "description": "Such as \"Push Day\" or \"Run · 5K\""
+                        },
+                        "detail": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "description": "Such as \"Tempo · 28 min\""
+                        },
+                        "routineId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "Keep it when moving an item that has one"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 8
+                  }
+                },
+                "required": [
+                  "day",
+                  "items"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 7
+            }
+          },
+          "required": [
+            "days"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "created_at_ms": 0,
+      "updated_at_ms": 0
+    },
+    "deleteFood": {
+      "spec": {
+        "id": "deleteFood",
+        "description": "Delete logged foods. Get their ids from `food`.",
+        "effect": "major",
+        "params": {
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "minItems": 1,
+              "maxItems": 100,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "ids"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "created_at_ms": 0,
+      "updated_at_ms": 0
+    },
+    "deleteMeasurements": {
+      "spec": {
+        "id": "deleteMeasurements",
+        "description": "Delete body measurements. Get their ids from `measurements`.",
+        "effect": "major",
+        "params": {
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "minItems": 1,
+              "maxItems": 100,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "ids"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "created_at_ms": 0,
+      "updated_at_ms": 0
+    }
+  }
+}
