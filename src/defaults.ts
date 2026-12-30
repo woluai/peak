@@ -60,5 +60,7 @@ export function emptyPeakData(): PeakData {
     recalibrations: [],
     goals: [],
     eligibility: {},
+    coachChat: [],
+    coachMemory: null,
   };
 }

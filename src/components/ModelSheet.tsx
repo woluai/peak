@@ -40,7 +40,7 @@ export function ModelSheet({ listing, value, onPick, onRetry, onClose }: {
   const lately = query || on ? [] : last.flatMap((id) => rows.filter((r) => r.id === id && !r.old));
   const pick = (r?: ModelRow) => {
     if (r) { try { localStorage.setItem(RECENT, JSON.stringify([r.id, ...last.filter((id) => id !== r.id)].slice(0, 5))); } catch { /* only a shortcut */ } }
-    onPick(r && { id: r.id, name: r.name, maker: r.maker, most: r.most, own: r.own, low: r.low, images: r.images, pdfs: r.pdfs });
+    onPick(r && { id: r.id, name: r.name, maker: r.maker, most: r.most, ctx: r.ctx, own: r.own, low: r.low, images: r.images, pdfs: r.pdfs });
     onClose();
   };
 

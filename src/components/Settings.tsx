@@ -172,7 +172,7 @@ function Plan({ usage: u }: { usage?: Usage }) {
 
 const HOLDS: [string, (d: PeakData) => number][] = [
   ["Workouts", (d) => d.sessions.length], ["Routines", (d) => d.routines.length],
-  ["Own exercises", (d) => d.customExercises.length], ["Measurements", (d) => d.measurements.length], ["Foods logged", (d) => d.foodLog?.length ?? 0],
+  ["Own exercises", (d) => d.customExercises.length], ["Measurements", (d) => d.measurements.length], ["Foods logged", (d) => d.foodLog?.length ?? 0], ["Coach messages", (d) => d.coachChat.length],
 ];
 
 function Restore({ next }: { next: PeakData }) {

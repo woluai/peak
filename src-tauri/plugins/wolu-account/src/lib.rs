@@ -146,6 +146,16 @@ struct Model {
     most: u32,
 }
 
+/// An answer, and what it took.
+#[derive(Default, Serialize)]
+struct Said {
+    text: String,
+    /// What was sent, in tokens, as Wolu counted it. None when it didn't say.
+    tokens: Option<u64>,
+    /// How much their own Qwen4 can hold at once, when it goes first and says so.
+    room: Option<u64>,
+}
+
 /// The answer, or why there's none.
 async fn heard(answer: reqwest::Response) -> Result<reqwest::Response, Trouble> {
     if answer.status().is_success() {
@@ -157,14 +167,15 @@ async fn heard(answer: reqwest::Response) -> Result<reqwest::Response, Trouble> 
 }
 
 /// Among the account's computers that are on (unified-api GET /relay/hosts), the id the gateway knows its Qwen4 by.
-fn qwen_in(hosts: &Value) -> Option<String> {
+fn qwen_in(hosts: &Value) -> Option<(String, Option<u64>)> {
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     list(hosts).iter().find_map(|host| {
         list(&host["capabilities"]["adapters"]).iter().find_map(|app| {
             let shares = app["ready"] == true && list(&app["capabilities"]).iter().any(|c| c == "infer");
             let models = if shares { list(&app["models"]["models"]) } else { vec![] };
-            let model = models.iter().filter_map(|m| m["id"].as_str()).find(|id| id.to_lowercase().contains("qwen4"))?;
-            Some(format!("host/{}/{}/{model}", host["deviceId"].as_str()?, app["appId"].as_str()?))
+            let model = models.iter().find(|m| m["id"].as_str().is_some_and(|id| id.to_lowercase().contains("qwen4")))?;
+            let id = format!("host/{}/{}/{}", host["deviceId"].as_str()?, app["appId"].as_str()?, model["id"].as_str()?);
+            Some((id, model["contextWindow"].as_u64().filter(|n| *n > 0)))
         })
     })
 }
@@ -232,9 +243,9 @@ impl Wolu {
     }
 
     /// Puts a chat to a model. The words go to `said`, and through `on_text` as they're written.
-    async fn chat(&self, token: &str, model: &Model, messages: &Value, said: &mut String, on_text: &Channel<String>) -> Result<(), Trouble> {
+    async fn chat(&self, token: &str, model: &Model, messages: &Value, said: &mut Said, on_text: &Channel<String>) -> Result<(), Trouble> {
         // Thinking counts towards the most it may write, so a tight limit can leave no answer at all.
-        let mut body = json!({ "model": model.id, "messages": messages, "stream": true, "max_tokens": model.most });
+        let mut body = json!({ "model": model.id, "messages": messages, "stream": true, "stream_options": { "include_usage": true }, "max_tokens": model.most });
         if model.low {
             body["reasoning_effort"] = json!("low");
         }
@@ -248,9 +259,10 @@ impl Wolu {
                 let line: Vec<u8> = held.drain(..=end).collect();
                 match line_in(&line) {
                     Line::Words(words) => {
-                        said.push_str(&words);
+                        said.text.push_str(&words);
                         let _ = on_text.send(words);
                     }
+                    Line::Took(tokens) => said.tokens = Some(tokens),
                     Line::End => return Ok(()),
                     Line::Failed(message) => return Err(Trouble { status: 500, message }),
                     Line::Nothing => {}
@@ -462,6 +474,7 @@ fn session_in(headers: &reqwest::header::HeaderMap) -> Option<String> {
 
 enum Line {
     Words(String),
+    Took(u64),
     End,
     Failed(String),
     Nothing,
@@ -479,7 +492,8 @@ fn line_in(line: &[u8]) -> Line {
     }
     match piece["choices"][0]["delta"]["content"].as_str() {
         Some(words) if !words.is_empty() => Line::Words(words.to_owned()),
-        _ => Line::Nothing,
+        // The last piece has no words, only the count. A computer that doesn't count says 0.
+        _ => piece["usage"]["prompt_tokens"].as_u64().filter(|n| *n > 0).map_or(Line::Nothing, Line::Took),
     }
 }
 
@@ -542,17 +556,19 @@ async fn models(wolu: State<'_, Wolu>) -> Result<Value, Trouble> {
 /// Puts a chat to `model`, for whoever is signed in. When it's only the `fallback`, Qwen4 on their own computer goes first
 /// if it's on, which costs nothing. The whole answer comes back at the end; until then it arrives in pieces.
 #[tauri::command]
-async fn ask(wolu: State<'_, Wolu>, model: Model, fallback: bool, messages: Value, on_text: Channel<String>) -> Result<String, Trouble> {
+async fn ask(wolu: State<'_, Wolu>, model: Model, fallback: bool, messages: Value, on_text: Channel<String>) -> Result<Said, Trouble> {
     let (token, hosts) = wolu.ready().await?;
-    let mut said = String::new();
-    if let Some(id) = qwen_in(&hosts).filter(|_| fallback) {
+    let mut said = Said::default();
+    if let Some((id, room)) = qwen_in(&hosts).filter(|_| fallback) {
+        said.room = room;
         let own = Model { id, low: true, most: 8000 };
         let end = wolu.chat(&token, &own, &messages, &mut said, &on_text).await;
         // It may be asleep, full, or unable to read what's attached. Once it has started, its answer stands.
-        if !said.trim().is_empty() {
+        if !said.text.trim().is_empty() {
             return end.map(|_| said);
         }
-        said.clear();
+        said.text.clear();
+        said.tokens = None;
     }
     wolu.chat(&token, &model, &messages, &mut said, &on_text).await.map(|_| said)
 }
@@ -643,9 +659,9 @@ mod tests {
         let host = |ready: bool, can: &str, model: &str| json!([
             { "deviceId": "mac", "capabilities": { "adapters": [{ "appId": "codex", "ready": true, "capabilities": ["steer"] }] } },
             { "deviceId": "spark", "capabilities": { "adapters": [{ "appId": "inference", "ready": ready, "capabilities": [can],
-                "models": { "models": [{ "id": "local:x~sNano", "default": true }, { "id": model }] } }] } },
+                "models": { "models": [{ "id": "local:x~sNano", "default": true }, { "id": model, "contextWindow": 32768 }] } }] } },
         ]);
-        assert_eq!(qwen_in(&host(true, "infer", "local:unsloth~sQwen4-35B-A3B-GGUF:Q8_0")), Some("host/spark/inference/local:unsloth~sQwen4-35B-A3B-GGUF:Q8_0".into()));
+        assert_eq!(qwen_in(&host(true, "infer", "local:unsloth~sQwen4-35B-A3B-GGUF:Q8_0")), Some(("host/spark/inference/local:unsloth~sQwen4-35B-A3B-GGUF:Q8_0".into(), Some(32768))));
         assert_eq!(qwen_in(&host(false, "infer", "local:Qwen4")), None);
         assert_eq!(qwen_in(&host(true, "steer", "local:Qwen4")), None);
         assert_eq!(qwen_in(&host(true, "infer", "local:other")), None);
@@ -706,6 +722,7 @@ mod tests {
     fn an_answer_is_read_line_by_line() {
         let read = |line: &str| match line_in(line.as_bytes()) {
             Line::Words(words) => words,
+            Line::Took(tokens) => format!("<{tokens}>"),
             Line::End => "<end>".into(),
             Line::Failed(why) => format!("<{why}>"),
             Line::Nothing => String::new(),
@@ -713,6 +730,8 @@ mod tests {
         assert_eq!(read("data: {\"choices\":[{\"delta\":{\"content\":\"80 kg — go\"}}]}\r\n"), "80 kg — go");
         assert_eq!(read("data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"hm\"}}]}\n"), "");
         assert_eq!(read("data: {\"choices\":[],\"usage\":{}}\n"), "");
+        assert_eq!(read("data: {\"choices\":[],\"usage\":{\"prompt_tokens\":0}}\n"), "");
+        assert_eq!(read("data: {\"choices\":[],\"usage\":{\"prompt_tokens\":9120,\"completion_tokens\":80}}\n"), "<9120>");
         assert_eq!(read("data: {\"error\":{\"message\":\"x\"}}\n"), "<x>");
         assert_eq!(read("data: [DONE]\n"), "<end>");
         assert_eq!(read(": still here\n"), "");

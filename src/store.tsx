@@ -28,6 +28,7 @@ import {
 import { awardFor, planItemText, reAward, replayLifts, withAwards, type StatId } from "./engine/game";
 import type {
   CardioActivity,
+  CoachMemory,
   PeakData,
   BuildSnapshot,
   CompositionSnapshot,
@@ -58,7 +59,7 @@ import type {
 import type { ExerciseDetailSpec } from "./engine/exerciseDetail";
 import { missedLately } from "./engine/weeklyPlan";
 import type { Post } from "./engine/feed";
-import type { Message } from "./screens/coachReplies";
+import { asKept, type Message } from "./screens/coachReplies";
 
 export type { LiveExercise, LiveSet, LogCardioInput, LogEntryInput, LogSetInput } from "./engine/workoutDraft";
 
@@ -71,7 +72,7 @@ export type UIState = {
   todayOn: "train" | "food";         // which of its two tiles the Today tab is on
   planOpen: { id: string; day: string } | null;  // a planned session and its date, looked over before it starts (null = closed)
   coachSeen: boolean;                // opened since the app started, so no dot
-  coachChat: Message[];              // what's been said since then; empty until you say something
+  coachChat: Message[];              // the whole chat; its answer in progress and its pictures are only here, the rest is kept in PeakData
   selDimension: DimensionId | null;
   selLeaf: LeafId | null;
   selMuscle: string | null;          // SVG muscle key, for the body map
@@ -220,7 +221,7 @@ export type SessionInput = {
 export type GoalInput = Pick<GoalV3, "name" | "dimension" | "target">;
 export type RoutineDraft = { id?: string; name: string; focus?: string; folder?: string; exercises: RoutineExercise[] };
 export type RoutineSeed = Pick<RoutineDraft, "name" | "exercises">;
-export type Undo = { text: string; data?: PeakData; active?: ActiveSession | null; back?: () => void };
+export type Undo = { text: string; data?: PeakData; chat?: true; active?: ActiveSession | null; back?: () => void };
 
 export type Derived = {
   headline: Headline;
@@ -271,6 +272,7 @@ export type PeakStore = UIState & {
   saveOwnFood: (food: Food) => void;
   removeOwnFood: (id: string) => void;
   setFoodPlan: (patch: Partial<FoodPlan>) => void;
+  setCoachMemory: (next: CoachMemory) => void;
   replaceData: (next: PeakData & { runs?: Runs }, text: string) => void;  // a restore or an import, which Undo takes back
   // ── The run ──
   recorder: Recorder | null;         // null where Peak can't record one
@@ -343,10 +345,10 @@ export const usualTitle = (type: WorkoutType, at: number): string => {
 const newestFirst = (sessions: Session[]) => [...sessions].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
 export function PeakProvider({ children, demo }: { children: ReactNode; demo?: Demo }) {
-  const [ui, setUI] = useState<UIState>({ ...INITIAL_UI, ...demo?.ui });
   // Recompute on load so derived scores always reflect the CURRENT shipped reference
   // data (distributions/weights can change between app versions; §5.7 recompute).
   const [data, setData] = useState<PeakData>(() => fromStorage(demo ? demo.data : loadSync<PeakData>()));
+  const [ui, setUI] = useState<UIState>(() => ({ ...INITIAL_UI, coachChat: data.coachChat, ...demo?.ui }));
   const [hydrated, setHydrated] = useState<boolean>(() => loadSync<PeakData>() !== null || typeof window === "undefined");
   // Live Gym session — persisted under its own key so a reload mid-workout is safe.
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(() => (demo ? demo.activeSession ?? null : loadSyncAt<ActiveSession>(ACTIVE_SESSION_KEY)));
@@ -378,7 +380,14 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
     if (ok) savedActive.current = a;
     report("active", ok);
   };
-  const take = (d: PeakData | null) => { if (d) setData((saved.current = dataRef.current = fromStorage(d))); };
+  const chatKept = useRef(ui.coachChat.filter((m) => !m.busy)); // as it is in `data`, give or take what's attached
+  /** Puts the chat of `d` on screen, unless it's there already: the one there may hold pictures. */
+  const showChat = (d: PeakData) => {
+    if (JSON.stringify(asKept(chatKept.current)) === JSON.stringify(d.coachChat)) return;
+    chatKept.current = d.coachChat;
+    setUI((s) => ({ ...s, coachChat: d.coachChat }));
+  };
+  const take = (d: PeakData | null) => { if (d) { const next = fromStorage(d); setData((saved.current = dataRef.current = next)); showChat(next); } };
   const takeActive = (a: ActiveSession | null) => setActiveSession((savedActive.current = activeRef.current = a));
 
   useEffect(() => {
@@ -399,6 +408,14 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
     const id = setTimeout(() => void keep(data), 250);
     return () => clearTimeout(id);
   }, [data, hydrated]);
+
+  // The chat is kept as it's said. An answer that's still being written changes with every word, so it waits until it's whole.
+  useEffect(() => {
+    const said = ui.coachChat.filter((m) => !m.busy), was = chatKept.current;
+    if (said.length === was.length && said.every((m, i) => m === was[i])) return;
+    chatKept.current = said;
+    setData((d) => ({ ...d, coachChat: asKept(said) }));
+  }, [ui.coachChat]);
 
   // Async-hydrate + debounced-persist the live session (native backend path).
   useEffect(() => {
@@ -557,7 +574,12 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
       discardRun: () => { setRun(null); set({ runOpen: false }); void recorder?.clear(); },
       undo,
       undoLast: () => {
-        if (undo?.data) { registerExercises(undo.data.customExercises); setData(undo.data); }
+        if (undo?.data) {
+          const { coachChat, coachMemory } = dataRef.current, back = undo.chat ? undo.data : { ...undo.data, coachChat, coachMemory }; // what's been said since stays said
+          registerExercises(back.customExercises);
+          setData(back);
+          showChat(back);
+        }
         if (undo && "active" in undo) setActiveSession(undo.active ?? null);
         undo?.back?.();
         setUndo(null);
@@ -704,11 +726,14 @@ export function PeakProvider({ children, demo }: { children: ReactNode; demo?: D
       removeOwnFood: (id) => eating((d) => ({ ...d, foods: d.foods.filter((f) => f.id !== id) }), "Food deleted"),
       setFoodPlan: (patch) => eating((d) => ({ ...d, foodPlan: { ...d.foodPlan, ...patch } })),
 
+      setCoachMemory: (next) => setData((d) => (next.upto < (d.coachMemory?.upto ?? 0) ? d : { ...d, coachMemory: next })),
       replaceData: ({ runs, ...next }, text) => {
         const was = dataRef.current;
         if (!demo) void (async () => { for (const [id, file] of Object.entries(runs ?? {})) if (typeof file?.track === "string" && !(await saveRun(id, file))) report("data", false); })();
-        setData(fromStorage(next));
-        setUndo({ text, data: was });
+        const now = fromStorage(next);
+        setData(now);
+        showChat(now);
+        setUndo({ text, data: was, chat: true });
       },
 
       removeRoutine: (id) => undoable("Routine deleted", (d) => ({ ...d, routines: d.routines.filter((r) => r.id !== id) })),

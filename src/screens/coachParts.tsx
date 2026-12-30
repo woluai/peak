@@ -28,8 +28,10 @@ type Of<K extends Show["show"]> = Extract<Show, { show: K }>;
 const Rule = () => <div aria-hidden style={{ height: 1, margin: "0 20px", background: C.hair }} />;
 
 function DayPart({ day }: Of<"day">) {
-  const feed = useFeed(), d = trainWeek(usePeak().data, new Date()).days.find((x) => x.dateKey === day);
-  return d ? <SessionsCard planned={d.planned} day={d} feed={feed} /> : null;
+  const feed = useFeed(), { data } = usePeak(), of = (at: Date) => trainWeek(data, at).days.find((x) => x.dateKey === day);
+  const now = of(new Date()), d = now ?? of(new Date(`${day}T12:00`));
+  // Further up the chat, a week that's over: what was done. The plan may have been another one then.
+  return d ? <SessionsCard planned={now ? d.planned : d.planned.filter((x) => x.session)} day={d} feed={feed} /> : null;
 }
 
 function FoodPart({ day }: Of<"food">) {
@@ -105,8 +107,8 @@ function WeeksPart({ item }: Of<"weeks">) {
 }
 
 /** Food to look over and add. Once it's added it shows what's in the log, so Undo or taking it all off brings Add back. */
-function AddPart({ seen, meal, ids, old }: Of<"add">) {
-  const s = usePeak(), entries = s.data.foodLog.filter((e) => ids?.includes(e.id)), lead = leadOf(s.data);
+function AddPart({ seen, meal, day = localDayKey(), ids, old }: Of<"add">) {
+  const s = usePeak(), name = `${nameOf(meal)}${day === localDayKey() ? "" : `, ${shortDate(new Date(`${day}T12:00`), new Date())}`}`, entries = s.data.foodLog.filter((e) => ids?.includes(e.id)), lead = leadOf(s.data);
   // Kept in the message, so it's still there when you come back to the tab.
   const change = (to: Partial<Of<"add">>) => s.set(({ coachChat }) => ({ coachChat: coachChat.map((m) => ({ ...m, say: m.say.map((x) => (typeof x !== "string" && x.show === "add" && x.seen === seen ? { ...x, ...to } : x)) })) }));
   const head = { fontSize: 17, lineHeight: "24px", fontWeight: 600, color: C.ink } as const;
@@ -121,10 +123,10 @@ function AddPart({ seen, meal, ids, old }: Of<"add">) {
         </>
       ) : (
         <>
-          <Menu label={`Meal: ${nameOf(meal)}`} align="left" width={180} style={{ ...head, width: "auto", height: 36, gap: 4, justifyContent: "flex-start" }} trigger={<>{nameOf(meal)}<Icon name="down" size={18} /></>}>
+          <Menu label={`Meal: ${nameOf(meal)}`} align="left" width={180} style={{ ...head, width: "auto", height: 36, gap: 4, justifyContent: "flex-start" }} trigger={<>{name}<Icon name="down" size={18} /></>}>
             {MEALS.map(([id, label]) => <MenuItem key={id} checked={id === meal} onClick={() => change({ meal: id })}>{label}</MenuItem>)}
           </Menu>
-          <Estimate seen={seen} meal={meal} day={localDayKey()} onChange={(to) => change({ seen: to })} onAdd={(added) => change({ ids: added })} />
+          <Estimate seen={seen} meal={meal} day={day} onChange={(to) => change({ seen: to })} onAdd={(added) => change({ ids: added })} />
         </>
       )}
     </div>
