@@ -164,6 +164,35 @@ Builds use `https://wolu.ai`. For a local Wolu, pass the address to cargo (Xcode
 npm run tauri dev -- -- --config 'env.PEAK_WOLU="http://localhost:9000"'
 ```
 
+## Chat actions server
+
+`server/` is what Wolu calls when a chat reads or changes Peak data in the person's account. It's built as any outside
+developer would build it, on `@unifiedai/sdk/server` alone: a plain fetch handler with no database and none of the app's
+code. It only reads (with the two-minute token in each request) and answers with the writes for Wolu to make. Until Peak
+has copied its data to the account (`state/sync`), every action refuses. The actions are in `server/actions.ts`.
+
+The SDK's server entry isn't published yet, so link a built checkout of `uni-sdk` once:
+
+```bash
+(cd path/to/uni-sdk && bun install && bun run build && bun link)
+cd server && bun install
+
+bun test                                                  # signed requests against a stand-in for Wolu
+WOLU_API_URL=http://localhost:9000 bun index.ts           # serves on :3000, or PORT
+```
+
+Deployed, it needs:
+
+- A public `https` address (Bun, or a Cloudflare Worker with `server/index.ts` as its entry). No secrets and no storage.
+- `WOLU_API_URL` set to the API that signs its requests, if that isn't the SDK's default. A Worker needs
+  `nodejs_compat` to see it.
+- Peak's row in `registered_apps` to name it. The id `peak` is Wolu's, so `registerApp` refuses it:
+  `ENDPOINT_URL=https://... bun server/register.ts` writes `server/registry-row.json`, and its `endpoint_url` and
+  `actions` go on the row together. Run it again when an action's declaration changes.
+
+A repeated request is only remembered by the instance that saw it. That costs nothing here, since the server writes
+nothing.
+
 ## Layout
 
 ```
@@ -171,6 +200,7 @@ apps/peak/
 ├── index.html                 # the app; views.html is the gallery of every screen, mocks.html the older sketches
 ├── package.json               # scripts + deps
 ├── vite.config.ts             # Tauri-aware Vite config (port 1430, mobile host)
+├── server/                    # the chat actions server, deployed on its own (above)
 ├── src/
 │   ├── main.tsx               # React root
 │   ├── App.tsx                # device frame, tabs, and the pages and sheets over them
