@@ -20,6 +20,7 @@ import { leadOf, trainWeek } from "../engine/today";
 import { planGrid } from "../engine/weeklyPlan";
 import { localDayKey } from "../utils/date";
 import { LineChart } from "../viz/Trend";
+import { LiftsPart } from "./coachLifts";
 import { whenNext, type Show } from "./coachReplies";
 import { Eaten } from "./Food";
 import { GoalRow, LeadGoal, SessionsCard, useFeed } from "./Train";
@@ -131,7 +132,7 @@ function AddPart({ seen, meal, ids, old }: Of<"add">) {
   );
 }
 
-const PARTS: { [K in Show["show"]]: ComponentType<Of<K>> } = { day: DayPart, food: FoodPart, goals: GoalsPart, tests: TestsPart, weeks: WeeksPart, add: AddPart };
+const PARTS: { [K in Show["show"]]: ComponentType<Of<K>> } = { day: DayPart, food: FoodPart, goals: GoalsPart, tests: TestsPart, weeks: WeeksPart, lifts: LiftsPart, add: AddPart };
 
 export function Part(part: Show) {
   const View = PARTS[part.show] as ComponentType<Show> | undefined;

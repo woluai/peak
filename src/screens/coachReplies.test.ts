@@ -65,5 +65,7 @@ test("a component names things that exist, and never carries a number", () => {
 
 test("a corrected estimate gives way, and nothing else does", () => {
   const add = { show: "add" as const, seen: [], meal: "lunch" as const }, chat: Message[] = [{ me: true, say: ["Lunch"] }, { say: ["Looks good.", add, { show: "weeks" }] }];
+  const sets = { show: "lifts" as const, rows: [], day: "2026-12-18" };
+  expect(giveWay([...chat, { say: [sets] }], "lifts")).toEqual([...chat, { say: [{ ...sets, old: true }] }]);
   expect(giveWay(chat)).toEqual([chat[0], { say: ["Looks good.", { ...add, old: true }, { show: "weeks" }] }]);
 });

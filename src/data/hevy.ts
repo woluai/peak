@@ -4,6 +4,7 @@
 import type { CardioActivity, Equipment, ExerciseDef, LogKind, MeasureId, Measurement, PeakData, Session, SetKind, SetRecord, UnitSystem } from "../types";
 import { EXERCISES, EXERCISE_BY_ID } from "./exercises";
 import { PATTERN_OF, equipmentLabel, logKindOf, normalizeSearchText, worked } from "./exerciseCatalog";
+import { MOVEMENTS } from "./movements";
 import { buildOn, withBody } from "./migration";
 import { numOf, tidySupersets, toCardio, toRecords, type LogSetInput } from "../engine/workoutDraft";
 import { ACTIVITIES, activityOf, startOf } from "../engine/sessionDetail";
@@ -87,6 +88,8 @@ const LIKE = new Map<string, string>();  // the same movement, whatever it's loa
     add(NAMES, `${name} ${equipmentLabel(e.equipment)}`, e.id);
     add(LIKE, name.replace(/\b(barbell|dumbbell|machine|cable|kettlebell|smith)\b/gi, ""), e.id);
   }
+  // A movement with its equipment, as Peak lists it: "Chest Fly (Pec deck)", and "Chest Fly (Machine)" for the same.
+  for (const plain of [false, true]) for (const m of MOVEMENTS) for (const [id, label] of m.gear) add(NAMES, `${m.name} ${plain ? equipmentLabel(EXERCISE_BY_ID[id].equipment) : label}`, id);
 }
 
 // The muscles an exercise most likely works, from a word in its name: the first that fits.
@@ -99,9 +102,11 @@ const LIKELY: [RegExp, string][] = [
 ];
 
 /** The exercise a title names: one of the user's own by its exact name, else one of Peak's. */
-function matchTitle(title: string, own: ExerciseDef[]): ExerciseDef | undefined {
-  const mine = own.find((e) => normalizeSearchText(e.name) === normalizeSearchText(title));
-  if (mine) return mine;
+export function matchTitle(title: string, own: ExerciseDef[]): ExerciseDef | undefined {
+  const t = normalizeSearchText(title);
+  // To the letter first: in any order, "High-to-Low Cable Fly" is also "Low-to-High Cable Fly".
+  const exact = [...own, ...EXERCISES].find((e) => normalizeSearchText(e.name) === t);
+  if (exact) return exact;
   const id = NAMES.get(words(title));
   if (id != null) return EXERCISE_BY_ID[id];
   // A weight on a bodyweight exercise is part of its sets here, not another exercise.

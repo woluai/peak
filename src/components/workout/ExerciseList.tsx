@@ -10,17 +10,18 @@ import { Check, objectiveText } from "../game";
 import { Icon, type IconName } from "../Icon";
 import { Menu, MenuItem, menuRow } from "../Menu";
 import { UndoBar, plain } from "../list";
-import { ExerciseHead, cardStyle } from "../ExerciseCard";
+import { ExerciseHead, GearMenu, cardStyle } from "../ExerciseCard";
 import { ExercisePickerModal } from "../ExercisePickerModal";
 import { count, fmtShort } from "../feed/format";
 import { PlateSheet, Plates, ReorderSheet, SupersetSheet, barFor, platesText } from "./sheets";
 import {
   above, addSet, cellsOf, filled, fromRoutine, hintsFor, joinSuperset, lastTime, leaveSuperset, markName, moveExercise, newExercise, newSet, numOf, platesFor, previousSets, routineFrom, setMarks, swapExercise,
-  swapRest, tidySupersets, typeCell, warmupLoads, withHint, type Cell, type Hint,
+  swapRest, switchGear, tidySupersets, typeCell, warmupLoads, withHint, type Cell, type Hint,
 } from "../../engine/workoutDraft";
 import { MAX_REST, REST_STEP } from "../../constants/ui";
 import { EXERCISE_BY_ID } from "../../data/exercises";
-import { isPerArm, logKindOf } from "../../data/exerciseCatalog";
+import { fullName, gearFor, isPerArm, logKindOf } from "../../data/exerciseCatalog";
+import { gearOf, movementOf } from "../../data/movements";
 import { carryUnit, distanceUnit, fmtClock, kmToDisplay, loadToDisplay, mToCarry, weightUnit } from "../../units";
 import type { ExerciseDef, LogKind, Objective, SetKind, SetRecord, UnitSystem } from "../../types";
 
@@ -55,13 +56,18 @@ export function ExerciseList({ mode, list, edit, goals = [], onTick, onTime, und
     const prev = lastTime(id, data.sessions);
     return prev ? { ...fromRoutine(routineFrom([prev], s.restFor)[0], s.restFor(id)), note: undefined, superset: undefined } : newExercise(id, s.restFor(id), mode === "plan" ? 3 : 1);
   };
-  const swap = (e: LiveExercise, id: string) => remove(`${EXERCISE_BY_ID[e.exerciseId]?.name ?? "Exercise"} swapped`, (l) =>
+  const swap = (e: LiveExercise, id: string, text = `${EXERCISE_BY_ID[e.exerciseId]?.name ?? "Exercise"} swapped`) => remove(text, (l) =>
     e.sets.some((st) => st.done) && mode === "live" ? swapRest(l, e.id, id, s.restFor(id), { weight: "", reps: "" }) : l.map((x) => (x.id === e.id ? swapExercise(x, id, s.restFor(id)) : x)));
+  const regear = (e: LiveExercise, id: string) => {
+    const text = `Switched to ${gearOf(id)!.replace(/^[A-Z](?=[a-z])/, (x) => x.toLowerCase())}`;
+    if (mode === "live") swap(e, id, text);
+    else remove(text, (l) => l.map((x) => (x.id === e.id ? switchGear(x, id, mode) : x)));
+  };
 
   return (
     <>
       {list.map((e, i) => (
-        <Block key={e.id} e={e} list={list} i={i} mode={mode} change={change} remove={remove} open={setSheet}
+        <Block key={e.id} e={e} list={list} i={i} mode={mode} change={change} remove={remove} open={setSheet} onGear={(id) => regear(e, id)}
           goal={ids.indexOf(e.exerciseId) === i ? goals.find((g) => g.objective.exerciseId === e.exerciseId) : undefined}
           onTick={onTick && ((st) => { setUndo(null); onTick(e, st); })} onTime={onTime && ((st) => onTime(e, st))} />
       ))}
@@ -96,16 +102,16 @@ function wasText(p: SetRecord, ex: ExerciseDef | undefined, sys: UnitSystem): st
   return load ? `${load} ×\u00a0${size}` : size;
 }
 
-function Block({ e, list, i, mode, goal, change, remove, open, onTick, onTime }: {
+function Block({ e, list, i, mode, goal, change, remove, open, onGear, onTick, onTime }: {
   e: LiveExercise; list: LiveExercise[]; i: number; mode: ListMode; goal?: Goal;
-  change: Change; remove: (text: string, fn: Parameters<Change>[0]) => void; open: (sheet: Sheet) => void;
+  change: Change; remove: (text: string, fn: Parameters<Change>[0]) => void; open: (sheet: Sheet) => void; onGear: (id: string) => void;
   onTick?: (st: LiveSet) => void; onTime?: (st: LiveSet) => void;
 }) {
   const s = usePeak();
   const { data } = s;
   const sys = data.unitSystem, live = mode === "live";
   const ex = EXERCISE_BY_ID[e.exerciseId];
-  const name = ex?.name ?? e.exerciseId;
+  const name = ex ? fullName(ex) : e.exerciseId, movement = movementOf(e.exerciseId);
   const log = logKindOf(ex);
   const cells: Cell[] = [...CELLS[log], ...(mode === "plan" ? (log === "reps" ? ["repsTo" as const] : []) : data.settings.rpe ? ["rpe" as const] : [])];
   const openAt = e.sets.findIndex((st) => !st.done);
@@ -165,9 +171,10 @@ function Block({ e, list, i, mode, goal, change, remove, open, onTick, onTime }:
   return (
     <section aria-label={inSet ? `${name}, superset` : name} style={cardStyle(!i, inSet && !starts, inSet && !ends)}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <ExerciseHead id={e.exerciseId} name={name} label={`${name}${said && `, ${said}`}, history and records`} onClick={() => s.set({ exDetail: { kind: "strength", exerciseId: e.exerciseId } })}>
+        <ExerciseHead id={e.exerciseId} name={movement?.name ?? name} label={`${name}${said && `, ${said}`}, history and records`} onClick={() => s.set({ exDetail: { kind: "strength", exerciseId: e.exerciseId } })}>
           {goal ? <><Check on={goal.met} size={16} /><span style={{ color: goal.met ? C.ink : undefined }}>{objectiveText(goal.objective, sys)}</span></> : sub}
         </ExerciseHead>
+        {movement && <GearMenu name={movement.name} of={gearFor(e.exerciseId)} on={e.exerciseId} onPick={onGear} style={{ marginRight: -8 }} />}
         <span style={{ marginRight: -6 }}>
           <Menu label={`${name}, options`} width={248}>
             <MenuItem onClick={() => open({ what: "swap", id: e.id })}>Swap exercise</MenuItem>
@@ -180,7 +187,7 @@ function Block({ e, list, i, mode, goal, change, remove, open, onTick, onTime }:
                 <Stepper label="rest" value={e.restSec ? fmtClock(e.restSec) : "Off"} onStep={rest} />
               </div>
             )}
-            <MenuItem danger onClick={() => remove(`${name} removed`, (l) => tidySupersets(l.filter((x) => x.id !== e.id)))}>Remove exercise</MenuItem>
+            <MenuItem danger onClick={() => remove(`${ex?.name ?? name} removed`, (l) => tidySupersets(l.filter((x) => x.id !== e.id)))}>Remove exercise</MenuItem>
           </Menu>
         </span>
       </div>

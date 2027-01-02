@@ -4,7 +4,7 @@ import { localDayKey } from "../utils/date";
 import type { Demo, UIState } from "../store";
 import type { Seen } from "../data/photo";
 import type { PeakData } from "../types";
-import { CUTTING, EASY_RUN, FOLLOWING, GAINING, NO_FAT, HEAVY_DONE, HEAVY_LIVE, HEVY_BODY, HEVY_FILE, HOLD, LAST_SET, LIFT_LETTER, LIVE, LIVE_START, NEW_LETTER, NEW_USER, NOTHING_MOVED, PUSH_DAY, SAMPLE, UNPLANNED, WENT_UP, km5, reach, todayIs, withTests } from "./sample";
+import { CUTTING, EASY_RUN, FOLLOWING, GAINING, NO_FAT, HEAVY_DONE, HEAVY_LIVE, HEVY_BODY, HEVY_FILE, HOLD, LAST_SET, LIFT_LETTER, LIVE, LIVE_START, NEW_LETTER, NEW_USER, NOTHING_MOVED, PUSH_DAY, SAMPLE, SWITCHED, UNPLANNED, WENT_UP, km5, reach, todayIs, withTests } from "./sample";
 import { DENIED, WARM, going, recorded } from "./sampleRun";
 import { emptyPeakData } from "../defaults";
 import { trainWeek } from "../engine/today";
@@ -89,6 +89,13 @@ export const GROUPS: Group[] = [
         { me: true, say: ["Does this fit today?"], files: [{ name: "lunch.png", size: 1_840_000, url: LUNCH }, { name: "Blood test.pdf", size: 212_000 }] },
         { say: ["Yes. It looks like about 35 g of protein, which is most of what you had left.", { show: "food", day: localDayKey() }] },
       ] }, ASKS), who: ALEX } },
+      { id: "coach-lifts", title: "Sets in words", note: "Say what you did. Check the equipment, then add it to the workout you're in, to today's, or as a new one.", demo: { ...on({ tab: "coach", coachChat: [
+        { me: true, say: ["Did 3 sets of 8 with 30s on dumbbell bench, then curls, 25 for 12 and 10"] },
+        { say: ["Check the equipment, then add them.", { show: "lifts", day: localDayKey(), rows: [
+          { exerciseId: "dumbbell-bench-press", sets: [8, 8, 8].map((reps) => ({ weightKg: 30, reps })) },
+          { exerciseId: "barbell-curl", sets: [12, 10].map((reps) => ({ weightKg: 25, reps })) },
+        ] }] },
+      ] }, ASKS, LIVE), who: ALEX } },
       { id: "coach-food", title: "Food from a photo", note: "Send one with +. Correct what's wrong, then add it to today.", from: "+", demo: { ...on({ tab: "coach", coachChat: [
         { me: true, say: ["Lunch"], files: [{ name: "lunch.png", size: 1_840_000, url: LUNCH }] },
         { say: ["Looks like a good one after your run.", { show: "add", meal: "lunch", seen: SEEN }] },
@@ -137,11 +144,13 @@ export const GROUPS: Group[] = [
       { id: "live-start", title: "Workout, first set", note: "A card for each exercise: the muscles it works, one goal, and last time's sets.", from: "Start, on Train", demo: on({ activeOpen: true }, SAMPLE, LIVE_START) },
       { id: "live", title: "Workout, resting", note: "Two sets in: a goal met, and the one rest timer pinned to the bottom.", from: "Tick a set", demo: on({ activeOpen: true }, SAMPLE, LIVE) },
       { id: "live-sets", title: "Warm-ups, supersets and drop sets", note: "The number of a set opens its kinds. A superset's cards touch, and it rests once both are done.", from: "Tap a set's number", demo: on({ activeOpen: true }, SAMPLE, HEAVY_LIVE) },
+      { id: "live-gear", title: "Other equipment", note: "The sets you ticked stay as they were. The rest start from what you last did on the other one.", from: "The equipment, on an exercise", demo: on({ activeOpen: true }, SAMPLE, SWITCHED) },
       { id: "live-lead", title: "Get into position", note: "Three seconds before a hold is on the clock.", from: "Start timer, under a hold", demo: on({ activeOpen: true }, SAMPLE, LAST_SET), steps: ["Start timer"] },
       { id: "live-hold", title: "A hold on the clock", note: "It rings at your target and keeps counting until you stop.", demo: on({ activeOpen: true }, SAMPLE, HOLD) },
       { id: "live-save", title: "Save it", note: "Its name, when it was, a note, and what happens to the sets you didn't tick.", from: "Finish workout", demo: on({ activeOpen: true }, SAMPLE, LAST_SET), steps: ["Finish workout"] },
-      { id: "picker", title: "Add an exercise", note: "Your recent ones first, then everything. Pick as many as you like.", from: "Add exercise, in a workout", demo: on({ activeOpen: true }, SAMPLE, LIVE_START), steps: ["Add exercise"] },
-      { id: "picker-show", title: "See how it's done", note: "Play shows the lift inside the list, with the muscles it works lit.", from: "Play, beside an exercise", demo: on({ activeOpen: true }, SAMPLE, LIVE_START), steps: ["Add exercise", ['input[placeholder^="Search"]', "bench press"], "Show how to do Barbell Bench Press"] },
+      { id: "picker", title: "Add an exercise", note: "Your recent ones first, then everything, one row a movement with the equipment you last used. Pick as many as you like.", from: "Add exercise, in a workout", demo: on({ activeOpen: true }, SAMPLE, LIVE_START), steps: ["Add exercise"] },
+      { id: "picker-gear", title: "Choose the equipment", note: "Each keeps its own history, records and rank.", from: "The equipment, on a movement", demo: on({ activeOpen: true }, SAMPLE, LIVE_START), steps: ["Add exercise", ['input[placeholder^="Search"]', "bench press"], "Bench Press, equipment"] },
+      { id: "picker-show", title: "See how it's done", note: "Play shows the lift inside the list, with the muscles it works lit.", from: "Play, beside an exercise", demo: on({ activeOpen: true }, SAMPLE, LIVE_START), steps: ["Add exercise", ['input[placeholder^="Search"]', "bench press"], "Show how to do Bench Press (Barbell)"] },
       { id: "finish-up", title: "A stat went up", note: "The change leads, then what it beat and what was met.", from: "Finish a workout", demo: on({ finishedId: WENT_UP.lastId }, WENT_UP) },
       { id: "finish-quiet", title: "Nothing moved", note: "The common case: what it loaded and the numbers.", from: "Finish a workout", demo: on({ finishedId: NOTHING_MOVED.lastId }, NOTHING_MOVED) },
       { id: "finish-letter", title: "A new rank from training", note: "A logged run or set can earn a letter too.", from: "Finish a workout", demo: on({ finishedId: NEW_LETTER.lastId }, NEW_LETTER) },

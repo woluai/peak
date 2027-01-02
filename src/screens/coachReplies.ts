@@ -13,6 +13,7 @@ import { leadOf, trainWeek } from "../engine/today";
 import { missedLately, planGrid, planIsEmpty, type PlanGrid } from "../engine/weeklyPlan";
 import { localDayKey } from "../utils/date";
 import type { Attached } from "../components/Composer";
+import type { Lifted } from "../data/liftLog";
 import type { Seen } from "../data/photo";
 import type { LeafScore, MealId, PeakData, WeeklyPlanItem } from "../types";
 
@@ -24,6 +25,7 @@ export type Show =
   | { show: "food"; day: string }       // a day's eating against its targets
   | { show: "goals"; ids: string[] }    // one is drawn as its line to the target, several get a bar each
   | { show: "tests"; ids: string[] }    // where each stands, and a way to take it; one alone gets its history
+  | { show: "lifts"; rows: Lifted[]; missing?: string[]; day: string; added?: { title: string; id?: string }; old?: true } // sets you said you did, to look over and add; `added` is the workout they went to, without an id the live one
   | { show: "weeks"; item?: string }    // the plan over five weeks, or one session of it
   | { show: "add"; seen: Seen[]; meal: MealId; ids?: string[]; old?: true }; // food from a photo or your words, to look over and add; `ids` are the entries once you have, `old` one that was corrected since
 /** A quick reply. Without anything to `do` it is simply said. */
@@ -153,8 +155,8 @@ const notSince = (grid: PlanGrid, row: PlanGrid["rows"][number], now: Date): str
   return ` Not since ${shortDate(d, now)}.`;
 };
 
-/** Food to add that you then corrected in words gives way, so it can't go in twice. A new photo is another meal. */
-export const giveWay = (chat: Message[]): Message[] => chat.map((m) => ({ ...m, say: m.say.map((x) => (typeof x !== "string" && x.show === "add" ? { ...x, old: true as const } : x)) }));
+/** Food or sets to add that you then corrected in words give way, so they can't go in twice. A new photo is another meal. */
+export const giveWay = (chat: Message[], to: "add" | "lifts" = "add"): Message[] => chat.map((m) => ({ ...m, say: m.say.map((x) => (typeof x !== "string" && x.show === to ? { ...x, old: true as const } : x)) }));
 
 /** What it says first: the session you keep missing, or what's holding you back. */
 export function opening(data: PeakData, now: Date): Message {
