@@ -7,6 +7,7 @@
 
 import type { ExerciseDef, LogKind, MovementPattern, MuscleGroup } from "../types";
 import { EXERCISES, EXERCISE_BY_ID } from "./exercises";
+import { gearOf, movementOf } from "./movements";
 import { MUSCLE_TO_SVG } from "./muscleMap";
 
 // ── Body-part categories (the picker groups + sorts by these, alphabetically) ──
@@ -52,6 +53,35 @@ export function registerExercises(own: ExerciseDef[]): void {
 /** Everything that can be added to a workout, alphabetical. */
 export const library = (own: ExerciseDef[]): ExerciseDef[] =>
   [...EXERCISES, ...own.filter((e) => !e.archived)].sort((a, b) => a.name.localeCompare(b.name));
+
+// ── One row a movement ────────────────────────────────────────────────────────
+/** A movement in a list, with the equipment of it that's in that list. Most have one. */
+export type MovementRow = { key: string; name: string; of: ExerciseDef[] };
+
+/** Folds a list of exercises into movements, each where its first exercise stood. */
+export function rowsOf(list: ExerciseDef[]): MovementRow[] {
+  const rows = new Map<string, MovementRow>();
+  for (const ex of list) {
+    const m = movementOf(ex.id), key = m ? `movement.${m.id}` : ex.id, row = rows.get(key);
+    if (row) row.of.push(ex);
+    else rows.set(key, { key, name: m?.name ?? ex.name, of: [ex] });
+  }
+  const at = (ex: ExerciseDef) => movementOf(ex.id)?.gear.findIndex(([id]) => id === ex.id) ?? 0;
+  for (const row of rows.values()) row.of.sort((a, b) => at(a) - at(b));
+  return [...rows.values()];
+}
+
+/** The one of them to offer: the last one done, else the first. `recent` is the exercises done, the latest first. */
+export const usual = (of: ExerciseDef[], recent: Iterable<string>): ExerciseDef => {
+  for (const id of recent) { const ex = of.find((e) => e.id === id); if (ex) return ex; }
+  return of[0];
+};
+
+/** An exercise's movement with all its equipment, or nothing where there's no choice. */
+export const gearFor = (exerciseId: string): ExerciseDef[] => movementOf(exerciseId)?.gear.map(([id]) => EXERCISE_BY_ID[id]) ?? [];
+
+/** "Bench Press (Dumbbell)": said whole, where nothing beside it shows the equipment. */
+export const fullName = (ex: ExerciseDef): string => { const m = movementOf(ex.id); return m ? `${m.name} (${gearOf(ex.id)})` : ex.name; };
 
 // ── How a set is written down ─────────────────────────────────────────────────
 /** An exercise that isn't in the catalog any more reads as load and reps. */
@@ -161,10 +191,10 @@ export function movedLoadKg(ex: ExerciseDef, enteredKg: number, bodyweightKg?: n
   return Math.max(0, enteredKg) * perArmFactor(ex);
 }
 
-/** "Barbell · Chest" / "Dumbbell · Chest · per arm" subtitle for a picker row. */
+/** "Barbell · Chest", or "Chest · per arm" where the equipment is a choice shown beside it. */
 export function exerciseSubtitle(ex: ExerciseDef): string {
   const primary = ex.primaryMuscles[0];
-  const parts = [equipmentLabel(ex.equipment)];
+  const parts = gearOf(ex.id) ? [] : [equipmentLabel(ex.equipment)];
   if (primary) parts.push(muscleLabel(primary));
   if (isPerArm(ex)) parts.push("per arm");
   return parts.join(" · ");
@@ -185,17 +215,21 @@ export function normalizeSearchText(text: string): string {
     .trim();
 }
 
-/** Case-insensitive, punctuation-tolerant match across name, aliases, id, equipment, and muscle labels. */
+const SHORT: Record<string, string> = { db: "dumbbell", bb: "barbell", kb: "kettlebell" };
+
+/** Case-insensitive, punctuation-tolerant match across name, movement, aliases, id, equipment, and muscle labels. */
 export function matchesQuery(ex: ExerciseDef, q: string): boolean {
-  const needle = normalizeSearchText(q);
+  const needle = normalizeSearchText(q).replace(/\b(db|bb|kb)\b/g, (x) => SHORT[x]);
   if (!needle) return true;
   const needleCompact = needle.replace(/\s+/g, "");
   const needleTokens = needle.split(" ");
   const hay = [
     ex.id,
     ex.name,
+    movementOf(ex.id)?.name ?? "",
     ...(ex.aliases ?? []),
     equipmentLabel(ex.equipment),
+    gearOf(ex.id) ?? "",
     ...ex.primaryMuscles.map(muscleLabel),
   ].map(normalizeSearchText).join(" ");
   const hayCompact = hay.replace(/\s+/g, "");

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { parseCsv, readDate, readHevy, withHevy, writeHevy } from "./hevy";
-import { registerExercises } from "./exerciseCatalog";
+import { matchTitle, parseCsv, readDate, readHevy, withHevy, writeHevy } from "./hevy";
+import { equipmentLabel, fullName, registerExercises } from "./exerciseCatalog";
+import { EXERCISES, EXERCISE_BY_ID } from "./exercises";
+import { MOVEMENTS } from "./movements";
 import { readBackup } from "./migration";
 import { emptyPeakData } from "../defaults";
 import { startOf } from "../engine/sessionDetail";
@@ -111,6 +113,16 @@ describe("workouts", () => {
     expect(JSON.stringify(readBackup(file))).toBe(file);
     for (const bad of ["", file.slice(0, -40), "null", "[]", '{"version":3}', JSON.stringify({ ...d, version: 2 }), JSON.stringify({ ...d, biometric: null }), JSON.stringify({ ...d, sessions: [{}] })]) expect(readBackup(bad)).toBeNull();
   });
+});
+
+test("an exercise is matched by its own name, and by the movement and equipment Peak lists it as", () => {
+  for (const e of EXERCISES) for (const name of [e.name, fullName(e)]) expect([name, matchTitle(name, [])?.id]).toEqual([name, e.id]);
+  for (const m of MOVEMENTS) for (const [id] of m.gear) {
+    const plain = EXERCISE_BY_ID[id].equipment, same = m.gear.filter(([x]) => EXERCISE_BY_ID[x].equipment === plain);
+    if (same.length === 1) expect([m.name, plain, matchTitle(`${m.name} (${equipmentLabel(plain)})`, [])?.id]).toEqual([m.name, plain, id]);
+  }
+  expect(matchTitle("Chest Fly (Machine)", [])?.id).toBe("pec-deck");
+  expect(matchTitle("Incline Bench Press (Smith Machine)", [])).toBeUndefined();
 });
 
 test("body measurements come in whole, once", () => {

@@ -5,7 +5,9 @@ import { useMemo, useState, type ReactNode } from "react";
 import { usePeak } from "../store";
 import { C } from "../theme";
 import { Chip, GhostButton, Info, Row, Section, labelStyle, nums, proseStyle } from "./ui";
+import { GearMenu } from "./ExerciseCard";
 import { ExerciseForm } from "./ExerciseForm";
+import { menuButton } from "./Menu";
 import { Page } from "./Page";
 import { Mark, R } from "./game";
 import { plain } from "./list";
@@ -22,7 +24,8 @@ import { bodyweightOf, kgAtScore } from "../engine/ranks";
 import { bestOf, effortsLike, effortsOf, metricsFor, recordsIn, repBests, type Effort, type Metric } from "../engine/lifts";
 import { EXERCISE_BY_ID } from "../data/exercises";
 import { standardFor, typicalKg, whyNoStandard } from "../data/distributions/strength";
-import { exerciseSubtitle, isPerArm, logKindOf } from "../data/exerciseCatalog";
+import { exerciseSubtitle, gearFor, isPerArm, logKindOf } from "../data/exerciseCatalog";
+import { movementOf } from "../data/movements";
 import { loadToDisplay, weightUnit } from "../units";
 import { Z_INDEX } from "../constants/ui";
 import type { ExerciseDef, LogKind } from "../types";
@@ -45,7 +48,7 @@ function Exercise({ id }: { id: string }) {
   const s = usePeak();
   const { data } = s;
   const [editing, setEditing] = useState(false);
-  const ex = EXERCISE_BY_ID[id];
+  const ex = EXERCISE_BY_ID[id], movement = movementOf(id);
   const log = logKindOf(ex);
   const efforts = useMemo(() => effortsOf(id, data.sessions), [id, data.sessions]);
   const metrics = useMemo(() => metricsFor(log, efforts), [log, efforts]);
@@ -54,7 +57,7 @@ function Exercise({ id }: { id: string }) {
   const tests = ex && !standard ? testsOf(data, ex.id) : []; // one letter a page
   return (
     <>
-      <Shell title={ex?.name ?? id} sub={ex && exerciseSubtitle(ex)} aside={ex && <>
+      <Shell title={movement?.name ?? ex?.name ?? id} sub={ex && exerciseSubtitle(ex)} aside={ex && <>
         <Info title="This exercise">
           {reps && !standard && <p style={proseStyle}>{whyNoStandard(ex)}</p>}
           {standard && <p style={proseStyle}>Your rank compares you with people who train, of your sex, height and age. Tap it for what each letter takes.</p>}
@@ -63,7 +66,8 @@ function Exercise({ id }: { id: string }) {
         </Info>
         {ex.custom && !ex.archived && <GhostButton onClick={() => setEditing(true)} style={{ margin: "-2px 0" }}>Edit</GhostButton>}
       </>}>
-        {figure && <div style={{ margin: "8px -24px 0" }}><LiftPanel exerciseId={id} height={280} /></div>}
+        {movement && <GearMenu name={movement.name} of={gearFor(id)} on={id} onPick={(exerciseId) => s.set({ exDetail: { kind: "strength", exerciseId } })} align="left" style={{ ...menuButton, marginTop: 12 }} />}
+        {figure && <div style={{ margin: `${movement ? 16 : 8}px -24px 0` }}><LiftPanel exerciseId={id} height={280} /></div>}
         {standard && <Standing ex={ex!} />}
         {tests.map((t) => (
           <Row key={t.leafId}>

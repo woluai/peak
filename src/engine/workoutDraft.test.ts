@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { ExerciseEntry, Session } from "../types";
 import {
   above, addSet, afterSet, cellsToTargets, convertDraft, doneSets, fromEntries, fromRoutine, hintsFor, joinSuperset, lastTime, leaveSuperset, moveExercise, newExercise, newSet,
-  platesFor, readSet, routineFrom, secOf, setMarks, swapRest, tally, targetsToCells, tickAll, toEntries, toRoutine, typeCell, typeTime, warmupLoads, withHint, type LiveExercise,
+  platesFor, readSet, routineFrom, secOf, setMarks, swapRest, switchGear, tally, targetsToCells, tickAll, toEntries, toRoutine, typeCell, typeTime, warmupLoads, withHint, type LiveExercise,
 } from "./workoutDraft";
 import { EXERCISE_BY_ID } from "../data/exercises";
 import { loadToDisplay } from "../units";
@@ -132,6 +132,14 @@ describe("order and supersets", () => {
     e.sets[0] = { ...e.sets[0], weight: "80", reps: "8", done: true };
     const l = swapRest([e], "a", PLANK, 60, { weight: "", reps: "" });
     expect(l.map((x) => [x.exerciseId, x.sets.length])).toEqual([[BENCH, 1], [PLANK, 2]]);
+  });
+  test("other equipment keeps a routine's reps but not its weights, and all of a workout that's done", () => {
+    const plan = fromRoutine({ exerciseId: BENCH, sets: 2, plan: [{ kg: 90, repLow: 6, repHigh: 8 }, { kg: 80, repLow: 8, repHigh: 10 }] }, 120);
+    const cells = targetsToCells(plan, "metric"), to = switchGear(cells, "dumbbell-bench-press", "plan");
+    expect([to.id, to.exerciseId, to.restSec]).toEqual([cells.id, "dumbbell-bench-press", 120]);
+    expect(toRoutine(cellsToTargets(to, "metric"), "metric").plan?.map((p) => [p.kg ?? null, p.repLow, p.repHigh])).toEqual([[null, 6, 8], [null, 8, 10]]);
+    const [past] = fromEntries([{ id: "e", exerciseId: BENCH, note: "Slow", sets: [set(30, 8, { rpe: 8 })] }], "metric");
+    expect(toEntries([switchGear(past, "dumbbell-bench-press", "past")], "metric", true)).toEqual(toEntries([past], "metric", true).map((e) => ({ ...e, exerciseId: "dumbbell-bench-press" })));
   });
   test("the set column", () => {
     expect(setMarks([{ kind: "warmup" }, {}, { kind: "drop" }, {}, { kind: "failure" }])).toEqual(["W", "1", "D", "3", "F"]);

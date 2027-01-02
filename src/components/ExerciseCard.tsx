@@ -4,8 +4,12 @@ import type { CSSProperties, ReactNode } from "react";
 import { C } from "../theme";
 import { nums } from "./ui";
 import { oneLine, plain } from "./list";
+import { Icon } from "./Icon";
+import { Menu, MenuItem } from "./Menu";
 import { MuscleDisc } from "../viz/BodyMap";
 import { EXERCISE_BY_ID } from "../data/exercises";
+import { gearOf } from "../data/movements";
+import type { ExerciseDef } from "../types";
 
 /** Where a superset's cards touch: `up` to the one above, `down` to the one below. */
 export const cardStyle = (first: boolean, up: boolean, down: boolean): CSSProperties => ({
@@ -22,4 +26,11 @@ export const ExerciseHead = ({ id, name, label, onClick, children }: { id: strin
       {children && <span style={{ ...nums, display: "flex", alignItems: "center", gap: 7, fontSize: 15, lineHeight: "20px", color: C.inkDust }}>{children}</span>}
     </span>
   </button>
+);
+
+/** What a movement is done with, and the other equipment there is for it. */
+export const GearMenu = ({ name, of, on, onPick, align, style }: { name: string; of: ExerciseDef[]; on: string; onPick: (id: string) => void; align?: "left"; style?: CSSProperties }) => of.length < 2 ? <span style={{ flexShrink: 0, fontSize: 14, color: C.inkDust }}>{gearOf(on)}</span> : (
+  <Menu label={`${name}, equipment: ${gearOf(on)}`} align={align} width={190} trigger={<>{gearOf(on)}<Icon name="down" size={18} /></>} style={{ width: "auto", height: 44, gap: 2, fontSize: 14, whiteSpace: "nowrap", ...style }}>
+    {of.map((e) => <MenuItem key={e.id} checked={e.id === on} onClick={() => { if (e.id !== on) onPick(e.id); }}>{gearOf(e.id)}</MenuItem>)}
+  </Menu>
 );

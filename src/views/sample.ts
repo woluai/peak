@@ -4,7 +4,7 @@ import { emptyPeakData } from "../defaults";
 import { recomputeAll, scoreBenchmark, cohortTuple, cohortKeyString, compositionSnapshotFrom, mondayIndex } from "../engine";
 import { withAwards } from "../engine/game";
 import { buildFeed, type Post, type SessionItem } from "../engine/feed";
-import { fromRoutine, toRecords } from "../engine/workoutDraft";
+import { fromRoutine, swapRest, toRecords } from "../engine/workoutDraft";
 import { eat } from "../engine/food";
 import { localDayKey } from "../utils/date";
 import { mockMap } from "./mockMap";
@@ -183,6 +183,8 @@ const live = (done: number, restSec = 0): ActiveSession => ({
 });
 export const LIVE_START = live(0);
 export const LIVE = live(2, 72);
+/** The bench was taken, so its last two sets are on dumbbells. */
+export const SWITCHED: ActiveSession = { ...LIVE, exercises: swapRest(LIVE.exercises, LIVE.exercises[0].id, "dumbbell-bench-press", 90, { weight: "", reps: "" }) };
 const heavy = HEAVY.exercises.map((r) => fromRoutine(r, r.restSec!));
 /** The heavy day under way. `HOLD` has the plank on the clock; `LAST_SET` is one set from done. */
 const heavyLive = (over: Partial<ActiveSession> = {}, done = 0): ActiveSession => ({

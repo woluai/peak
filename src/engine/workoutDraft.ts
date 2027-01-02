@@ -177,6 +177,13 @@ export function swapRest(list: LiveExercise[], id: string, exerciseId: string, r
   });
 }
 
+/** The same movement on other equipment, where nothing is being lifted right now (a live workout swaps instead). A routine
+ *  keeps its reps, but its weights were for the old one. In a workout that's done, only what it was done with was wrong. */
+export const switchGear = (e: LiveExercise, exerciseId: string, mode: "plan" | "past"): LiveExercise => ({
+  ...e, exerciseId,
+  sets: mode === "past" ? e.sets : e.sets.map((st) => ({ ...st, weight: "", kg: undefined, target: undefined })),
+});
+
 /** The Set column: W a warm-up, D a drop set, F one taken to failure, else its number among the working sets. */
 export function setMarks(sets: { kind?: SetKind }[]): string[] {
   let n = 0;
