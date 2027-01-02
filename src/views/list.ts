@@ -89,6 +89,13 @@ export const GROUPS: Group[] = [
         { me: true, say: ["Does this fit today?"], files: [{ name: "lunch.png", size: 1_840_000, url: LUNCH }, { name: "Blood test.pdf", size: 212_000 }] },
         { say: ["Yes. It looks like about 35 g of protein, which is most of what you had left.", { show: "food", day: localDayKey() }] },
       ] }, ASKS), who: ALEX } },
+      { id: "coach-lifts", title: "Sets in words", note: "Say what you did. Check the equipment, then add it to the workout you're in, to today's, or as a new one.", demo: { ...on({ tab: "coach", coachChat: [
+        { me: true, say: ["Did 3 sets of 8 with 30s on dumbbell bench, then curls, 25 for 12 and 10"] },
+        { say: ["Check the equipment, then add them.", { show: "lifts", day: localDayKey(), rows: [
+          { exerciseId: "dumbbell-bench-press", sets: [8, 8, 8].map((reps) => ({ weightKg: 30, reps })) },
+          { exerciseId: "barbell-curl", sets: [12, 10].map((reps) => ({ weightKg: 25, reps })) },
+        ] }] },
+      ] }, ASKS, LIVE), who: ALEX } },
       { id: "coach-food", title: "Food from a photo", note: "Send one with +. Correct what's wrong, then add it to today.", from: "+", demo: { ...on({ tab: "coach", coachChat: [
         { me: true, say: ["Lunch"], files: [{ name: "lunch.png", size: 1_840_000, url: LUNCH }] },
         { say: ["Looks like a good one after your run.", { show: "add", meal: "lunch", seen: SEEN }] },

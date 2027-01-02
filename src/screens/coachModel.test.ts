@@ -79,3 +79,23 @@ test("why there's no answer is said plainly", () => {
   expect(whyNot({ status: 0, message: "" })).toMatch(/connection/);
   expect(whyNot({})).toBe("Wolu couldn't answer. Try again.");
 });
+
+const SETS = `Good session.\n\n${JSON.stringify({ lifts: [{ exercise: "Bench Press (Dumbbell)", sets: [{ weight: 30, reps: 8 }, { weight: 30, reps: 7 }] }, { exercise: "Moon Press", sets: [{ weight: 5, reps: 5 }] }] })}`;
+
+test("sets to add become a card on the equipment they named, and never show as text on the way", async () => {
+  for (let i = 1; i <= SETS.length; i++) expect(JSON.stringify(read(SETS.slice(0, i)).say)).not.toMatch(/lifts|exercise|\{\\/);
+  const { say } = readAnswer(SETS, DATA, NOW, []), card = say[1] as Extract<Show, { show: "lifts" }>;
+  expect(say).toMatchObject(["Good session.", { show: "lifts", day: DAY, missing: ["Moon Press"], rows: [{ exerciseId: "dumbbell-bench-press", sets: [{ weightKg: 30, reps: 8 }, { weightKg: 30, reps: 7 }] }] }]);
+  const sent = await toModel([{ me: true, say: ["30s for 8 and 7"] }, { say: ["Good.", card] }, { me: true, say: ["the last was 6"] }], DATA, NOW);
+  expect(sent[2].content).toBe('Good.\n\n{"lifts":[{"exercise":"Bench Press (Dumbbell)","sets":[{"weight":30,"reps":8},{"weight":30,"reps":7}]}]}');
+});
+
+test("sets it can't place are said, not dropped", () => {
+  const end = (lifts: unknown) => readAnswer(`Ok.\n${JSON.stringify({ lifts })}`, DATA, NOW, []).say;
+  expect(end([{ exercise: "Moon Press", sets: [{ reps: 5 }] }])).toEqual(["Ok.", expect.stringMatching(/no exercise called Moon Press/)]);
+  for (const bad of [[], null, [{ exercise: "Bench Press", sets: [{ weight: 60 }] }]]) expect(end(bad)).toEqual(["Ok.", expect.stringMatching(/the sets/)]);
+});
+
+test("the log names each exercise with its equipment", () => {
+  expect(logText(DATA, NOW)).toMatch(/Bench Press \(Barbell\) [\d.]+\skg\s×/);
+});

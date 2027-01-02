@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ExerciseEntry, Session } from "../types";
 import {
-  above, addSet, afterSet, cellsToTargets, convertDraft, doneSets, fromEntries, fromRoutine, hintsFor, joinSuperset, lastTime, leaveSuperset, moveExercise, newExercise, newSet,
+  above, addDone, addSet, afterSet, cellsToTargets, convertDraft, doneSets, fromEntries, fromRoutine, hintsFor, joinSuperset, lastTime, leaveSuperset, moveExercise, newExercise, newSet,
   platesFor, readSet, routineFrom, secOf, setMarks, swapRest, switchGear, tally, targetsToCells, tickAll, toEntries, toRoutine, typeCell, typeTime, warmupLoads, withHint, type LiveExercise,
 } from "./workoutDraft";
 import { EXERCISE_BY_ID } from "../data/exercises";
@@ -140,6 +140,15 @@ describe("order and supersets", () => {
     expect(toRoutine(cellsToTargets(to, "metric"), "metric").plan?.map((p) => [p.kg ?? null, p.repLow, p.repHigh])).toEqual([[null, 6, 8], [null, 8, 10]]);
     const [past] = fromEntries([{ id: "e", exerciseId: BENCH, note: "Slow", sets: [set(30, 8, { rpe: 8 })] }], "metric");
     expect(toEntries([switchGear(past, "dumbbell-bench-press", "past")], "metric", true)).toEqual(toEntries([past], "metric", true).map((e) => ({ ...e, exerciseId: "dumbbell-bench-press" })));
+  });
+  test("sets done elsewhere fill the exercise's empty rows, then follow them, or come last", () => {
+    const e = { ...newExercise(BENCH, 90, 3), id: "a" };
+    e.sets = [newSet({ kind: "warmup" }), newSet({ weight: "80", reps: "8", done: true }), newSet({ targetReps: 8 }), newSet({ weight: "82.5" })];
+    const l = addDone([e, { ...newExercise(PLANK, 60), id: "b" }], [{ exerciseId: BENCH, sets: [{ weightKg: 80, reps: 7 }, { weightKg: 80, reps: 6 }] }, { exerciseId: "dumbbell-bench-press", sets: [{ weightKg: 30, reps: 10 }] }], "metric", () => 120);
+    expect(l.map((x) => [x.exerciseId, x.restSec])).toEqual([[BENCH, 90], [PLANK, 60], ["dumbbell-bench-press", 120]]);
+    expect(l[0].sets.map((x) => `${x.kind ?? ""}${x.weight}x${x.reps}${x.done ? "✓" : ""}`)).toEqual(["warmupx", "80x8✓", "80x7✓", "82.5x", "80x6✓"]);
+    expect(l[0].sets[2].targetReps).toBe(8);
+    expect(toEntries(l, "metric", true).map((x) => x.sets.length)).toEqual([3, 1]);
   });
   test("the set column", () => {
     expect(setMarks([{ kind: "warmup" }, {}, { kind: "drop" }, {}, { kind: "failure" }])).toEqual(["W", "1", "D", "3", "F"]);

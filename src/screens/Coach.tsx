@@ -72,9 +72,9 @@ export function Coach() {
       const whole = await s.wolu!.ask(model, !picked, await toModel(sent, data, now, model), (words) => { text += words; tell({ say: readAnswer(text, data, now).say, busy }); });
       const { say: said, choices = [] } = readAnswer(whole, data, now, [...data.foods, ...await loadFoods().catch(() => [])]);
       if (!said.length && !choices.length) throw {};
-      // Food to add has its own buttons, and needs the room.
-      const adds = said.some((x) => typeof x !== "string" && x.show === "add");
-      if (adds && !files?.length) s.set(({ coachChat: c }) => (c[c.length - 1]?.busy === busy ? { coachChat: giveWay(c) } : {}));
+      // Food or sets to add have their own buttons, and need the room.
+      const adds = said.flatMap((x) => (typeof x !== "string" && (x.show === "add" || x.show === "lifts") ? [x.show] : []))[0];
+      if (adds && !files?.length) s.set(({ coachChat: c }) => (c[c.length - 1]?.busy === busy ? { coachChat: giveWay(c, adds) } : {}));
       tell({ say: said, choices: [...choices, ...(adds ? [] : offers(data, now, askedIn(sent)))].slice(0, 5) });
     } catch (e) {
       const trouble = (e ?? {}) as Partial<Trouble>, why = whyNot(trouble), got = readAnswer(text, data, now).say;

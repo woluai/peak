@@ -177,6 +177,17 @@ export function swapRest(list: LiveExercise[], id: string, exerciseId: string, r
   });
 }
 
+/** Puts sets that are done already into a live workout. They fill the exercise's own empty rows first, then follow them; one that isn't in it goes last. */
+export function addDone(list: LiveExercise[], entries: LogEntryInput[], sys: UnitSystem, restFor: (exerciseId: string) => number): LiveExercise[] {
+  return fromEntries(toRecords(entries), sys).reduce((l, { sets, ...e }) => {
+    const at = l.map((x) => x.exerciseId).lastIndexOf(e.exerciseId);
+    if (at < 0) return [...l, { ...e, restSec: restFor(e.exerciseId), sets }];
+    const more = [...sets], empty = (st: LiveSet) => !st.done && st.kind !== "warmup" && !st.weight && !st.reps && !st.time && !st.dist;
+    const rows = l[at].sets.map((st) => (more.length && empty(st) ? { ...more.shift()!, id: st.id, kind: st.kind, targetReps: st.targetReps, targetRepLow: st.targetRepLow, target: st.target } : st));
+    return l.map((x, i) => (i === at ? { ...x, sets: [...rows, ...more] } : x));
+  }, list);
+}
+
 /** The same movement on other equipment, where nothing is being lifted right now (a live workout swaps instead). A routine
  *  keeps its reps, but its weights were for the old one. In a workout that's done, only what it was done with was wrong. */
 export const switchGear = (e: LiveExercise, exerciseId: string, mode: "plan" | "past"): LiveExercise => ({
